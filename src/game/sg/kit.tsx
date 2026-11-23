@@ -146,6 +146,8 @@ const tileMat = () => (tiles ??= new THREE.MeshStandardMaterial({ map: tileTex()
 export type ShopFront = 'glass' | 'pintu' | 'shutter' | 'open'
 
 export type FacadeSpec = {
+  late: boolean
+  canopy: boolean
   width: number
   levels: number
   /** ground-floor and upper-floor heights, five-foot way depth */
@@ -169,7 +171,7 @@ export function ShophouseFacade({ s }: { s: FacadeSpec }) {
   const { width: W, gf, uf, arc, trim, levels } = s
   const r = rng(s.seed)
   const eave = gf + (levels - 1) * uf
-  const nWin = W > 5.2 ? 3 : W > 3.2 ? 2 : 1
+  const nWin = s.late ? 3 : W > 5.2 ? 3 : W > 3.2 ? 2 : 1
   const els: React.ReactNode[] = []
   let k = 0
   // five-foot way: columns at both party walls, tiled floor, beam over the opening
@@ -210,17 +212,12 @@ export function ShophouseFacade({ s }: { s: FacadeSpec }) {
     els.push(<Shutter key={k++} p={[W / 2, 1.55 + (r() < 0.5 ? 0.6 : 0), sf + 0.04]} w={W - 0.9} h={r() < 0.5 ? 1.9 : 2.9} />)
     els.push(<GlassPane key={k++} p={[W / 2, 1.4, sf + 0.01]} w={W - 0.9} h={2.6} warm />)
   }
-  // a striped canvas awning over the five-foot way on some units
-  if (r() < 0.2) {
-    const n = Math.max(6, Math.round(W / 0.45))
-    for (let i = 0; i < n; i++) {
-      const c = i % 2 ? C.WALL_WHITE : s.shutter
-      els.push(<Box key={k++} s={[W / n + 0.01, 0.06, 1.05]} p={[(W * (i + 0.5)) / n, gf + 0.05, 0.5]} r={[0.23, 0, 0]} c={c} grade={false} />)
-      els.push(<Box key={k++} s={[W / n, 0.2, 0.05]} p={[(W * (i + 0.5)) / n, gf - 0.15, 1.02]} c={c} grade={false} shadow={false} />)
-    }
+  if (s.canopy) {
+    els.push(<Box key={k++} s={[W, 0.12, 1.1]} p={[W / 2, gf + 0.05, 0.5]} r={[0.22, 0, 0]} c={s.front === 'open' ? C.RAIL_GREEN : C.KERB_BLACK} />)
+    els.push(<Box key={k++} s={[W, 0.18, 0.06]} p={[W / 2, gf - 0.13, 1.03]} c={s.front === 'open' ? C.RAIL_GREEN : C.KERB_BLACK} />)
   }
   // upper floors
-  const arched = r() < 0.6
+  const arched = s.late || r() < 0.6
   for (let f = 1; f < levels; f++) {
     const y0 = gf + (f - 1) * uf
     els.push(<Box key={k++} s={[W + 0.06, 0.24, 0.3]} p={[W / 2, y0 + 0.02, 0.1]} c={trim} />)
@@ -311,7 +308,7 @@ export function Beacon() {
   return (
     <group>
       {Array.from({ length: 6 }, (_, i) => (
-        <Cyl key={i} rt={0.07} h={0.45} p={[0, 0.25 + i * 0.45, 0]} c={i % 2 ? C.WALL_WHITE : C.KERB_BLACK} rough={0.5} grade={false} />
+        <Cyl key={i} rt={0.07} h={0.45} p={[0, 0.25 + i * 0.45, 0]} c={i % 2 ? C.KERB_YELLOW : C.KERB_BLACK} rough={0.5} grade={false} />
       ))}
       <mesh position={[0, 2.95, 0]} material={beaconMat()}>
         <sphereGeometry args={[0.22, 16, 12]} />

@@ -1,0 +1,121 @@
+import { C } from '@/lib/palette'
+import { Box, Cyl } from '../../world/kit'
+import { SignBoard, TileFloor } from '../kit'
+import { GF, type Frontage } from './layout'
+
+export function StopPole({ code }: { code: string }) {
+  return (
+    <group>
+      <Cyl rt={0.055} h={3.2} p={[0, 1.6, 0]} c={C.STEEL} />
+      <SignBoard spec={{ en: code, sub: 'BUS STOP', bg: C.WALL_WHITE, fg: C.KERB_BLACK }} w={0.85} h={0.65} p={[0, 2.9, 0]} />
+    </group>
+  )
+}
+
+export function HeritageShelter() {
+  return (
+    <group>
+      <TileFloor w={6.3} d={2.4} p={[0, 0.015, 0]} />
+      {[-2.9, 2.9].flatMap((x) =>
+        [-0.94, 0.94].map((z) => <Box key={x + ',' + z} s={[0.35, 2.65, 0.35]} p={[x, 1.325, z]} c={C.WALL_WHITE} />),
+      )}
+      {[-1.9, 1.9].map((x) => (
+        <Box key={x} s={[2.4, 2.55, 0.2]} p={[x, 1.28, -0.94]} c={C.WALL_WHITE} />
+      ))}
+      <Box s={[1.4, 0.94, 0.2]} p={[0, 0.47, -0.94]} />
+      <Box s={[1.4, 0.32, 0.2]} p={[0, 2.4, -0.94]} />
+      <Box s={[4.2, 0.15, 0.5]} p={[0, 0.405, 0]} c={C.CONCRETE_AGED} />
+      {[-1.65, 1.65].map((x) => (
+        <Box key={x} s={[0.3, 0.36, 0.42]} p={[x, 0.18, 0]} c={C.CONCRETE_WARM} />
+      ))}
+      {[-1, 1].map((side) => (
+        <group key={side} position={[0, 2.9, side * 0.74]} rotation={[side * 0.42, 0, 0]}>
+          <Box s={[6.65, 0.15, 1.68]} c={C.ROOF_TILE} />
+          {Array.from({ length: 35 }, (_, i) => (
+            <Box key={i} s={[0.065, 0.07, 1.68]} p={[-3.23 + i * 0.19, 0.08, 0]} c={C.TERRACOTTA} radius={0} />
+          ))}
+          {[-2.8, -1.4, 0, 1.4, 2.8].map((x) => (
+            <Box key={x} s={[0.12, 0.12, 1.65]} p={[x, -0.12, 0]} c={C.WOOD} />
+          ))}
+        </group>
+      ))}
+      {[-2.3, 0, 2.3].map((x) => (
+        <group key={x} position={[x, 0, 1.5]}>
+          <Cyl rt={0.085} h={0.7} p={[0, 0.35, 0]} c={C.CONCRETE_AGED} />
+          <Cyl rt={0.09} h={0.17} p={[0, 0.56, 0]} c={C.KERB_YELLOW} />
+          <Box s={[0.11, 0.034, 0.02]} p={[0, 0.56, 0.09]} r={[0, 0, 0.65]} c={C.KERB_BLACK} />
+        </group>
+      ))}
+      <group position={[3.6, 0, 1]}>
+        <StopPole code="05421" />
+      </group>
+    </group>
+  )
+}
+
+export function ModernistFront({ f }: { f: Frontage }) {
+  const bay = f.width / 3
+  return (
+    <group>
+      {[0, 1, 2, 3].map((i) => (
+        <Box key={i} s={[0.23, f.eave, 0.36]} p={[Math.min(f.width - 0.12, Math.max(0.12, i * bay)), f.eave / 2, 0]} c={f.wall} />
+      ))}
+      {[0, 1, 2].map((row) => (
+        <group key={row} position={[0, GF + (row * (f.eave - GF)) / 3, 0]}>
+          <Box s={[f.width, 0.22, 0.5]} p={[f.width / 2, 0.08, 0]} c={f.wall} />
+          {[0, 1, 2].map((i) => (
+            <group key={i} position={[(i + 0.5) * bay, 1.85, 0.05]}>
+              <Box s={[bay - 0.38, 1.8, 0.12]} c={C.KERB_BLACK} />
+              {[-0.25, 0.25].map((j) => (
+                <Box key={j} s={[(bay - 0.62) / 2, 1.52, 0.05]} p={[j * (bay - 0.42), 0, 0.08]} c={C.GLASS} />
+              ))}
+            </group>
+          ))}
+        </group>
+      ))}
+      <SignBoard
+        spec={{ en: '120', bg: C.SIGN_RED, fg: C.WALL_WHITE }}
+        w={1.05}
+        h={1.9}
+        p={[0.12, 6.8, 0.55]}
+        r={[0, Math.PI / 2, 0]}
+      />
+    </group>
+  )
+}
+
+// Narrow crownshaft palms in the planted strip in front of the west terraces.
+export function StreetPalm() {
+  return (
+    <group>
+      <Box s={[0.85, 0.24, 2.2]} p={[0, 0.12, 0]} c={C.CONCRETE_WARM} />
+      <Box s={[0.72, 0.26, 2.02]} p={[0, 0.3, 0]} c={C.LEAF_DEEP} />
+      <Cyl rt={0.08} rb={0.15} h={4.25} p={[0, 2.4, 0]} c={C.CONCRETE_AGED} seg={8} />
+      <Cyl rt={0.1} h={0.8} p={[0, 4.85, 0]} c={C.LEAF_MID} seg={8} />
+      {Array.from({ length: 9 }, (_, i) => (
+        <group key={i} rotation={[0, 2.4 * i, 0]}>
+          <Cyl rt={0.05} rb={0.22} h={1.65} p={[0, 5.4, 0.72]} r={[1.31, 0, 0]} c={C.LEAF_MID} seg={4} />
+          <Cyl rt={0.21} rb={0.01} h={1.45} p={[0, 5.06, 2.0]} r={[-0.98, 0, 0]} c={C.LEAF_DEEP} seg={4} />
+        </group>
+      ))}
+    </group>
+  )
+}
+
+export function ParkedCar({ color }: { color: string }) {
+  return (
+    <group>
+      <Box s={[1.68, 0.58, 4.1]} p={[0, 0.6, 0]} c={color} radius={0.12} />
+      <Box s={[1.45, 0.62, 2.1]} p={[0, 1.13, -0.08]} c={C.GLASS} radius={0.18} />
+      <Box s={[1.33, 0.09, 1.83]} p={[0, 1.45, -0.08]} c={color} radius={0.04} />
+      {[-0.82, 0.82].flatMap((x) =>
+        [-1.27, 1.27].map((z) => (
+          <Cyl key={x + ',' + z} rt={0.32} h={0.13} p={[x, 0.32, z]} r={[0, 0, Math.PI / 2]} c={C.KERB_BLACK} seg={12} />
+        )),
+      )}
+      {[-0.58, 0.58].map((x) => (
+        <Box key={x} s={[0.36, 0.13, 0.05]} p={[x, 0.69, 2.05]} c={C.WALL_WHITE} />
+      ))}
+    </group>
+  )
+}

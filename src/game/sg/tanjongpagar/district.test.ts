@@ -4,10 +4,11 @@ import { describe, expect, it, vi } from 'vitest'
 vi.mock('@/lib/palette', () => import('../../../lib/palette'))
 vi.mock('@shared/net/config', () => import('../../../../shared/net/config'))
 import { active, getDistrict } from '../../districts/active'
+import { placesOn, standPoint } from '../../sit/places'
 import { findPath } from '../../nav'
 import { resolveCircle } from '../../player/collision'
 import { TP_ID } from '.'
-import { HEROES, KOPITIAM, SHOPHOUSES, TP_BOUNDS } from './layout'
+import { HEROES, KOPITIAM, SHOPHOUSES, STOPS, TP_SEATS, curb, inWindow, stopPose } from './layout'
 
 const tp = getDistrict(TP_ID)
 active.def = tp
@@ -18,6 +19,25 @@ describe('Tanjong Pagar', () => {
   it('builds its shophouse rows from the map', () => {
     expect(SHOPHOUSES.length).toBeGreaterThan(300)
     expect(HEROES.length).toBeGreaterThan(30)
+  })
+
+  it('places both stops on their own kerb and a bench only at the heritage shelter', () => {
+    const [west,east] = STOPS.map(stopPose)
+    for (const p of [west,east]) {
+      expect(inWindow(p.x,p.z)).toBe(true)
+      expect(curb(p.x,p.z)).toBeGreaterThan(0)
+    }
+    expect(west.x).toBeLessThan(east.x)
+    expect(TP_SEATS.filter(s => s.w > 1)).toEqual([
+      expect.objectContaining({ x: west.x, z: west.z, yaw: west.yaw }),
+    ])
+  })
+
+  it('leaves a standing position at every registered stool and bench place', () => {
+    expect(tp.seats).toBe(TP_SEATS)
+    const places = TP_SEATS.flatMap(placesOn)
+    expect(places).toHaveLength(31)
+    for (const place of places) expect(standPoint(place, tp.colliders)).not.toBeNull()
   })
 
   it('starts you on the pavement, clear of every wall', () => {
@@ -40,7 +60,7 @@ describe('Tanjong Pagar', () => {
     expect(Object.keys(tp.spots).length).toBeGreaterThanOrEqual(4)
     for (const [id, spot] of Object.entries(tp.spots))
       for (const [x, z] of spot.slots) {
-        expect(Math.abs(x) < TP_BOUNDS && Math.abs(z) < TP_BOUNDS, id).toBe(true)
+        expect(inWindow(x,z), id).toBe(true)
         expect(findPath(tp.spawn.x, tp.spawn.z, x, z), `${id} ${x.toFixed(1)},${z.toFixed(1)}`).not.toBeNull()
       }
   })

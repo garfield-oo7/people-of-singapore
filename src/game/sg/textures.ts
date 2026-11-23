@@ -141,33 +141,16 @@ export function louvreTex() {
   })
 }
 
-/** Five-foot way floor: Peranakan encaustic tiles, one tile = 0.3 m. */
+/** Five-foot way floor: terracotta quarry tiles, one tile = 0.3 m. */
 export function tileTex() {
   return memo('sg-tile', () => {
     const [c, g] = canvas(128, 128)
-    g.fillStyle = SG.TILE_GROUND
+    g.fillStyle = C.CONCRETE_AGED
     g.fillRect(0, 0, 128, 128)
-    g.fillStyle = C.TERRACOTTA
-    g.beginPath()
-    g.moveTo(64, 10)
-    g.lineTo(118, 64)
-    g.lineTo(64, 118)
-    g.lineTo(10, 64)
-    g.closePath()
-    g.fill()
-    g.fillStyle = SG.PERANAKAN_TEAL
-    g.beginPath()
-    g.arc(64, 64, 22, 0, Math.PI * 2)
-    g.fill()
-    g.fillStyle = C.WALL_BUTTER
-    for (const [x, y] of [[0, 0], [128, 0], [0, 128], [128, 128]]) {
-      g.beginPath()
-      g.arc(x, y, 20, 0, Math.PI * 2)
-      g.fill()
+    for (const x of [0, 64]) for (const y of [0, 64]) {
+      g.fillStyle = x === y ? C.TERRACOTTA : C.ROOF_TILE
+      g.fillRect(x + 1, y + 1, 62, 62)
     }
-    g.strokeStyle = 'rgba(0,0,0,0.25)'
-    g.lineWidth = 2
-    g.strokeRect(0, 0, 128, 128)
     return tex(c)
   })
 }

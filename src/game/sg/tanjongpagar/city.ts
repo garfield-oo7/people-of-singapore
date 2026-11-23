@@ -7,6 +7,7 @@ import type { OsmBuilding, Pt } from '../osm'
 import { FACADE_BAY, TOWER_TILE } from '../textures'
 import { TP_OSM } from './osm.generated'
 import { ARC, behind, curb, FIELD_HALF, field, GF, KOPI_OPEN, KOPITIAM, nearestRoad, SHOPHOUSES, STOPS, UF, VOID_DECK, VOID_H, ZEBRA, type Frontage } from './layout'
+import { MODERNIST, PLAZA_DECK, towerFinish, towerHeights, upperBridges } from './overrides'
 import { SG } from '../palette'
 
 // Everything that is built straight from the map, as a handful of big geometries:
@@ -41,7 +42,7 @@ function shophouse(f: Frontage, g: { walls: Geo; roofs: Geo; fronts: Geo; flats:
   const t = (p: Pt) => behind(f, p[0], p[1])
   const along = (p: Pt) => (p[0] - f.o[0]) * f.ux[0] + (p[1] - f.o[1]) * f.ux[1]
   // a deep unit is a main block on the street and a lower rear wing behind an air well
-  const split = D > 13 && b.levels > 1 ? Math.min(Math.max(D * 0.55, 8), 12) : D
+  const split = b.id !== MODERNIST && D > 13 && b.levels > 1 ? Math.min(Math.max(D * 0.55, 8), 12) : D
   const sections = [
     { t0: 0, t1: split, eave: f.eave },
     ...(split < D ? [{ t0: split, t1: D, eave: Math.max(GF, f.eave - UF) }] : []),
@@ -52,7 +53,7 @@ function shophouse(f: Frontage, g: { walls: Geo; roofs: Geo; fronts: Geo; flats:
     if (poly.length < 3) continue
     const half = (sec.t1 - sec.t0) / 2
     const mid = sec.t0 + half
-    const rise = Math.min(half * 0.42, 3.0)
+    const rise = b.id === MODERNIST ? 0 : Math.min(half * 0.42, 3.0)
     const roofY = (p: Pt) => sec.eave + rise * (1 - Math.abs(t(p) - mid) / half)
     const ring = splitRing(poly, (p) => t(p) - mid)
     // the rear wing's wall against the main block is inside the building
@@ -91,6 +92,23 @@ function shophouse(f: Frontage, g: { walls: Geo; roofs: Geo; fronts: Geo; flats:
         }
       }
     }
+    if (b.id === MODERNIST) {
+      g.flats.color(C.CONCRETE_AGED)
+      cap(g.flats, poly, sec.eave, true)
+      continue
+    }
+    if (f.hero && si === 0) {
+      // White party-wall copings project above the clay tiles on the west terraces.
+      g.flats.color(C.WALL_WHITE)
+      for (let i = 0; i < ring.length; i++) {
+        const a = ring[i], c = ring[(i+1) % ring.length]
+        if (Math.abs(t(c)-t(a)) < 1 || Math.abs(along(c)-along(a)) > 1) continue
+        const nx = f.ux[0] * 0.065, nz = f.ux[1] * 0.065
+        const yA = roofY(a) + 0.15, yC = roofY(c) + 0.15
+        g.flats.quad([a[0]-nx,yA,a[1]-nz], [a[0]+nx,yA,a[1]+nz],
+          [c[0]+nx,yC,c[1]+nz], [c[0]-nx,yC,c[1]-nz], [0,1,0])
+      }
+    }
     // roof: overhangs the street 0.5 m and each section's back 0.25 m, split at the ridge
     const rp = poly.map<Pt>((p) => {
       const d = t(p)
@@ -110,10 +128,13 @@ function shophouse(f: Frontage, g: { walls: Geo; roofs: Geo; fronts: Geo; flats:
 
 function tower(b: OsmBuilding, g: { towers: Geo; flats: Geo }) {
   const h = (b.id * 2654435761) >>> 0
-  const y0 = b === VOID_DECK ? VOID_H : b.minHeight
-  g.towers.color(b.height > 140 && b.levels > 55 ? SG.SUPERTALL_GLASS : TOWER_WALLS[h % TOWER_WALLS.length])
-  const [tw, th] = TOWER_TILE
-  for (const ring of [b.poly, ...(b.holes ?? [])]) walls(g.towers, ring, y0, () => b.height, { uv: (along, y) => [along / tw, y / th] })
+  const y0 = b.id === VOID_DECK.id ? VOID_H : b.minHeight
+  g.towers.color(towerFinish.get(b.id) ?? (b.height > 140 && b.levels > 55 ? SG.SUPERTALL_GLASS : TOWER_WALLS[h % TOWER_WALLS.length]))
+  const [tw, defaultHeight] = TOWER_TILE
+  const hdb = b.id === 171979324 || b.id === 171979328
+  // The atlas contains six rows. There are 26 residential levels over the open lobby.
+  const th = hdb ? 6 * (b.height - VOID_H) / 26 : defaultHeight
+  for (const ring of [b.poly, ...(b.holes ?? [])]) walls(g.towers, ring, y0, () => b.height, { uv: (along, y) => [along / tw, (y - (hdb ? VOID_H : 0)) / th] })
   g.flats.color(C.CONCRETE_AGED)
   cap(g.flats, b.poly, b.height, true, undefined, b.holes)
   if (y0 > 0.5) {
@@ -124,7 +145,19 @@ function tower(b: OsmBuilding, g: { towers: Geo; flats: Geo }) {
 
 function pavilion(b: OsmBuilding, g: { flats: Geo; walls: Geo }) {
   g.flats.color(C.TERRACOTTA)
-  cap(g.flats, b.poly, b.height, true)
+  if (b.id === 1092494417) {
+    // Tiled hipped roof visible behind the garden in KartaView 1880927993.
+    const ridge: Pt[] = b.poly.map(([x,z]) => {
+      const along = ((x+25) - (z-32)) * 0.32
+      return [-25+along,32-along]
+    })
+    b.poly.forEach((p, i) => {
+      const j = (i+1) % b.poly.length
+      const q = b.poly[j]
+      g.flats.quad([p[0],b.height,p[1]], [q[0],b.height,q[1]],
+        [ridge[j][0],b.height+2,ridge[j][1]], [ridge[i][0],b.height+2,ridge[i][1]], [0,1,0])
+    })
+  } else cap(g.flats, b.poly, b.height, true)
   g.walls.color(C.WALL_WHITE)
   walls(g.walls, b.poly, b.height - 0.4, () => b.height)
   cap(g.flats, b.poly, b.height - 0.4, false)
@@ -132,12 +165,40 @@ function pavilion(b: OsmBuilding, g: { flats: Geo; walls: Geo }) {
 
 export function buildCity(): CityGeo {
   const g = { walls: new Geo(), roofs: new Geo(), fronts: new Geo(), towers: new Geo(), flats: new Geo() }
+  const podium = [...PLAZA_DECK]
+  g.flats.color(C.CONCRETE_WARM)
+  cap(g.flats, podium, 6.2, true)
+  cap(g.flats, podium, 5.3, false)
+  walls(g.flats, podium, 5.3, () => 6.2)
   const byId = new Map(SHOPHOUSES.map((f) => [f.b.id, f]))
   for (const b of TP_OSM.buildings) {
     const f = byId.get(b.id)
     if (f) shophouse(f, g)
     else if (b.kind === 'pavilion') pavilion(b, g)
-    else tower(b, g)
+    else {
+      const height = towerHeights.get(b.id) ?? b.height
+      tower({ ...b, height }, g)
+      if (upperBridges.has(b.id)) tower({ ...b, height: 81, minHeight: 77 }, g)
+      if (b.id === 171979324 || b.id === 171979328) {
+        // HDB Property Information lists 27 floors in each point block.
+        const centre = b.poly.reduce((c, p) => ({ x: c.x+p[0]/b.poly.length, z: c.z+p[1]/b.poly.length }), { x: 0, z: 0 })
+        const balcony = b.poly.map<Pt>(([x,z]) => [x + (x-centre.x)*0.007, z + (z-centre.z)*0.007])
+        const post = (x: number, z: number, top: number) => {
+          const ring: Pt[] = [[x-0.18,z-0.18],[x+0.18,z-0.18],[x+0.18,z+0.18],[x-0.18,z+0.18]]
+          walls(g.flats,ring,height-2.8,()=>top)
+        }
+        g.flats.color(C.CONCRETE_WARM)
+        const frame = b.poly.map<Pt>(([x,z]) => [centre.x+(x-centre.x)*0.55,centre.z+(z-centre.z)*0.5])
+        for (const [x,z] of frame) post(x,z,height+1)
+        walls(g.flats,frame,height+0.65,()=>height+1)
+        cap(g.flats,frame,height+1,true)
+        for (let level = 1; level < 26; level++) {
+          const y = VOID_H + level * (height - VOID_H) / 26
+          g.flats.color(C.RAIL_GREEN)
+          walls(g.flats, balcony, y, () => y + 0.48)
+        }
+      }
+    }
   }
 
   // pavement islands at kerb height, kerb faces down to the road, a kerbstone strip along the edge
