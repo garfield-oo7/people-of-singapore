@@ -11,7 +11,7 @@ export type Spot = { label: string; blurb: string; slots: [number, number, numbe
 
 export type DistrictDef = {
   id: RoomDistrict
-  /** Half-size of the walkable square, m (BOUNDS in shared/net/config.ts, which the room server checks too). */
+  /** Legacy square half-size in metres. Movement and routing use walkRectOf. */
   bounds: number
   colliders: AABB[]
   ground: (x: number, z: number) => number

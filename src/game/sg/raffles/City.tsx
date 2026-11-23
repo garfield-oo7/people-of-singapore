@@ -7,8 +7,8 @@ import type { OsmBuilding, Pt } from '../osm'
 import { RAFFLES_OSM } from './osm.generated'
 import { buildings, foot, lobbyOutline, pavilionIds, porticoColumns } from './layout'
 import { R } from './palette'
-import { addFrontage, addStreets, marketArcadeFins } from './streetMesh'
-import { chevronCrownEastLimit, northeastSetbacks, republicGraniteTop, towerOverrides, westPodium } from './overrides'
+import { addFrontage, addStreets, chuliaPiers, marketArcadeFins } from './streetMesh'
+import { chevronCrownEastLimit, chuliaPodium, northeastSetbacks, republicGraniteTop, towerOverrides, westPodium } from './overrides'
 
 const { areas, roads } = RAFFLES_OSM
 /** Boat Quay's shophouse row on the river */
@@ -199,6 +199,12 @@ function makeCity() {
       band(ring, ring, 18, wallTop, color, true)
       batch.cap(ring, 18, trim, 'down')
       marketArcadeFins(batch, ring)
+    } else if (b.id === chuliaPodium.id) {
+      const lobby = inset(chuliaPodium.insetScale)
+      band(lobby, lobby, 0, chuliaPodium.height, new THREE.Color(R.DARK_GLASS), true)
+      batch.cap(ring, chuliaPodium.height, trim, 'down')
+      band(ring, ring, chuliaPodium.height, wallTop, color, true)
+      chuliaPiers(batch, ring)
     } else if (override?.finish === 'granite') {
       band(ring, ring, bottom, republicGraniteTop, new THREE.Color(R.ROSE_GRANITE), true)
       upper = inset(0.9)

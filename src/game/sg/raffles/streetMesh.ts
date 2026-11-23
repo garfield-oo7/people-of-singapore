@@ -3,7 +3,7 @@ import type { OsmBuilding, Pt } from '../osm'
 import { frontage, kerbPoint, kerbRuns, nearWindow, roadOffset, streetSignals, streetTrees } from './streets'
 import { RAFFLES_OSM } from './osm.generated'
 import { R } from './palette'
-import { westPodium } from './overrides'
+import { chuliaPodium, westPodium } from './overrides'
 
 type Batch = {
   skin: number
@@ -25,7 +25,7 @@ function panel(batch: Batch, a: number[], b: number[], c: number[], d: number[],
 
 export function addFrontage(batch: Batch, b: OsmBuilding, ring: readonly Pt[]) {
   const f = frontage(b)
-  if (!f || b.id === 1157548671) return
+  if (!f || b.id === 1157548671 || b.id === chuliaPodium.id) return
   // The mall's east elevation and Chevron's round portico are authored separately.
   const fascia = color(f.fascia)
   for (let i = 0; i < ring.length; i++) {
@@ -39,6 +39,10 @@ export function addFrontage(batch: Batch, b: OsmBuilding, ring: readonly Pt[]) {
     const at = (t: number, y: number, out: number) => [x + ux * t - uz * out, y, z + uz * t + ux * out]
     const face = (l: number, r: number, lo: number, hi: number, out: number, c: THREE.Color) =>
       panel(batch, at(l, lo, out), at(r, lo, out), at(r, hi, out), at(l, hi, out), c)
+    if (b.id === 407705492 && z > 50 && ez > 50) {
+      // Reddish horizontal panels of the mall above the Malacca Street colonnade.
+      for (let y = 4.6; y < 14; y += 1.1) face(0, len, y, y + 0.95, 0.08, color(R.RED_GRANITE))
+    }
     const count = Math.max(1, Math.round(len / f.bay)),
       span = len / count
     for (let j = 0; j < count; j++) {
@@ -107,6 +111,42 @@ export function addStreets(batch: Batch) {
     const at = (u: number, v: number): Pt => [x + dx * v + dz * u, z + dz * v - dx * u]
     batch.cap([at(-0.12, -2.5), at(0.12, -2.5), at(0.12, 0.55), at(0.65, 0.55), at(0, 2.2), at(-0.65, 0.55), at(-0.12, 0.55)], 0.073, paint)
   }
+  // Yellow boxes at the two turning approaches visible in the 2023 frames.
+  for (const [x, z] of [
+    [-127.5, 49.5],
+    [-59, 59],
+  ]) {
+    const corners: Pt[] = [
+      [-3, -2.6],
+      [3, -2.6],
+      [3, 2.6],
+      [-3, 2.6],
+    ]
+    for (const [i, j] of [
+      [0, 1],
+      [1, 2],
+      [2, 3],
+      [3, 0],
+      [0, 2],
+      [1, 3],
+    ]) {
+      const [ax, az] = corners[i],
+        [bx, bz] = corners[j],
+        l = Math.hypot(bx - ax, bz - az),
+        dx = ((bz - az) / l) * 0.077,
+        dz = ((ax - bx) / l) * 0.077
+      batch.cap(
+        [
+          [x + ax + dx, z + az + dz],
+          [x + ax - dx, z + az - dz],
+          [x + bx - dx, z + bz - dz],
+          [x + bx + dx, z + bz + dz],
+        ],
+        0.081,
+        yellow,
+      )
+    }
+  }
   for (const p of RAFFLES_OSM.crossings) {
     if (!nearWindow(p.x, p.z) || p.kind === 'plain') continue
     const run = kerbRuns.reduce((best, r) =>
@@ -127,6 +167,20 @@ export function addStreets(batch: Batch) {
   }
   for (const [i, [x, z]] of streetTrees.entries()) {
     post(batch, x, z, 0.18, 0.1, 3.65, asphaltEdge)
+    // Low shrubs in the planted strips below the canopy (Market and Malacca frames).
+    const alongMarket = x < -115
+    for (let j = -3; j <= 3; j++) {
+      const variation = Math.sin(i * 11 + j * 3) * 0.19
+      const cx = x + (alongMarket ? variation : j * 0.7),
+        cz = z + (alongMarket ? j * 0.7 : variation)
+      const shape: Pt[] = Array.from({ length: 7 }, (_, k) => [cx + 0.72 * Math.cos(k * 0.8976), cz + 0.72 * Math.sin(k * 0.8976)])
+      const hedge = color(j % 2 ? R.STREET_LEAF : R.PLANTER_GREEN)
+      for (let k = 0; k < shape.length; k++) {
+        const [a, b] = shape[k],
+          [u, v] = shape[(k + 1) % shape.length]
+        batch.tri([u, 0.22, v], [a, 0.22, b], [cx, 0.72 + variation, cz], hedge)
+      }
+    }
     // Three overlapping faceted leaf masses form a street canopy with a clear trunk below.
     for (let k = 0; k < 3; k++) {
       const ox = x + Math.cos(i + k * 2.1) * 1.05,
@@ -136,10 +190,17 @@ export function addStreets(batch: Batch) {
       for (let j = 0; j < 8; j++) {
         const a = (j * Math.PI) / 4,
           b = ((j + 1) * Math.PI) / 4
-        const v = [ox + Math.cos(a) * 2, h, oz + Math.sin(a) * 2],
-          w = [ox + Math.cos(b) * 2, h, oz + Math.sin(b) * 2]
-        batch.tri(w, v, [ox, h + 1.75, oz], leaf)
-        batch.tri(v, w, [ox, h - 1.45, oz], leaf)
+        const crown = (angle: number, r: number, y: number) => [ox + Math.cos(angle) * r, y, oz + Math.sin(angle) * r]
+        const lowA = crown(a, 1.3, h - 0.95),
+          lowB = crown(b, 1.3, h - 0.95)
+        const aMid = crown(a, 2.05, h + 0.08),
+          bMid = crown(b, 2.05, h + 0.08)
+        const hiA = crown(a, 0.94, h + 1.35),
+          hiB = crown(b, 0.94, h + 1.35)
+        panel(batch, lowB, lowA, aMid, bMid, leaf)
+        panel(batch, bMid, aMid, hiA, hiB, leaf)
+        batch.tri(hiB, hiA, [ox, h + 1.65, oz], leaf)
+        batch.tri(lowA, lowB, [ox, h - 1.15, oz], leaf)
       }
     }
   }
@@ -175,6 +236,20 @@ export function marketArcadeFins(batch: Batch, ring: readonly Pt[]) {
         const v = (a: number, y: number, offset: number) => [fx + ux * a - uz * 0.16, y, fz + uz * a + ux * 0.16 + offset]
         panel(batch, v(-0.12, lo, l), v(0.12, lo, l), v(0.12, hi, h), v(-0.12, hi, h), frame)
       }
+    }
+  }
+}
+
+// The southern face above Chulia Street is carried over a shaded passage
+// on stone piers (July 2023 frame 1877791497).
+export function chuliaPiers(batch: Batch, ring: readonly Pt[]) {
+  for (let i = 0; i < ring.length; i++) {
+    const [ax, az] = ring[i],
+      [bx, bz] = ring[(i + 1) % ring.length]
+    if (Math.abs(bx - ax) < 45 || az < -106 || bz < -106) continue
+    for (let j = 0; j < 7; j++) {
+      const t = (j + 0.5) / 7
+      post(batch, ax + (bx - ax) * t, az + (bz - az) * t, 1.05, 0.1, chuliaPodium.height, color(R.UOB_STONE), 4)
     }
   }
 }

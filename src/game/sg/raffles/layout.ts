@@ -65,7 +65,7 @@ export const lobbyOutline: Pt[] = porticoTower.poly.map(([x, z]) => [lobbyX + (x
 export const porticoColumns = porticoTower.poly.filter(([x]) => x < 32)
 
 // The engine accepts axis-aligned solids. Slice each angled footprint in the
-// playable square so the sloping shopfronts leave their five-foot ways open.
+// playable window so the sloping shopfronts leave their five-foot ways open.
 export const colliders: AABB[] = []
 for (const b of [...buildings, { ...porticoTower, poly: lobbyOutline, minHeight: 0, height: porticoTower.minHeight }]) {
   if (b.minHeight > 2 || pavilionIds.includes(b.id) || b.poly.every((p) => p[1] > maxZ + 2) || b.poly.every((p) => p[1] < minZ - 2)) continue
