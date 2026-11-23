@@ -56,6 +56,23 @@ export type OsmEntrance = OsmPoint & { ref: string | null; station: string | nul
 export type OsmCrossing = OsmPoint & { kind: 'zebra' | 'signals' | 'plain' }
 export type OsmArea = { id: number; kind: 'park' | 'grass' | 'water'; poly: Pt[] }
 
+/**
+ * A named place for the city map, from the places snapshot: its real name, businesses included
+ * (owner, 2026-11-24). Nothing in the 3D world reads it, and no sign paints it.
+ */
+export type OsmPlace = {
+  /** element type and id: "n123", "w45", "r6" */
+  id: string
+  name: string
+  /** the tag that classifies it, as "key=value" ("amenity=cafe", "railway=station") */
+  cls: string
+  /** it has a Wikidata entry */
+  notable?: true
+  /** where it stands; a way or relation at the mean of its nodes */
+  x: number
+  z: number
+}
+
 export type OsmDistrict = {
   /** "© OpenStreetMap contributors, ODbL" */
   attribution: string
@@ -73,4 +90,12 @@ export type OsmDistrict = {
   lamps: OsmPoint[]
   signals: OsmPoint[]
   areas: OsmArea[]
+}
+
+/** A district's named places (scripts/osm/ writes <district>/places.generated.ts), in the frame of its OsmDistrict. */
+export type OsmPlaces = {
+  attribution: string
+  /** Overpass timestamp_osm_base of the places snapshot */
+  snapshot: string
+  places: OsmPlace[]
 }
