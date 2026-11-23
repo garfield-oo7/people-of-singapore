@@ -199,6 +199,13 @@ export const VOID_DECK = TP_OSM.buildings
 /** How deep the kopitiam is open to walk in before its stalls. */
 // The narrow end of the irregular footprint is 5.3 m deep.
 export const KOPI_OPEN = 5.15
+const stallCount = Math.min(4, Math.max(2, Math.floor(KOPITIAM.width / 2.4)))
+const stallBay = KOPITIAM.width / stallCount
+export const KOPI_COUNTERS = Array.from({ length: stallCount }, (_, i) => ({
+  along: (i + 0.5) * stallBay,
+  width: stallBay - 0.2,
+  depth: 1,
+}))
 
 export const VOID_H = 4.6
 /** The lift lobby core, at the slab's centre. */
@@ -343,6 +350,16 @@ export const onArcade = (x: number, z: number) => {
 export const tpColliders: AABB[] = [...boxes(solid, 0, 30), ...boxes(arcade, GF - 0.2, 30)]
 const box = (x: number, z: number, hx: number, hz: number, y1 = 4) => tpColliders.push({ min: [x - hx, 0, z - hz], max: [x + hx, y1, z + hz] })
 
+for (const counter of KOPI_COUNTERS) {
+  const { o, ux, out } = KOPITIAM
+  const back = KOPI_OPEN - counter.depth / 2
+  const cx = o[0] + ux[0] * counter.along - out[0] * back
+  const cz = o[1] + ux[1] * counter.along - out[1] * back
+  const hx = (Math.abs(ux[0]) * counter.width + Math.abs(out[0]) * counter.depth) / 2
+  const hz = (Math.abs(ux[1]) * counter.width + Math.abs(out[1]) * counter.depth) / 2
+  box(cx, cz, hx, hz, 1.25)
+}
+
 /** Five-foot way columns on the front line, between and at the ends of each hero unit. */
 export const COLUMNS: Pt[] = []
 for (const f of HEROES) {
@@ -436,7 +453,7 @@ export const KOPI_TABLES: Pt[] = []
   const f = KOPITIAM
   const at = (u: number, d: number): Pt => [f.o[0] + f.ux[0] * u - f.out[0] * d, f.o[1] + f.ux[1] * u - f.out[1] * d]
   // two rows: OSM maps the shop 5.7 m deep, so a third row (6.6 m in) stood in the back wall
-  for (const [u, d] of [[0.28, 0.85], [0.72, 0.85], [0.43, 2.95], [0.87, 2.95]]) KOPI_TABLES.push(at(f.width * u, d))
+  for (const [u, d] of [[0.28, 0.85], [0.72, 0.85], [0.43, 2.05], [0.87, 2.05]]) KOPI_TABLES.push(at(f.width * u, d))
 }
 
 export const TP_SEATS: Seat[] = [

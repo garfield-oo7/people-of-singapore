@@ -18,7 +18,7 @@ import { facadeTex, grateTex, towerTex, type SgSign } from '../textures'
 import { buildCity } from './city'
 import { Mural } from './Mural'
 import { TP_OSM } from './osm.generated'
-import { ARC, BUS, FIELD_HALF, GF, HEROES, KOPI_GABLE, KOPI_OPEN, KOPI_TABLES, KOPITIAM, MRT_SIGN, PALMS, PARKED, PODIUM_PIERS, STONE_TABLES, STOPS, stopPose, inWindow, TP_PORTAL, UF, VOID_COLUMNS, VOID_CORE, VOID_H, ZEBRA, curb, kerbsAt, type Frontage } from './layout'
+import { ARC, BUS, FIELD_HALF, GF, HEROES, KOPI_COUNTERS, KOPI_GABLE, KOPI_OPEN, KOPI_TABLES, KOPITIAM, MRT_SIGN, PALMS, PARKED, PODIUM_PIERS, STONE_TABLES, STOPS, stopPose, inWindow, TP_PORTAL, UF, VOID_COLUMNS, VOID_CORE, VOID_H, ZEBRA, curb, kerbsAt, type Frontage } from './layout'
 import { HeritageShelter, ModernistFront, ParkedCar, StopPole, StreetPalm } from './Street'
 import { MODERNIST } from './overrides'
 import { DebugCam } from '../DebugCam'
@@ -144,19 +144,15 @@ function Kopitiam() {
   const f = KOPITIAM
   const W = f.width
   // stalls along the back of the open floor, facing the street
-  const n = Math.min(STALLS.length, Math.max(2, Math.floor(W / 2.4)))
   return (
     <group position={[f.o[0], 0, f.o[1]]} rotation={[0, f.yaw, 0]}>
-      {Array.from({ length: n }, (_, i) => {
-        const x = (W * (i + 0.5)) / n
-        return (
-          <group key={i} position={[x, 0, -KOPI_OPEN]}>
-            <Box s={[W / n - 0.2, 1.05, 0.9]} p={[0, 0.68, 0.45]} c={SG.STALL_COUNTER} rough={0.4} grade={false} />
-            <Box s={[W / n - 0.2, 0.06, 1.0]} p={[0, 1.22, 0.5]} c={C.STEEL} metal={0.5} rough={0.35} grade={false} />
-            <SignBoard spec={STALLS[i % STALLS.length]} w={W / n - 0.4} h={0.55} p={[0, 2.85, 0.12]} frame={C.STEEL} depth={0.06} />
-          </group>
-        )
-      })}
+      {KOPI_COUNTERS.map(({ along, width, depth }, i) => (
+        <group key={i} position={[along, 0, -KOPI_OPEN]}>
+          <Box s={[width, 1.05, 0.9]} p={[0, 0.68, 0.45]} c={SG.STALL_COUNTER} rough={0.4} grade={false} />
+          <Box s={[width, 0.06, depth]} p={[0, 1.22, depth / 2]} c={C.STEEL} metal={0.5} rough={0.35} grade={false} />
+          <SignBoard spec={STALLS[i]} w={width - 0.2} h={0.55} p={[0, 2.85, 0.12]} frame={C.STEEL} depth={0.06} />
+        </group>
+      ))}
       <Box s={[W - 0.4, 0.04, KOPI_OPEN - ARC]} p={[W / 2, 0.165, -(ARC + KOPI_OPEN) / 2]} c={C.KOTA} rough={0.5} grade={false} shadow={false} />
       {/* ceiling fans */}
       {[0.3, 0.7].map((u) => (

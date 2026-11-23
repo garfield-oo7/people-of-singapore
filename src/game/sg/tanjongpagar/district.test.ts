@@ -4,11 +4,12 @@ import { describe, expect, it, vi } from 'vitest'
 vi.mock('@/lib/palette', () => import('../../../lib/palette'))
 vi.mock('@shared/net/config', () => import('../../../../shared/net/config'))
 import { active, getDistrict } from '../../districts/active'
-import { placesOn, standPoint } from '../../sit/places'
+import { BODY_R, placesOn, standPoint } from '../../sit/places'
 import { findPath } from '../../nav'
 import { resolveCircle } from '../../player/collision'
+import { insidePoly } from '../field'
 import { TP_ID } from '.'
-import { BUS, HEROES, KOPITIAM, SHOPHOUSES, STOPS, TP_SEATS, curb, inWindow, stopPose } from './layout'
+import { BUS, HEROES, KOPI_COUNTERS, KOPI_OPEN, KOPITIAM, SHOPHOUSES, STOPS, TP_SEATS, behind, curb, inWindow, stopPose } from './layout'
 
 const tp = getDistrict(TP_ID)
 active.def = tp
@@ -38,6 +39,18 @@ describe('Tanjong Pagar', () => {
     const places = TP_SEATS.flatMap(placesOn)
     expect(places).toHaveLength(31)
     for (const place of places) expect(standPoint(place, tp.colliders)).not.toBeNull()
+  })
+
+  it('keeps a standing player in front of the solid stall counters', () => {
+    const { o, ux, out } = KOPITIAM
+    for (const { along, depth } of KOPI_COUNTERS) {
+      const back = KOPI_OPEN - depth / 2
+      expect(blocked(o[0] + ux[0] * along - out[0] * back, o[1] + ux[1] * along - out[1] * back)).toBe(true)
+    }
+    for (const place of TP_SEATS.flatMap(placesOn).filter(p => insidePoly(p.x, p.z, KOPITIAM.b.poly))) {
+      const point = standPoint(place, tp.colliders)!
+      expect(behind(KOPITIAM, ...point) + BODY_R).toBeLessThan(KOPI_OPEN - KOPI_COUNTERS[0].depth)
+    }
   })
 
   it('faces the northbound kerb lane and blocks each fin at number 120', () => {
