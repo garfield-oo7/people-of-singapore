@@ -4,6 +4,8 @@ import { FIXTURE_PLACES } from './fixtures'
 import type { WalkRect } from '../../../shared/net/config'
 import {
   clampView,
+  easeInOut,
+  lerpView,
   fitView,
   inRect,
   labelRect,
@@ -113,6 +115,15 @@ describe('zoom and pan', () => {
     const after = toWorld(zoomAt(v, 1.5, 300, 200, SIZE, l), SIZE, 300, 200)
     expect(after[0]).toBeCloseTo(before[0])
     expect(after[1]).toBeCloseTo(before[1])
+  })
+
+  it('never eases past the start or the end, so a late or early frame keeps the zoom finite', () => {
+    const a: View = { cx: 0, cz: 0, s: 7 }
+    const b: View = { cx: 10, cz: 5, s: 2 }
+    for (const t of [-10, -0.1, 0, 0.5, 1, 1.4, 50]) {
+      const v = lerpView(a, b, easeInOut(t))
+      expect(Number.isFinite(v.s) && v.s > 2 - 1e-9 && v.s < 7 + 1e-9).toBe(true)
+    }
   })
 
   it('never pans the centre past the edge of the district', () => {

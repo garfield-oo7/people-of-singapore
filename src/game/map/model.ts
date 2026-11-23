@@ -109,7 +109,8 @@ export function lerpView(a: View, b: View, t: number): View {
   return { cx: a.cx + (b.cx - a.cx) * t, cz: a.cz + (b.cz - a.cz) * t, s: Math.exp(Math.log(a.s) + (Math.log(b.s) - Math.log(a.s)) * t) }
 }
 
-export const easeInOut = (t: number) => (t < 0.5 ? 4 * t * t * t : 1 - (-2 * t + 2) ** 3 / 2)
+/** Ease in and out over 0..1; outside that range it holds the end it passed. */
+export const easeInOut = (t: number) => (t <= 0 ? 0 : t >= 1 ? 1 : t < 0.5 ? 4 * t * t * t : 1 - (-2 * t + 2) ** 3 / 2)
 
 // --- labels ---------------------------------------------------------------
 
@@ -124,8 +125,10 @@ export type PinLayout = {
   dx: number
 }
 
-/** A name pill's size: Barlow Condensed 700 at 12 px with 0.06em tracking, plus padding. */
-export const labelWidth = (label: string) => 6.8 * label.length + 16
+/** Chinese, Japanese and Korean glyphs: about a full em wide. */
+const WIDE = /[\u2e80-\u9fff\uac00-\ud7af\uf900-\ufaff\uff00-\uffef]/
+/** A name pill's width: Barlow Condensed 700 caps at 12 px with 0.06em tracking, a wide glyph 13 px, plus padding. */
+export const labelWidth = (label: string) => [...label].reduce((w, ch) => w + (WIDE.test(ch) ? 13 : 7.2), 16)
 export const LABEL_H = 22
 const GAP = 8
 

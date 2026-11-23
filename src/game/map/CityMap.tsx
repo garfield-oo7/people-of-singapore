@@ -133,8 +133,9 @@ function MapCard() {
     }
     // timed by the clock, not by frames: a slow frame skips ahead instead of stretching the move
     const t0 = performance.now()
-    const step = (now: number) => {
-      const t = Math.min(1, (now - t0) / ms)
+    const step = () => {
+      // not the frame's own timestamp: a slow frame can start before t0, which would ease backwards past the start
+      const t = Math.min(1, Math.max(0, (performance.now() - t0) / ms))
       setView(lerpView(from, to, easeInOut(t)))
       if (t < 1) anim.current = requestAnimationFrame(step)
       else done?.()
@@ -255,10 +256,13 @@ function MapCard() {
   })
 
   const onDown = (e: ReactPointerEvent<HTMLDivElement>) => {
+    const target = e.target as HTMLElement
+    // the tools and the card are buttons only; a press on a pin may still become a drag
+    if (target.closest('.map-tools, .map-sel, .map-credit')) return
     dragged.current = false
-    if ((e.target as HTMLElement).closest('button, a')) return
     pointers.current.set(e.pointerId, { x: e.clientX, y: e.clientY })
-    e.currentTarget.setPointerCapture(e.pointerId)
+    // on the board itself, take the pointer now; on a pin, only once it moves (so a tap still clicks the pin)
+    if (!target.closest('button')) e.currentTarget.setPointerCapture(e.pointerId)
   }
   const onMove = (e: ReactPointerEvent<HTMLDivElement>) => {
     const ps = pointers.current
@@ -275,7 +279,10 @@ function MapCard() {
     } else {
       const dx = e.clientX - prev.x
       const dy = e.clientY - prev.y
-      if (Math.abs(dx) + Math.abs(dy) > 2) dragged.current = true
+      if (Math.abs(dx) + Math.abs(dy) > 2 && !dragged.current) {
+        dragged.current = true
+        e.currentTarget.setPointerCapture(e.pointerId)
+      }
       stop()
       setView(panBy(v, dx, dy, limits))
     }
@@ -283,7 +290,7 @@ function MapCard() {
   }
   const onUp = (e: ReactPointerEvent<HTMLDivElement>) => {
     const was = pointers.current.delete(e.pointerId)
-    if (was && !dragged.current && !(e.target as HTMLElement).closest('button, a')) useMap.setState({ sel: null })
+    if (was && !dragged.current && !(e.target as HTMLElement).closest('button')) useMap.setState({ sel: null })
   }
 
   const pick = (s: NonNullable<ReturnType<typeof useMap.getState>['sel']>) => {

@@ -152,16 +152,21 @@
   box-shadow: 0 0 0 2px var(--ink);
 }
 
+/* a name pill: LABEL_H (22 px) tall, GAP (8 px) above or below its dot, 12 px beside it (model.ts labelRect) */
 .map-place span {
   position: absolute;
-  bottom: 14px;
+  bottom: 17px;
   left: 9px;
-  padding: 3px 8px;
+  box-sizing: border-box;
+  height: 22px;
+  padding: 0 8px;
+  line-height: 22px;
   border-radius: 6px;
   background: rgba(28, 31, 43, 0.92);
   box-shadow: inset 0 0 0 1px rgba(255, 246, 229, 0.16);
   color: var(--cream);
-  font: 700 12px var(--font-display), sans-serif;
+  /* real names include Chinese and Korean: the page's Noto faces draw them */
+  font: 700 12px var(--font-display), var(--font-zh), var(--font-ko), sans-serif;
   letter-spacing: 0.06em;
   text-transform: uppercase;
   white-space: nowrap;
@@ -172,7 +177,7 @@
 }
 
 .map-place--down span {
-  top: 14px;
+  top: 17px;
   bottom: auto;
 }
 
@@ -184,12 +189,12 @@
 }
 
 .map-place--right span {
-  left: 14px;
+  left: 21px;
 }
 
 .map-place--left span {
   left: auto;
-  right: 14px;
+  right: 21px;
 }
 
 .map-place:hover span,
@@ -221,7 +226,7 @@
 }
 
 .map-place--shop span {
-  padding: 2px 7px;
+  padding: 0 7px;
   font-size: 11px;
   background: rgba(28, 31, 43, 0.8);
 }
@@ -407,6 +412,7 @@
 }
 
 .map-sel-name {
+  font-family: var(--font-display), var(--font-zh), var(--font-ko), sans-serif;
   color: var(--cream);
   font-size: 22px;
   font-weight: 800;

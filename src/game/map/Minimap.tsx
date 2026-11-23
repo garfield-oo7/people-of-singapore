@@ -4,6 +4,8 @@ import './map.css'
 import { useEffect, useRef } from 'react'
 import { player } from '../people/bodies'
 import { look } from '../player/input'
+import { useConnect } from '../connect'
+import { useNet } from '../net/useNet'
 import { useGame } from '../store'
 import { useRoute } from '../travel/route'
 import { geomOf, type MapGeom } from './data'
@@ -24,8 +26,13 @@ const EDGE = 86
 /** Ground drawn past the walkable window, m: more than the minimap shows from its edge (about 65 m). */
 const MARGIN = 70
 
-/** The district at minimap scale, painted once: each frame only turns and places this picture. */
-function bitmapOf(g: MapGeom, dpr: number) {
+type Bitmap = { c: HTMLCanvasElement; x0: number; z0: number; w: number; h: number; dpr: number }
+const bitmaps = new WeakMap<MapGeom, Bitmap>()
+
+/** The district at minimap scale, painted once per district and pixel ratio: each frame only turns and places it. */
+function bitmapOf(g: MapGeom, dpr: number): Bitmap {
+  const hit = bitmaps.get(g)
+  if (hit?.dpr === dpr) return hit
   const { minX, maxX, minZ, maxZ } = g.walk
   const x0 = minX - MARGIN
   const z0 = minZ - MARGIN
@@ -39,7 +46,9 @@ function bitmapOf(g: MapGeom, dpr: number) {
   ctx.fillStyle = MAP.VOID
   ctx.fillRect(0, 0, c.width, c.height)
   paintMap(ctx, g, { a: k, b: 0, c: 0, d: k, e: -x0 * k, f: -z0 * k }, k, dpr)
-  return { c, x0, z0, w, h }
+  const bmp = { c, x0, z0, w, h, dpr }
+  bitmaps.set(g, bmp)
+  return bmp
 }
 
 /** The corner map: turns with your view, shows the route and an arrow to a target off its edge. Click to open the map. */
@@ -185,8 +194,16 @@ export function Minimap({ hidden }: { hidden: boolean }) {
       ctx.textBaseline = 'middle'
       ctx.fillText('N', x, y + 0.5)
     }
+    // someone going live or connecting shows at once; their moves are picked up every 20 frames
+    const fresh = () => (people = mapPeople())
+    const unsubNet = useNet.subscribe(fresh)
+    const unsubConn = useConnect.subscribe(fresh)
     draw()
-    return () => cancelAnimationFrame(raf)
+    return () => {
+      cancelAnimationFrame(raf)
+      unsubNet()
+      unsubConn()
+    }
   }, [district, off])
 
   return (
