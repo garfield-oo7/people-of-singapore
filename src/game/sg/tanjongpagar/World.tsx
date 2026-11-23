@@ -7,7 +7,7 @@ import { C, UI } from '@/lib/palette'
 import { BASE } from '../../layout'
 import { applyGroundGrade, lights } from '../../materials'
 import { asphaltTex, grassTex, paverTex, repeated, roofTileTex } from '../../textures'
-import { Box } from '../../world/kit'
+import { Box, LiteKit } from '../../world/kit'
 import { Portal } from '../../world/Portal'
 import { RainTree } from '../../world/Trees'
 import { StaticMerge } from '../../world/StaticMerge'
@@ -250,48 +250,50 @@ export function TanjongPagarWorld() {
       <mesh geometry={city.towers} material={m.towers} castShadow receiveShadow />
       <mesh geometry={city.flats} material={m.flats} castShadow receiveShadow />
       <StaticMerge>
-        {HEROES.map((f) => (
-          <group key={f.b.id} position={[f.o[0], 0, f.o[1]]} rotation={[0, f.yaw, 0]}>
-            {f.b.id === MODERNIST ? <ModernistFront f={f} /> : <ShophouseFacade s={specs.get(f)!} />}
-          </group>
-        ))}
-        <Kopitiam />
-        {KOPI_TABLES.map(([x, z], i) => (
-          <KopiTable key={i} p={[x, BASE, z]} />
-        ))}
-        <group position={[BUS.x, 0, BUS.z]} rotation={[0, BUS.yaw, 0]}>
-          <CityBus />
-        </group>
-        <group position={[KOPI_GABLE.x,GF,KOPI_GABLE.z]} rotation={[0,KOPI_GABLE.yaw,0]}>
-          <Box s={[KOPI_GABLE.w,0.15,1.1]} p={[0,0.05,0.48]} r={[0.22,0,0]} c={C.RAIL_GREEN} />
-        </group>
-        <Mural sign={KOPI_SIGN} />
-        {STOPS.map((s) => {
-          const p = stopPose(s)
-          return (
-            <group key={s.id} position={[p.x, BASE, p.z]} rotation={[0, p.yaw, 0]}>
-              {s.ref === '05421' ? <HeritageShelter /> : <StopPole code="05429" />}
+        <LiteKit.Provider value>
+          {HEROES.map((f) => (
+            <group key={f.b.id} position={[f.o[0], 0, f.o[1]]} rotation={[0, f.yaw, 0]}>
+              {f.b.id === MODERNIST ? <ModernistFront f={f} /> : <ShophouseFacade s={specs.get(f)!} />}
             </group>
-          )
-        })}
-        {PALMS.map(([x,z]) => <group key={z} position={[x,BASE,z]}><StreetPalm /></group>)}
-        {PARKED.map(({x,z,yaw},i) => <group key={z} position={[x,0,z]} rotation={[0,yaw,0]}><ParkedCar color={[C.WALL_WHITE,C.STEEL,C.SIGN_RED][i]} /></group>)}
-        {PODIUM_PIERS.map(([x,z]) => <Box key={x} s={[0.76,5.3,0.76]} p={[x,2.65,z]} c={C.CONCRETE_WARM} />)}
-        <VoidDeck />
-        <Plaza />
-        <Crossing />
-        {lamps.map((l, i) => (
-          <group key={i} position={[l.x, BASE, l.z]} rotation={[0, l.yaw, 0]}>
-            <StreetLamp />
+          ))}
+          <Kopitiam />
+          {KOPI_TABLES.map(([x, z], i) => (
+            <KopiTable key={i} p={[x, BASE, z]} />
+          ))}
+          <group position={[BUS.x, 0, BUS.z]} rotation={[0, BUS.yaw, 0]}>
+            <CityBus />
           </group>
-        ))}
-        <group position={[corner[0] - 1.2, BASE, 12.5]} rotation={[0, Math.PI / 2, 0]}>
-          <StreetName en="Tanjong Pagar Rd" zh="丹戎巴葛路" />
-        </group>
-        <group position={[corner[0] - 3.4, BASE, 13.2]}>
-          <StreetName en="Craig Rd" zh="克力路" />
-        </group>
-        <Drains loops={city.kerbLoops} />
+          <group position={[KOPI_GABLE.x,GF,KOPI_GABLE.z]} rotation={[0,KOPI_GABLE.yaw,0]}>
+            <Box s={[KOPI_GABLE.w,0.15,1.1]} p={[0,0.05,0.48]} r={[0.22,0,0]} c={C.RAIL_GREEN} />
+          </group>
+          <Mural sign={KOPI_SIGN} />
+          {STOPS.map((s) => {
+            const p = stopPose(s)
+            return (
+              <group key={s.id} position={[p.x, BASE, p.z]} rotation={[0, p.yaw, 0]}>
+                {s.ref === '05421' ? <HeritageShelter /> : <StopPole code="05429" />}
+              </group>
+            )
+          })}
+          {PALMS.map(([x,z]) => <group key={z} position={[x,BASE,z]}><StreetPalm /></group>)}
+          {PARKED.map(({x,z,yaw},i) => <group key={z} position={[x,0,z]} rotation={[0,yaw,0]}><ParkedCar color={[C.WALL_WHITE,C.STEEL,C.SIGN_RED][i]} /></group>)}
+          {PODIUM_PIERS.map(([x,z]) => <Box key={x} s={[0.76,5.3,0.76]} p={[x,2.65,z]} c={C.CONCRETE_WARM} />)}
+          <VoidDeck />
+          <Plaza />
+          <Crossing />
+          {lamps.map((l, i) => (
+            <group key={i} position={[l.x, BASE, l.z]} rotation={[0, l.yaw, 0]}>
+              <StreetLamp />
+            </group>
+          ))}
+          <group position={[corner[0] - 1.2, BASE, 12.5]} rotation={[0, Math.PI / 2, 0]}>
+            <StreetName en="Tanjong Pagar Rd" zh="丹戎巴葛路" />
+          </group>
+          <group position={[corner[0] - 3.4, BASE, 13.2]}>
+            <StreetName en="Craig Rd" zh="克力路" />
+          </group>
+          <Drains loops={city.kerbLoops} />
+        </LiteKit.Provider>
       </StaticMerge>
       <LampPools at={pools} r={4.6} />
       <NightLights />

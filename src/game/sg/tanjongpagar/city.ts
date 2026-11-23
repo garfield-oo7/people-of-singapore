@@ -126,6 +126,48 @@ function shophouse(f: Frontage, g: { walls: Geo; roofs: Geo; fronts: Geo; flats:
   }
 }
 
+/** The red trellis and the open garden floors facing Tanjong Pagar Road, from
+ * Bjoertvedt's November 2018 Commons photograph. All rings follow the OSM footprint. */
+function plantedTower(b: OsmBuilding, g: { flats: Geo }) {
+  const cx = b.poly.reduce((v, p) => v + p[0], 0) / b.poly.length
+  const cz = b.poly.reduce((v, p) => v + p[1], 0) / b.poly.length
+  const ringAt = (scale: number): Pt[] => b.poly.map(([x, z]) => [cx + (x - cx) * scale, cz + (z - cz) * scale])
+  const core = ringAt(0.68)
+  g.flats.color(C.GLASS)
+  walls(g.flats, core, 0, () => 162)
+  cap(g.flats, core, 162, true)
+  for (const deck of [47, 88, 128, 161]) {
+    g.flats.color(C.LEAF_DEEP)
+    cap(g.flats, b.poly, deck, true)
+    g.flats.color(C.CONCRETE_AGED)
+    cap(g.flats, b.poly, deck - 0.8, false)
+  }
+  for (let i = 0; i < b.poly.length; i++) {
+    const a = b.poly[i], q = b.poly[(i + 1) % b.poly.length]
+    const dx = q[0] - a[0], dz = q[1] - a[1]
+    const broad = Math.hypot(dx, dz) > 14
+    const point = (u: number, y: number): [number, number, number] => {
+      const taper = 1 - Math.max(0, (y - 163) / 30) ** 1.7 * 0.38
+      return [cx + (a[0] + u * dx - cx) * taper, y, cz + (a[1] + u * dz - cz) * taper]
+    }
+    const panel = (lo: number, hi: number, y: number, top: number) =>
+      g.flats.quad(point(lo, y), point(hi, y), point(hi, top), point(lo, top), [dz, 0, -dx])
+    const bays = broad ? 10 : 3
+    for (let y = 0; y < b.height; y += 4) {
+      const top = Math.min(y + 4, b.height)
+      const opening = broad && [47, 88, 128, 161].some(floor => y >= floor && y < floor + 17)
+      if (opening) continue
+      for (let j = 0; j < bays; j++) {
+        const green = !broad && Math.sin(y / 23 + i) + Math.cos(i * 2 + j) > -0.3
+        g.flats.color(green ? C.LEAF_DEEP : SG.OASIA_SCREEN)
+        panel(j / bays, (j + (broad ? 0.2 : 0.86)) / bays, y, top)
+      }
+      g.flats.color(C.TERRACOTTA)
+      panel(0, 1, y, y + 0.45)
+    }
+  }
+}
+
 function tower(b: OsmBuilding, g: { towers: Geo; flats: Geo }) {
   const h = (b.id * 2654435761) >>> 0
   const y0 = b.id === VOID_DECK.id ? VOID_H : b.minHeight
@@ -174,6 +216,7 @@ export function buildCity(): CityGeo {
   for (const b of TP_OSM.buildings) {
     const f = byId.get(b.id)
     if (f) shophouse(f, g)
+    else if (b.id === 393100847) plantedTower(b, g)
     else if (b.kind === 'pavilion') pavilion(b, g)
     else {
       const height = towerHeights.get(b.id) ?? b.height
