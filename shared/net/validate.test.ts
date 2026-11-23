@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { BOUNDS, RUN, SPEED_TOL } from './config'
+import { BOUNDS, inWalk, ROOM_DISTRICTS, RUN, SPEED_TOL, WALK_RECT } from './config'
 import { checkMove, firstMove } from './validate'
 
 const D = 'tanjongpagar'
@@ -52,5 +52,22 @@ describe('movement check', () => {
     expect(firstMove(D, b + 1, 0, 0)).toBeNull()
     expect(checkMove(D, firstMove(D, b - 0.1, 0, 0)!, b + 0.5, 0, 100)).toBeNull()
     expect(firstMove(D, NaN, 0, 0)).toBeNull()
+  })
+
+  it('uses each side of the walkable window, which need not be centred on spawn', () => {
+    for (const d of ROOM_DISTRICTS) {
+      const r = WALK_RECT[d]
+      const mx = (r.minX + r.maxX) / 2
+      const mz = (r.minZ + r.maxZ) / 2
+      for (const [x, z] of [[r.minX, mz], [r.maxX, mz], [mx, r.minZ], [mx, r.maxZ]] as const) {
+        expect(inWalk(d, x, z)).toBe(true)
+        expect(firstMove(d, x, z, 0)).not.toBeNull()
+      }
+      for (const [x, z] of [[r.minX - 0.1, mz], [r.maxX + 0.1, mz], [mx, r.minZ - 0.1], [mx, r.maxZ + 0.1]] as const) {
+        expect(inWalk(d, x, z)).toBe(false)
+        expect(firstMove(d, x, z, 0)).toBeNull()
+        expect(inWalk(d, x, z, 0.2)).toBe(true)
+      }
+    }
   })
 })
