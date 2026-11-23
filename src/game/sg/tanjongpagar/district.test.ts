@@ -8,7 +8,7 @@ import { placesOn, standPoint } from '../../sit/places'
 import { findPath } from '../../nav'
 import { resolveCircle } from '../../player/collision'
 import { TP_ID } from '.'
-import { HEROES, KOPITIAM, SHOPHOUSES, STOPS, TP_SEATS, curb, inWindow, stopPose } from './layout'
+import { BUS, HEROES, KOPITIAM, SHOPHOUSES, STOPS, TP_SEATS, curb, inWindow, stopPose } from './layout'
 
 const tp = getDistrict(TP_ID)
 active.def = tp
@@ -38,6 +38,14 @@ describe('Tanjong Pagar', () => {
     const places = TP_SEATS.flatMap(placesOn)
     expect(places).toHaveLength(31)
     for (const place of places) expect(standPoint(place, tp.colliders)).not.toBeNull()
+  })
+
+  it('faces the northbound kerb lane and blocks each fin at number 120', () => {
+    expect(Math.cos(BUS.yaw)).toBeLessThan(0)
+    const f = HEROES.find(front => front.b.no === '120' && front.b.street === 'Tanjong Pagar Road')!
+    for (const u of [0.12, f.width / 3, 2 * f.width / 3, f.width - 0.12]) {
+      expect(blocked(f.o[0] + f.ux[0] * u, f.o[1] + f.ux[1] * u)).toBe(true)
+    }
   })
 
   it('starts you on the pavement, clear of every wall', () => {

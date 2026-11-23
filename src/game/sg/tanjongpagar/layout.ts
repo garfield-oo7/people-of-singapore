@@ -351,7 +351,7 @@ for (const f of HEROES) {
   for (const t of supports) {
     const x = f.o[0] + f.ux[0] * t - f.out[0] * inset
     const z = f.o[1] + f.ux[1] * t - f.out[1] * inset
-    if (COLUMNS.some(([cx, cz]) => Math.hypot(cx - x, cz - z) < 0.6)) continue
+    if (f.b.id !== MODERNIST && COLUMNS.some(([cx, cz]) => Math.hypot(cx - x, cz - z) < 0.6)) continue
     COLUMNS.push([x, z])
     box(x, z, 0.28, 0.28, GF)
   }
@@ -414,12 +414,12 @@ export const PARKED = [-48,-41,-33].map(z => {
   return { x,z,yaw }
 })
 
-/** A city bus pulled in at the first stop, in the kerb lane, long axis along the kerb. */
+/** Northbound along the west carriageway beyond the shelter (OSM way 481596966). */
 export const BUS = (() => {
   const z = -61
   const west = (at: number) => kerbsAt(at, 7)[0]
   const x = west(z) + 1.55
-  return { x, z, yaw: Math.atan2(west(z+1) - west(z-1), 2) }
+  return { x, z, yaw: Math.atan2(west(z - 1) - west(z + 1), -2) }
 })()
 box(BUS.x, BUS.z, Math.abs(Math.sin(BUS.yaw)) * 5 + Math.abs(Math.cos(BUS.yaw)) * 1.2, Math.abs(Math.cos(BUS.yaw)) * 5 + Math.abs(Math.sin(BUS.yaw)) * 1.2, 3.2)
 {
