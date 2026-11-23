@@ -104,11 +104,10 @@ try {
       }
     }
     const [x, , z] = w.__dob.pos()
-    const front = (p: { x: number; z: number; yaw: number; stand: number[] | null }) =>
-      !!p.stand && (p.stand[0] - p.x) * Math.sin(p.yaw) + (p.stand[1] - p.z) * Math.cos(p.yaw) > 0.5
+    // (no named helpers in here: tsx wraps them in a __name() the page doesn't have)
     return w.__sit
       .places()
-      .filter((p) => p.free && front(p))
+      .filter((p) => p.free && !!p.stand && (p.stand[0] - p.x) * Math.sin(p.yaw) + (p.stand[1] - p.z) * Math.cos(p.yaw) > 0.5)
       .sort((a, b) => Math.hypot(a.x - x, a.z - z) - Math.hypot(b.x - x, b.z - z))[0]
   })
   if (!seat) throw new Error('Raffles Place has no free seat with room in front')
@@ -204,7 +203,7 @@ try {
   )
   check('the game draws A on the seat place', !!seen.body && Math.hypot(seen.body.x - SX, seen.body.z - SZ) < 0.05, JSON.stringify(seen.body))
   check("A's place is no longer offered", seen.placeFree === false, `free: ${seen.placeFree}, prompt: ${seen.prompt}`)
-  await page.screenshot({ path: join(out, 'live-seated.png') })
+  await page.screenshot({ path: join(out, 'live-seated.png'), timeout: 180_000 })
   clearInterval(relay)
   check('the page threw nothing', errors.length === 0, errors.join(' | '))
 } finally {
