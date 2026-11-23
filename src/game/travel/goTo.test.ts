@@ -9,7 +9,7 @@ import { WALK_RECT } from '@shared/net/config'
 import '../districts'
 import { active, getDistrict } from '../districts/active'
 import type { DistrictId } from '../districts/registry'
-import { approach, findPath } from '../nav'
+import { approach, findPath, routeTo } from '../nav'
 import { bodies } from '../people/bodies'
 import { useGame } from '../store'
 import { goTo, walkable } from './goTo'
@@ -75,6 +75,24 @@ describe('routing', () => {
     expect(path).not.toBeNull()
     const [ex, ez] = path!.at(-1)!
     expect(Math.hypot(ex - x, ez - z)).toBeLessThan(1.5)
+  })
+})
+
+describe('routeTo', () => {
+  it('ends on someone standing against a wall, not on the open cell nearest them', () => {
+    // just outside the tower's west wall: inside the grid's inflated margin, so no open cell is there
+    const c = raffles.colliders.find((b) => tower.x > b.min[0] && tower.x < b.max[0] && tower.z > b.min[2] && tower.z < b.max[2])!
+    const [tx, tz] = [c.min[0] - 0.35, tower.z]
+    expect(blocked(tx, tz)).toBe(false)
+    const path = routeTo(raffles.spawn.x, raffles.spawn.z, tx, tz)
+    expect(path.at(-1)).toEqual([tx, tz])
+    // and the step before it is a reachable open cell close by
+    const [px, pz] = path.at(-2)!
+    expect(Math.hypot(px - tx, pz - tz)).toBeLessThan(3)
+  })
+
+  it('heads straight for a target there is no way to', () => {
+    expect(routeTo(raffles.spawn.x, raffles.spawn.z, tower.x, tower.z).at(-1)).toEqual([tower.x, tower.z])
   })
 })
 

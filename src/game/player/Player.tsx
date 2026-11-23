@@ -11,8 +11,8 @@ import { Avatar, type AvatarState } from '../characters/Avatar'
 import { camRef, installInput, keys, look, stick } from './input'
 import { rayDistance, resolveCircle } from './collision'
 import { bodies, player, resolveBodies } from '../people/bodies'
-import { findPath } from '../nav'
-import { FLY, REPATH, legEnd, nextStage, type Trip } from '../travel/trip'
+import { routeTo } from '../nav'
+import { FLY, HOLD, REPATH, legEnd, nextStage, type Trip } from '../travel/trip'
 import { useRoute } from '../travel/route'
 import { useDirectory } from '../people/directory'
 import { stepsFor, useOnboarding } from '../onboarding'
@@ -71,6 +71,8 @@ export function Player() {
     /** The walk's waypoints, world XZ; [0] follows you. Published to useRoute when they change. */
     path: [] as [number, number][],
     trip: null as Trip | null,
+    /** Where the camera frames a place from: above the last stretch of the walk there (open street). */
+    placeCam: null as [number, number] | null,
     lookAt: new THREE.Vector3(6, 3, -4),
     landmarkT: 0,
     initialised: false,
@@ -167,6 +169,19 @@ export function Player() {
       if (stage === 'fly') {
         s.flyFrom.copy(s.camPos)
         s.flyLook.copy(s.lookAt)
+        s.placeCam = null
+        if (tracking && game.trip?.target.kind === 'place' && !game.trip.via) {
+          const path = routeTo(s.pos.x, s.pos.z, tracking.x, tracking.z)
+          let [cx, cz] = path[path.length - 1]
+          let left = 7
+          for (let i = path.length - 2; i >= 0 && left > 0; i--) {
+            const d = Math.hypot(path[i][0] - cx, path[i][1] - cz)
+            const k = Math.min(1, left / Math.max(d, 1e-6))
+            ;[cx, cz] = [cx + (path[i][0] - cx) * k, cz + (path[i][1] - cz) * k]
+            left -= d
+          }
+          s.placeCam = [cx, cz]
+        }
       }
     }
     if (!tracking && game.trip) game.stopTracking() // they left the district
@@ -209,11 +224,7 @@ export function Player() {
         let changed = false
         if (s.repathT <= 0) {
           s.repathT = REPATH
-          // the grid path ends on the nearest open cell, which can be out of reach of someone standing
-          // against a wall: finish with a straight step to them and let the collisions slide you along
-          s.path = findPath(s.pos.x, s.pos.z, tracking.x, tracking.z) ?? [[s.pos.x, s.pos.z]]
-          const [ex, ez] = s.path[s.path.length - 1]
-          if (Math.hypot(ex - tracking.x, ez - tracking.z) > 0.5) s.path.push([tracking.x, tracking.z])
+          s.path = routeTo(s.pos.x, s.pos.z, tracking.x, tracking.z)
           changed = true
         }
         // drop waypoints we've reached
@@ -281,6 +292,15 @@ export function Player() {
       v.face.normalize()
       v.goal.set(tracking.x - v.face.x * 6.5, tracking.y + 3.6, tracking.z - v.face.z * 6.5)
       v.head.set(tracking.x, tracking.y + 1.3, tracking.z)
+      const t = game.trip?.target
+      if (s.placeCam && t?.kind === 'place') {
+        // a place: frame it from above the walk's last stretch, which is open street by definition (from
+        // wherever you are, the line can cross a tower). One inside a building: look past where you'll
+        // stop, at its face.
+        v.goal.set(s.placeCam[0], tracking.y + 3.6, s.placeCam[1])
+        const d = Math.hypot(t.place.x - tracking.x, t.place.z - tracking.z)
+        if (d > 0.5) v.head.set(tracking.x + ((t.place.x - tracking.x) / d) * 2, tracking.y + 2.4, tracking.z + ((t.place.z - tracking.z) / d) * 2)
+      }
       if (stage === 'fly') {
         const k = ease(Math.min(1, stageT / FLY))
         v.mid.addVectors(s.flyFrom, v.goal).multiplyScalar(0.5)
@@ -290,7 +310,7 @@ export function Player() {
         s.camPos.copy(v.p)
         s.lookAt.lerpVectors(s.flyLook, v.head, ease(Math.min(1, stageT / (FLY * 0.6))))
       } else {
-        const a = stageT * 0.25
+        const a = THREE.MathUtils.clamp(stageT, 0, HOLD) * 0.25 // a stalled frame doesn't spin it round
         v.p.set(v.goal.x - tracking.x, 0, v.goal.z - tracking.z).applyAxisAngle(THREE.Object3D.DEFAULT_UP, a)
         s.camPos.set(tracking.x + v.p.x, v.goal.y, tracking.z + v.p.z)
         s.lookAt.copy(v.head)

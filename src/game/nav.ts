@@ -220,3 +220,15 @@ export function findPath(fx: number, fz: number, tx: number, tz: number): [numbe
   }
   return out
 }
+
+/**
+ * The walk from (fx, fz) to (tx, tz): the grid path, which ends on the open cell nearest the target,
+ * then a last straight step to the target itself (someone against a wall can be out of reach of that
+ * cell; collisions slide you along). Walled off: straight there.
+ */
+export function routeTo(fx: number, fz: number, tx: number, tz: number): [number, number][] {
+  const path = findPath(fx, fz, tx, tz) ?? [[fx, fz]]
+  const [ex, ez] = path[path.length - 1]
+  if (Math.hypot(ex - tx, ez - tz) > 0.5) path.push([tx, tz])
+  return path
+}
