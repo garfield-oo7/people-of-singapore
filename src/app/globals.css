@@ -2530,6 +2530,20 @@ textarea {
   color: rgba(255, 246, 229, 0.6);
 }
 
+.pause-legal {
+  margin-left: auto;
+}
+
+.pause-legal a {
+  color: inherit;
+  text-decoration: none;
+  cursor: var(--cur-link);
+}
+
+.pause-legal a:hover {
+  color: var(--cream);
+}
+
 /* --- Sound settings (pause menu) ------------------------------------------ */
 
 .snd {

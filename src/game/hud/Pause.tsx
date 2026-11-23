@@ -293,6 +293,15 @@ export function Pause() {
 
         <footer className="pause-foot">
           <span className="keycap">ESC</span> BACK TO THE CITY
+          <span className="pause-legal">
+            <a href="/privacy" target="_blank" rel="noopener">
+              PRIVACY
+            </a>{' '}
+            ·{' '}
+            <a href="/terms" target="_blank" rel="noopener">
+              TERMS
+            </a>
+          </span>
         </footer>
       </div>
     </div>

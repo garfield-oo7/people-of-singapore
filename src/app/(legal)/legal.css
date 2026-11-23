@@ -1,0 +1,81 @@
+/* The privacy and terms pages. The game locks html/body scrolling, so this page scrolls itself. */
+.legal {
+  position: fixed;
+  inset: 0;
+  overflow-y: auto;
+  user-select: text;
+  cursor: auto;
+  background: var(--ink);
+  color: var(--cream);
+  font-family: var(--font-body), system-ui, sans-serif;
+  font-size: 17px;
+  line-height: 1.6;
+}
+
+.legal-top,
+.legal-body,
+.legal-foot {
+  max-width: 720px;
+  margin: 0 auto;
+  padding: 0 24px;
+}
+
+.legal-top {
+  padding-top: 28px;
+}
+
+.legal-home {
+  font-family: var(--font-display), sans-serif;
+  font-weight: 800;
+  font-style: italic;
+  letter-spacing: 0.04em;
+  color: var(--saffron, #ffb020);
+  text-decoration: none;
+}
+
+.legal-body h1 {
+  margin: 28px 0 6px;
+  font-family: var(--font-display), sans-serif;
+  font-weight: 800;
+  font-style: italic;
+  font-size: 44px;
+  line-height: 1.05;
+  letter-spacing: 0.01em;
+}
+
+.legal-body h2 {
+  margin: 30px 0 8px;
+  font-family: var(--font-display), sans-serif;
+  font-weight: 700;
+  font-size: 24px;
+}
+
+.legal-body p,
+.legal-body ul {
+  margin: 0 0 14px;
+}
+
+.legal-body ul {
+  padding-left: 22px;
+}
+
+.legal-body li {
+  margin-bottom: 6px;
+}
+
+.legal-body a,
+.legal-foot a {
+  color: var(--saffron, #ffb020);
+}
+
+.legal-updated {
+  opacity: 0.7;
+  font-size: 15px;
+}
+
+.legal-foot {
+  padding-top: 24px;
+  padding-bottom: 48px;
+  opacity: 0.8;
+  font-size: 15px;
+}
