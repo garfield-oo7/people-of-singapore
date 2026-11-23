@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// Proves the sit mechanic in the real app: walking into a Raffles Place bench is blocked, E next to it sits
+// Proves the sit mechanic in the real app: walking into a Raffles Place seat is blocked, E next to it sits
 // you down (on the seat, facing its way, the prompt turning to STAND UP), a move key stands you up again, and a
 // kopitiam stool in Tanjong Pagar works the same. Saves a screenshot of each step and exits non-zero on a miss.
 //
@@ -32,14 +32,24 @@ function findChrome() {
   return builds.map((b) => join(root, b, 'chrome-linux64/chrome')).find(existsSync) ?? null
 }
 
-// Raffles Place park frame (src/game/sg/raffles/layout.ts inPark): u across the park, v along it.
-const PARK_YAW = -0.098
-const inPark = (u, v) => [-2.5 + u * Math.cos(PARK_YAW) + v * Math.sin(PARK_YAW), v * Math.cos(PARK_YAW) - u * Math.sin(PARK_YAW)]
-const toPark = (x, z) => [(x + 2.5) * Math.cos(PARK_YAW) - z * Math.sin(PARK_YAW), (x + 2.5) * Math.sin(PARK_YAW) + z * Math.cos(PARK_YAW)]
 /** The camera yaw that makes W walk along world direction (dx, dz) (Player.tsx: forward = (-sin yaw, -cos yaw)). */
 const yawFor = (dx, dz) => Math.atan2(-dx, -dz)
-const BENCH = { u: 10.5, v: 6 } // src/game/sg/raffles/seats.ts: BENCH_U, a BENCH_V
-const uDir = [Math.cos(PARK_YAW), -Math.sin(PARK_YAW)]
+/** A seat place's frame: the way its sitter faces, and how far (x, z) is in front of it. */
+const fwd = (p) => [Math.sin(p.yaw), Math.cos(p.yaw)]
+const ahead = (p, x, z) => (x - p.x) * fwd(p)[0] + (z - p.z) * fwd(p)[1]
+const inFront = (p, k) => [p.x + fwd(p)[0] * k, p.z + fwd(p)[1] * k]
+/** The free place nearest you whose stand point is in front of it (src/game/sit/occupancy.ts, dev hook). */
+const pickSeat = (page) =>
+  page.evaluate(() => {
+    const [x, , z] = window.__dob.pos()
+    const front = (p) => p.stand && (p.stand[0] - p.x) * Math.sin(p.yaw) + (p.stand[1] - p.z) * Math.cos(p.yaw) > 0.5
+    return (
+      window.__sit
+        .places()
+        .filter((p) => p.free && front(p))
+        .sort((a, b) => Math.hypot(a.x - x, a.z - z) - Math.hypot(b.x - x, b.z - z))[0] ?? null
+    )
+  })
 
 const results = []
 const check = (name, ok, detail) => {
@@ -48,14 +58,21 @@ const check = (name, ok, detail) => {
 }
 
 async function enter(page, query = '') {
-  await page.goto(`${base}/?time=12:00&debug&q=low${query}`, { waitUntil: 'load', timeout: 180_000 })
+  await page.goto(`${base}/?time=12:00&debug&q=low${query}`, {
+    waitUntil: 'load',
+    timeout: 180_000,
+  })
   await page.waitForSelector('.intro--ready', { timeout: 180_000 })
   await page.keyboard.press('Enter')
   await page.waitForSelector('.hud-district', { timeout: 180_000 })
-  await page.waitForFunction(() => {
-    const intro = document.querySelector('.intro')
-    return !intro || getComputedStyle(intro).opacity === '0'
-  }, null, { timeout: 180_000, polling: 500 })
+  await page.waitForFunction(
+    () => {
+      const intro = document.querySelector('.intro')
+      return !intro || getComputedStyle(intro).opacity === '0'
+    },
+    null,
+    { timeout: 180_000, polling: 500 },
+  )
   await frames(page, 4)
 }
 
@@ -97,22 +114,25 @@ try {
   const page = await browser.newPage({ viewport: { width: 960, height: 600 } })
   page.on('pageerror', (e) => errors.push(String(e.message ?? e)))
 
-  // --- Raffles Place: a park bench ---------------------------------------------------------------
+  // --- Raffles Place: the seat nearest the spawn (a granite seat wall round a lawn) -------------------
   await enter(page)
-  // behind the bench on the promenade, walking straight at it
-  const [bx, bz] = inPark(BENCH.u + 2, BENCH.v)
-  await teleport(page, bx, bz, yawFor(-uDir[0], -uDir[1]), 0.35)
+  const seat = await pickSeat(page)
+  if (!seat) throw new Error('Raffles Place has no free seat with room in front')
+  const [fx0, fz0] = fwd(seat)
+  // 2.2 m in front of it, walking straight at it
+  const [bx, bz] = inFront(seat, 2.2)
+  await teleport(page, bx, bz, yawFor(-fx0, -fz0), 0.35)
   await frames(page, 2)
   await hold(page, 'KeyW', 40)
   const [px, , pz] = await pos(page)
-  const [pu] = toPark(px, pz)
-  // it must have walked up to the bench (from u + 2) and stopped against it, not passed through or stood still
-  check('walking into the bench is blocked', pu > BENCH.u + 0.4 && pu < BENCH.u + 1, `stopped at u = ${pu.toFixed(2)} (bench at ${BENCH.u}, started at ${BENCH.u + 2})`)
+  // it must have walked up to the seat and stopped against it, not passed through or stood still
+  const stop = ahead(seat, px, pz)
+  check('walking into the seat is blocked', stop > 0.5 && stop < 1.2, `stopped ${stop.toFixed(2)} m in front (started 2.2 m out)`)
   await page.screenshot({ path: join(out, '1-raffles-blocked.png') })
 
   // in front of it, facing it
-  const [fx, fz] = inPark(BENCH.u - 1.1, BENCH.v)
-  await teleport(page, fx, fz, yawFor(uDir[0], uDir[1]), 0.3)
+  const [fx, fz] = inFront(seat, 1.1)
+  await teleport(page, fx, fz, yawFor(-fx0, -fz0), 0.3)
   check('next to a free seat the prompt says SIT', await until(page, async (p) => (await prompt(p))?.endsWith('SIT')), `prompt: ${await prompt(page)}`)
   await page.screenshot({ path: join(out, '2-raffles-prompt.png') })
 
@@ -120,20 +140,19 @@ try {
   await until(page, async (p) => (await prompt(p))?.endsWith('STAND UP'))
   await frames(page, 14)
   const [sx, sy, sz] = await pos(page)
-  const [su, sv] = toPark(sx, sz)
-  check('E sits you on the bench', Math.abs(su - BENCH.u) < 0.05 && Math.abs(sv - BENCH.v) <= 0.61, `at u = ${su.toFixed(2)}, v = ${sv.toFixed(2)}, y = ${sy}`)
+  // the nearest place to where you stood: this one or its neighbour on the same wall
+  const onSeat = await page.evaluate(([x, z]) => window.__sit.places().some((p) => Math.hypot(p.x - x, p.z - z) < 0.05), [sx, sz])
+  check('E sits you on the seat', onSeat && Math.abs(ahead(seat, sx, sz)) < 0.05, `at (${sx}, ${sz}), y = ${sy}`)
   check('seated, the prompt says STAND UP', (await prompt(page))?.endsWith('STAND UP'), `prompt: ${await prompt(page)}`)
-  // look at them from the lawn side, three-quarters on (the follow camera sits along (sin yaw, cos yaw) from you)
-  const vDir = [Math.sin(PARK_YAW), Math.cos(PARK_YAW)]
-  await view(page, Math.atan2(-uDir[0] * 0.8 + vDir[0] * 0.6, -uDir[1] * 0.8 + vDir[1] * 0.6), 0.12)
+  // look at them from in front, three-quarters on (the follow camera sits along (sin yaw, cos yaw) from you)
+  await view(page, Math.atan2(fx0 * 0.8 + fz0 * 0.6, fz0 * 0.8 - fx0 * 0.6), 0.12)
   await frames(page, 12)
   await page.screenshot({ path: join(out, '3-raffles-seated.png') })
 
   await hold(page, 'KeyW', 1)
   await frames(page, 12)
   const [ux, , uz] = await pos(page)
-  const [uu] = toPark(ux, uz)
-  check('a move key stands you up, in front of the bench', uu < BENCH.u - 0.6, `at u = ${uu.toFixed(2)}`)
+  check('a move key stands you up, in front of the seat', ahead(seat, ux, uz) > 0.6, `${ahead(seat, ux, uz).toFixed(2)} m in front`)
   await page.screenshot({ path: join(out, '4-raffles-stood.png') })
 
   await page.keyboard.press('KeyE')
@@ -142,7 +161,7 @@ try {
   await page.keyboard.press('KeyE')
   await frames(page, 12)
   const [ex, , ez] = await pos(page)
-  check('E stands you up too', toPark(ex, ez)[0] < BENCH.u - 0.6, `at u = ${toPark(ex, ez)[0].toFixed(2)}`)
+  check('E stands you up too', ahead(seat, ex, ez) > 0.6, `${ahead(seat, ex, ez).toFixed(2)} m in front`)
 
   // --- Tanjong Pagar: residents at the kopitiam, and a stool for you ---------------------------------
   await enter(page, '&district=tanjongpagar')
@@ -172,21 +191,29 @@ try {
 
   // --- a phone: the prompt is the button (one page at a time: SwiftShader is slow enough) -----------
   await page.close()
-  const phone = await browser.newPage({ viewport: { width: 844, height: 390 }, hasTouch: true, isMobile: true })
+  const phone = await browser.newPage({
+    viewport: { width: 844, height: 390 },
+    hasTouch: true,
+    isMobile: true,
+  })
   phone.on('pageerror', (e) => errors.push(String(e.message ?? e)))
   await enter(phone)
-  await teleport(phone, fx, fz, yawFor(uDir[0], uDir[1]), 0.3)
-  check('on a phone, next to a free seat there is a SIT button', await until(phone, async (p) => (await prompt(p))?.endsWith('SIT')), `prompt: ${await prompt(phone)}`)
+  await teleport(phone, fx, fz, yawFor(-fx0, -fz0), 0.3)
+  check(
+    'on a phone, next to a free seat there is a SIT button',
+    await until(phone, async (p) => (await prompt(p))?.endsWith('SIT')),
+    `prompt: ${await prompt(phone)}`,
+  )
   await phone.tap('.prompt')
   await until(phone, async (p) => (await prompt(p))?.endsWith('STAND UP'))
   await frames(phone, 14)
   const [tx, , tz] = await pos(phone)
-  check('tapping SIT sits you on the bench', Math.abs(toPark(tx, tz)[0] - BENCH.u) < 0.05, `at u = ${toPark(tx, tz)[0].toFixed(2)}`)
+  check('tapping SIT sits you on the seat', Math.abs(ahead(seat, tx, tz)) < 0.05, `${ahead(seat, tx, tz).toFixed(2)} m in front`)
   await phone.screenshot({ path: join(out, '7-phone-seated.png') })
   await phone.tap('.prompt')
   await frames(phone, 12)
   const [qx, , qz] = await pos(phone)
-  check('tapping STAND UP stands you up', toPark(qx, qz)[0] < BENCH.u - 0.6, `at u = ${toPark(qx, qz)[0].toFixed(2)}`)
+  check('tapping STAND UP stands you up', ahead(seat, qx, qz) > 0.6, `${ahead(seat, qx, qz).toFixed(2)} m in front`)
 } finally {
   await browser.close()
 }
