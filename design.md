@@ -1,4 +1,4 @@
-# DESIGN.md — Bengaluru Visual Specification
+# DESIGN.md — Singapore Visual Specification
 
 This is the single source of truth for how the game looks.
 It is a specification, not inspiration. If code conflicts with this file, the code is wrong.
@@ -7,7 +7,7 @@ It is a specification, not inspiration. If code conflicts with this file, the co
 
 # 0. ONE-LINE TARGET
 
-**Overwatch-quality stylized hero-game art, set in a sunny, lived-in Bengaluru.**
+**Overwatch-quality stylized hero-game art, set in a sunny, lived-in Singapore.**
 
 We are taking Overwatch's *craft*, meaning its proportions, materials, lighting, color discipline and readability.
 We are NOT taking its characters, logos, UI, assets or setting.
@@ -63,7 +63,7 @@ LEAF_LIGHT       #8DBB4F
 
 ASPHALT          #4A4A52
 ROAD_PAINT       #F2EBD9
-KERB_YELLOW      #F2C230   Bengaluru black-and-yellow kerbs
+KERB_YELLOW      #F2C230   Singapore yellow kerbside lines
 KERB_BLACK       #2B2B2B
 
 AUTO_GREEN       #2E8B4E
@@ -142,33 +142,33 @@ Humans, robots, superheroes and aliens all use the same proportions, the same ma
 - Proportions are exaggerated: doors and windows about 1.2x scale, and signboards oversized.
 - No randomized building generation. Every building is placed and configured intentionally.
 
-## 6.2 Bengaluru signifiers (use these, in this priority)
+## 6.2 Singapore signifiers (use these, in this priority)
 
-1. Black-and-yellow painted kerbs
-2. Green-and-yellow autos
-3. Rain trees and gulmohars with big rounded canopies, which shade the street
-4. Hand-painted shop signboards in Kannada and English
-5. Sintex-style rooftop water tanks
-6. Tangled overhead cables between poles
-7. Metro pillars and a viaduct in the background
-8. Darshini café with a steel counter, a filter-coffee stand and a tea glass rack
-9. Cement apartment blocks with balconies and grilles
-10. BMTC buses and bus shelters
-11. Glass tech-park towers on the skyline only, never in the foreground
+1. Yellow kerbside lines and black-and-white striped kerbs
+2. Shophouse rows with five-foot ways under the upper floors
+3. Rain trees with big rounded canopies, which shade the street
+4. Hand-painted shop signboards in Chinese and English, with Malay and Tamil where the street calls for them
+5. Rooftop water tanks
+6. Covered walkways between bus stops and buildings
+7. MRT pillars and a viaduct in the background
+8. Kopitiam or hawker centre with a drinks stall and round tables
+9. HDB blocks with void decks, corridors and grilles
+10. Buses and bus shelters
+11. Glass CBD towers on the skyline only, never in the foreground
 
 ## 6.3 Composition
 
 - **Foreground:** the player and nearby characters, plus clear ground space.
 - **Midground:** street, shopfronts and props, where detail clusters.
-- **Background:** skyline silhouettes, the metro line and tree masses, fading into atmospheric haze.
+- **Background:** skyline silhouettes, the MRT line and tree masses, fading into atmospheric haze.
 - Detail density is highest at eye level (0–4m) and simplifies upward.
 - Leave calm areas (an open road, plain wall sections) so detail clusters read.
 
-## 6.4 First district: Koramangala block
+## 6.4 First district: Tanjong Pagar block
 
 One street intersection with:
-- A darshini café on the corner, as the social hub
-- A startup office in a converted house
+- A kopitiam on the corner, as the social hub
+- A startup office in a converted shophouse
 - A 4-storey apartment block
 - A small park with a rain tree
 - A row of 3–4 shops
@@ -180,7 +180,7 @@ Build this beautifully before adding anything else.
 
 # 7. LIGHTING AND POST-PROCESSING
 
-## 7.1 Default: late-morning Bengaluru sun
+## 7.1 Default: late-morning Singapore sun
 
 - **Sun:** a directional light in warm SUN color, intensity about 2.5–3, angle about 40° elevation. Soft shadows (PCFSoft or VSM), with the shadow map tightly fitted to the play area.
 - **Sky/ambient:** a hemisphere light with SKY_TOP above and warm ground bounce (#C9A27A) below.
@@ -231,7 +231,7 @@ Morning, Afternoon, Golden Hour, Sunset, Night and Rain. Each preset is a comple
 
 ## 10.1 Style
 
-Bold, tactile game UI. Structurally it's inspired by hero-game lobbies; in color it's Bengaluru.
+Bold, tactile game UI. Structurally it's inspired by hero-game lobbies; in color it's Singapore.
 
 - **Shapes:** slanted parallelogram panels (about 8° skew), chunky borders and slight bevels with a hard bottom shadow (2–4px offset, no blur).
 - **No glassmorphism, no blurred translucent cards, no thin 1px SaaS borders.**
@@ -256,7 +256,7 @@ UI_OPEN       #3DDC84   open-to-work
 
 ## 10.4 HUD layout
 
-- **Top-left:** a location badge (BENGALURU / KORAMANGALA).
+- **Top-left:** a location badge (SINGAPORE / TANJONG PAGAR).
 - **Top-right:** the online count (● 238 DESIGNERS ONLINE).
 - **Bottom-left:** key hints as chunky key-caps: `WASD` MOVE · `SHIFT` RUN · `E` INTERACT · `M` MAP.
 - Keep the HUD minimal. The world is the hero.
@@ -284,7 +284,7 @@ UI_OPEN       #3DDC84   open-to-work
 | Buildings, roads, kerbs, street furniture | Built in code from the kit (section 6.1) |
 | Trees | Built in code from clustered rounded canopy blobs plus a trunk |
 | Characters | Concept image → AI image-to-3D (Higgsfield / Meshy / Tripo) → rig and animate in Mixamo → GLB |
-| Hero props (auto, BMTC bus) | AI image-to-3D → GLB, with materials re-tuned to the palette |
+| Hero props (bus, MRT train) | AI image-to-3D → GLB, with materials re-tuned to the palette |
 
 Rules:
 - **Characters are never built from primitives.**
@@ -317,7 +317,7 @@ Rules:
 3. Are all edges beveled and all forms chunky?
 4. Does it read at its intended distance?
 5. Is the lighting doing the work, rather than glow and effects?
-6. Does it say "Bengaluru" without being a literal copy?
+6. Does it say "Singapore" without being a literal copy?
 7. Would an art director believe one team made everything on screen?
 
 If any answer is no, redesign before continuing.
@@ -332,6 +332,6 @@ Portals connect the districts. They are deliberately sci-fi, in the Overwatch se
 - **Energy:** an animated surface inside the ring that swirls inward, built from warm colours only: saffron core → cream → a soft powder-blue rim (WALL_POWDER). **Never purple, magenta or cyan.**
 - **Motion:** slow rotation with layered swirl and gentle pulses. Particles drift inward. It should feel alive, not frantic.
 - **Light:** the portal is a real light source, so it may bloom (§7.4). It casts a soft warm glow on the plinth. Nothing else around it glows.
-- **Signage:** a Kannada + English signboard ("TRAVEL · ಪ್ರಯಾಣ") in the same hand-painted style as the street signs.
-- **Travel transition:** slanted game panels wipe across the screen (§10.1) and reveal the destination's title card: name, Kannada name, identity line and how many designers live there. Then the panels wipe away to the new district.
+- **Signage:** a Chinese + English signboard ("TRAVEL · 出行") in the same hand-painted style as the street signs.
+- **Travel transition:** slanted game panels wipe across the screen (§10.1) and reveal the destination's title card: name, Chinese name, identity line and how many designers live there. Then the panels wipe away to the new district.
 - One plaza per district, placed in open space with clear sight lines so players can find it.

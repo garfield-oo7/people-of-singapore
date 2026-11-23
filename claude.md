@@ -26,9 +26,9 @@ Gates for every change: `npm test`, `npx tsc --noEmit -p .`, `npm --prefix realt
 
 ---
 
-# BENGALURU — A LIVING GAME WORLD
+# SINGAPORE — A LIVING GAME WORLD
 
-You are building a beautiful, game-quality 3D social world set in Bengaluru.
+You are building a beautiful, game-quality 3D social world set in Singapore.
 
 This is NOT a 3D directory.
 This is NOT a LinkedIn clone with 3D avatars.
@@ -42,13 +42,13 @@ Their professional identity exists inside the game world.
 
 Think:
 
-"LinkedIn, but instead of scrolling through people, you walk through Bengaluru and discover them."
+"LinkedIn, but instead of scrolling through people, you walk through Singapore and discover them."
 
 ---
 
 # 1. CORE PRODUCT IDEA
 
-Users enter a stylized 3D Bengaluru.
+Users enter a stylized 3D Singapore.
 
 Designers and builders exist inside the city as playable characters.
 
@@ -64,7 +64,7 @@ Each person can:
 - Add LinkedIn
 - Add what they are currently building
 - Mark themselves as "Open to Work"
-- Choose where in Bengaluru they are located
+- Choose where in Singapore they are located
 
 Characters roam around the city.
 
@@ -114,7 +114,7 @@ Then:
 
 ## IMPORTANT
 
-## TARGET: OVERWATCH-QUALITY STYLIZED ART, SET IN BENGALURU
+## TARGET: OVERWATCH-QUALITY STYLIZED ART, SET IN SINGAPORE
 
 The primary reference is Overwatch: its character proportions, stylized PBR materials, color discipline, lighting and overall render quality.
 The mobile hero-game lobby screenshots are secondary references, used only for HUD and UI structure. Their purple/neon palette is NOT used.
@@ -185,29 +185,29 @@ Every visual element should feel intentionally designed.
 
 # 5. STYLIZED WORLD LANGUAGE
 
-Bengaluru should be recognizable but interpreted through a game-art lens.
+Singapore should be recognizable but interpreted through a game-art lens.
 
-Do NOT recreate Bengaluru literally.
+Do NOT recreate Singapore literally.
 
 Instead:
 
-REAL BENGALURU
+REAL SINGAPORE
 +
 GAME ART DIRECTION
 =
-STYLIZED BENGALURU
+STYLIZED SINGAPORE
 
 Use recognizable elements:
 
-- BMTC buses
-- Autos
-- Metro pillars
+- Buses
+- MRT trains
+- MRT viaducts
 - Tech parks
-- Apartment buildings
+- HDB blocks and void decks
 - Cafés
-- Restaurants
-- Street shops
-- Trees
+- Hawker centres
+- Shophouses and five-foot ways
+- Rain trees
 - Flyovers
 - Construction
 - Signboards
@@ -223,7 +223,7 @@ The world should feel familiar without being a Google Maps recreation.
 
 Someone should look at a screenshot and think:
 
-"That's Bengaluru."
+"That's Singapore."
 
 ---
 
@@ -334,7 +334,7 @@ Streets, buildings, props and interactions.
 
 ### BACKGROUND
 
-Bengaluru skyline, trees, buildings, atmosphere and landmarks.
+Singapore skyline, trees, buildings, atmosphere and landmarks.
 
 Avoid visual noise.
 
@@ -381,7 +381,7 @@ The world should look expensive, not flashy.
 
 # 11. COLOR
 
-The environment should have a warm, colorful Bengaluru-inspired palette.
+The environment should have a warm, colorful Singapore-inspired palette.
 
 Use:
 
@@ -422,8 +422,8 @@ Example:
 
 TOP LEFT:
 
-BENGALURU
-KORAMANGALA
+SINGAPORE
+TANJONG PAGAR
 
 TOP RIGHT:
 
@@ -459,7 +459,7 @@ Example:
 SHYAM
 
 Product Designer
-Bengaluru
+Tanjong Pagar
 
 Currently building:
 Designfolio
@@ -502,13 +502,13 @@ Search:
 Results:
 
 SHYAM
-Koramangala
+Tanjong Pagar
 
 PRIYA
-Indiranagar
+Katong
 
 ARJUN
-HSR
+Tiong Bahru
 
 Selecting a person should allow the camera to navigate toward their location.
 
@@ -532,7 +532,7 @@ Add life progressively:
 
 - NPC pedestrians
 - Cars
-- Autos
+- MRT trains
 - Buses
 - Dogs
 - Birds
@@ -585,7 +585,7 @@ A smaller beautifully designed world is better than a massive generic world.
 
 Prioritize visual quality over world size.
 
-Do NOT build the entire Bengaluru immediately.
+Do NOT build the entire Singapore immediately.
 
 Start with a small, extremely polished district.
 
@@ -603,7 +603,7 @@ Do not sacrifice the visual identity just to increase map size.
 
 - Environment (buildings, roads, trees, street furniture): built in code from a hand-arranged kit of beveled pieces. No raw boxes.
 - Characters: AI image-to-3D → Mixamo rig and animation → GLB. Characters are NEVER built from primitives.
-- Hero props (auto, BMTC bus): AI image-to-3D → GLB, re-tuned to the palette.
+- Hero props (bus, MRT train): AI image-to-3D → GLB, re-tuned to the palette.
 
 Full rules are in design.md section 11.
 
@@ -629,7 +629,7 @@ Build:
 - Camera
 - Walking
 - Running
-- Small Bengaluru-inspired environment
+- Small Singapore-inspired environment
 - Roads
 - Buildings
 - Trees
@@ -769,7 +769,7 @@ Split into two sub-phases. The UX/UI is designed and built first; the database c
 
 ---
 
-# PHASE 5C — SOUND OF BENGALURU
+# PHASE 5C — SOUND OF SINGAPORE
 
 Spec: sounddesign.md (read it before any audio work).
 
@@ -777,7 +777,7 @@ Rules:
 
 - No sound without a visible source or a clear purpose. Exception: the distant city bed and far-off horns.
 - One key (D major) and one motif (D–F#–A–D) for every UI sound, stinger and the music. Never add a sound that doesn't belong to this vocabulary.
-- Music is generative lofi synthesized in code (src/game/audio/music.ts). While exploring it plays from the darshini's radio, not everywhere — silence and city sound are part of the design.
+- Music is generative lofi synthesized in code (src/game/audio/music.ts). While exploring it plays from the kopitiam's radio, not everywhere — silence and city sound are part of the design.
 - UI sounds are synthesized; recordings only where synthesis can't fake it. Every audio file must be CC0 or owned, and listed in public/audio/CREDITS.md.
 - Discovery cue: once per person per approach, never more than one every 5 seconds. Hover sounds are rate-limited and menu-only.
 - Sound starts after the first click. M mutes. Volume lives in the pause menu. Audio suspends when the tab is hidden.
@@ -873,7 +873,7 @@ Sub-phases, in this order. Agreed exception: 5D-B started once the gate and both
 
 ## 5D-B — ACCESS DATA (Supabase, no payments) — built: supabase/migrations/20261003193100_access.sql
 
-- Invites table, settings table, user states, RLS. Codes are BLR- + 6 characters (no look-alike letters), so they can't be guessed.
+- Invites table, settings table, user states, RLS. Codes are SGP- + 6 characters (no look-alike letters), so they can't be guessed.
 - check_invite(code): ok / invalid / used / expired / own + who vouched. Uses nothing up.
 - redeem_invite(code, profile): one transaction after the code sign-in — the code is re-checked and used, the profile goes live (approved, no review), the new member gets their codes.
 - Existing approved members get their codes. Founder codes (no owner, never expire until used or revoked) are made on /admin → INVITES: make N at a time with a label (who they're for), copy links, edit the label per code, track UNUSED / JOINED (who, role, when) / REVOKED, revoke a leaked code, export CSV (src/app/admin/InvitesAdmin.tsx; admin_issue_invites, admin_founder_invites, admin_set_invite_note, admin_revoke_invite in supabase/migrations/20261013121743_admin_invites.sql, each checks is_admin()). SQL fallback: select public.issue_invites(null, n).
@@ -928,7 +928,7 @@ Rules:
 
 - Questions come after the profile, before payment. Nobody pays before they have answered.
 - Answers are only seen by the applicant and reviewers. Never shown in the city or on the nameplate.
-- Optional WhatsApp number on the email step (pay path only), so a reviewer can reach the applicant: normalised to +<country><number> (a bare 10-digit number is Indian), stored only on the application (applications.whatsapp, supabase/migrations/20261013160000_application_whatsapp.sql), shown on the admin card as a wa.me link. Same privacy as the answers: never copied to the profile, never shown in the city.
+- Optional WhatsApp number on the email step (pay path only), so a reviewer can reach the applicant: normalised to +<country><number> (a bare 8-digit number starting with 8 or 9 is Singaporean), stored only on the application (applications.whatsapp, supabase/migrations/20261013160000_application_whatsapp.sql), shown on the admin card as a wa.me link. Same privacy as the answers: never copied to the profile, never shown in the city.
 - The draft (profile + answers) survives reloads and the sign-in (localStorage), like 5B-A.
 - Payments are Dodo Payments only.
 - RULE (6B): every screen works on touch and keyboard, including with the on-screen keyboard.
@@ -947,7 +947,7 @@ Rules:
 ## 5E-B — PAYMENT (DODO) + ADMIN REVIEW (built: supabase/migrations/20261006181812_payments_review.sql; emails still to do)
 
 - Dodo Payments checkout once the application is saved. Payment is confirmed by a server-side Dodo webhook, never by the client → status under_review. Payment fails: retry, no review starts.
-- The admin page (admin.peopleofbengaluru.com, dev.admin.peopleofbengaluru.com for staging, /admin on previews and local; admins only): a queue of applications under review, each showing the profile card, the four answers and the "one thing" link. Two actions: ACCEPT or REJECT + REFUND, with an optional reason.
+- The admin page (admin.peopleofsingapore.com, dev.admin.peopleofsingapore.com for staging, /admin on previews and local; admins only): a queue of applications under review, each showing the profile card, the four answers and the "one thing" link. Two actions: ACCEPT or REJECT + REFUND, with an optional reason.
 - ACCEPT: profile status = approved (goes live), the member gets their invite codes (same as redeem_invite), approval email.
 - REJECT: refund through Dodo from the server, status refunded. No email from us, by decision (2026-10-17); the reason stays on the admin page. Refund failure → refund_failed, shown on the admin page for retry.
 - No automatic refund when nobody decides: admins refund by hand, or the payment stands.
@@ -1096,7 +1096,7 @@ Goal: a new member knows what to do first. Four missions walk them through the s
 
 1. PUT YOUR NOTE UP: tell the street what you're here for (set a status).
 2. OFF THE USUAL PATH: walk up to someone whose note you like and say hi (send a CONNECT; the note step shows "REPLYING TO" their note).
-3. CROSS OVER: take the portal to another district (HSR Layout, or Koramangala if you're in HSR).
+3. CROSS OVER: take the portal to another district (Tiong Bahru, or Tanjong Pagar if you're in Tiong Bahru).
 4. PASS IT ON (bonus): share one of your invite codes (copy or share).
 
 - Members only (approved), from the moment they're live until all four are done or hidden (pause menu: HIDE / SHOW MISSIONS).
@@ -1113,8 +1113,8 @@ Two databases, never shared:
 
 | Database | Ref | Used by |
 |---|---|---|
-| Production (main project, Pro) | YOUR_PRODUCTION_PROJECT_REF | main → peopleofbengaluru.com (Vercel Production), room server pob-realtime |
-| Staging (persistent branch "staging") | YOUR_STAGING_PROJECT_REF | dev → dev.peopleofbengaluru.com + previews (Vercel Preview), room server pob-realtime-staging, local dev (.env.local, `npm run rt:dev`) |
+| Production (main project, Pro) | YOUR_PRODUCTION_PROJECT_REF | main → peopleofsingapore.com (Vercel Production), room server pob-realtime |
+| Staging (persistent branch "staging") | YOUR_STAGING_PROJECT_REF | dev → dev.peopleofsingapore.com + previews (Vercel Preview), room server pob-realtime-staging, local dev (.env.local, `npm run rt:dev`) |
 
 - Each has its own users, data, keys, Vault secrets (site_url, cron_secret) and Auth settings. Staging starts empty: sign up there to test.
 - Schema changes are files in supabase/migrations, named `<version>_<name>.sql`; the version is the one in each database's history (supabase_migrations.schema_migrations), so a file is never applied twice. Apply to staging first, test on dev, then to production when main deploys.
@@ -1125,11 +1125,11 @@ Two databases, never shared:
 
 # SEO + ANALYTICS
 
-- Only production (peopleofbengaluru.com, VERCEL_ENV=production) is indexed. Every other deployment (dev.peopleofbengaluru.com, previews, *.vercel.app, local) sends `X-Robots-Tag: noindex, nofollow` on every response (next.config.ts) and a robots noindex meta; its robots.txt still allows crawling so search engines can read the noindex and drop anything already indexed. Production keeps /admin and /api/ out (robots.txt + header).
-- Address, name, title, description and the Google Analytics ID live in src/lib/site.ts (GA_ID G-EEGWQWP5NM; not an env var, by decision). Analytics loads only on production (@next/third-parties GoogleAnalytics in layout.tsx).
+- Only production (peopleofsingapore.com, VERCEL_ENV=production) is indexed. Every other deployment (dev.peopleofsingapore.com, previews, *.vercel.app, local) sends `X-Robots-Tag: noindex, nofollow` on every response (next.config.ts) and a robots noindex meta; its robots.txt still allows crawling so search engines can read the noindex and drop anything already indexed. Production keeps /admin and /api/ out (robots.txt + header).
+- Address, name, title, description and the Google Analytics ID live in src/lib/site.ts (GA_ID, empty until set; not an env var, by decision). Analytics loads only on production (@next/third-parties GoogleAnalytics in layout.tsx).
 - src/app: robots.ts, sitemap.ts (one URL: the city is one page), manifest.ts, opengraph-image.tsx (the share card, rendered in Barlow Condensed from @fontsource; replace with a real screenshot by dropping in opengraph-image.png). Canonical is always / (?invite=, ?connections and the preview flags are the same page). The boot screen server-renders the intro's title, so the page has real text before the WebGL world loads.
-- Outside the code: in Vercel, redirect www and peopleofbengaluru.vercel.app to peopleofbengaluru.com; verify the domain in Google Search Console (DNS) and submit /sitemap.xml.
-- The admin page lives on its own subdomain (src/proxy.ts): admin.peopleofbengaluru.com (production data) and dev.admin.peopleofbengaluru.com (staging data). There / is the admin page, the API works, every other path goes to /, and every response is noindex. /admin on peopleofbengaluru.com, www and dev.peopleofbengaluru.com is a 404; previews and local keep /admin. Locally the admin also runs on its own subdomain like production: http://admin.localhost:3000 (staging data; staging's Auth Redirect URLs include http://admin.localhost:3000/**). Admin sign-in links return to the page they were asked from, so each database's Supabase Auth Redirect URLs must include its admin host (production: https://admin.peopleofbengaluru.com/**, staging: https://dev.admin.peopleofbengaluru.com/**). In Vercel, admin.* is connected to Production and dev.admin.* to the dev branch. Hosts live in src/lib/site.ts (ADMIN_HOSTS, PUBLIC_HOSTS).
+- Outside the code: in Vercel, redirect www and the project's .vercel.app address to peopleofsingapore.com; verify the domain in Google Search Console (DNS) and submit /sitemap.xml.
+- The admin page lives on its own subdomain (src/proxy.ts): admin.peopleofsingapore.com (production data) and dev.admin.peopleofsingapore.com (staging data). There / is the admin page, the API works, every other path goes to /, and every response is noindex. /admin on peopleofsingapore.com, www and dev.peopleofsingapore.com is a 404; previews and local keep /admin. Locally the admin also runs on its own subdomain like production: http://admin.localhost:3000 (staging data; staging's Auth Redirect URLs include http://admin.localhost:3000/**). Admin sign-in links return to the page they were asked from, so each database's Supabase Auth Redirect URLs must include its admin host (production: https://admin.peopleofsingapore.com/**, staging: https://dev.admin.peopleofsingapore.com/**). In Vercel, admin.* is connected to Production and dev.admin.* to the dev branch. Hosts live in src/lib/site.ts (ADMIN_HOSTS, PUBLIC_HOSTS).
 
 ---
 
@@ -1201,15 +1201,15 @@ Members can turn connect and chat emails off (built). Auth and application email
 
 Goal:
 
-Bengaluru becomes several hand-designed districts, connected by portals.
+Singapore becomes several hand-designed districts, connected by portals.
 
 The first five districts:
 
-KORAMANGALA — Startup / Design / Founder district (built)
-HSR LAYOUT — Builder / Indie district (built: 27th Main, Ship Club, Brew Lab, the mural wall, Sector 2 park)
-BELLANDUR — Tech corridor district (Outer Ring Road, tech parks, the lake)
-WHITEFIELD — Enterprise / Tech district (tech-park campus, wide boulevards)
-DOMLUR — Old meets new (the flyover, office parks beside tiled-roof houses)
+TANJONG PAGAR — Startup / Design / Founder district (built)
+TIONG BAHRU — Indie / Café / Builder district (built: 27th Main, Ship Club, Brew Lab, the mural wall, Sector 2 park)
+ONE-NORTH — Tech / Research district (research campus, lab buildings, park connectors)
+RAFFLES PLACE — Finance / Enterprise district (CBD towers, wide boulevards, the river)
+KAMPONG GLAM — Old meets new (shophouse lanes, new offices beside old shopfronts)
 
 Rules:
 
@@ -1218,7 +1218,7 @@ Rules:
 - Only the active district is loaded. Travelling unloads the old one.
 - Every district has ONE portal plaza. Walking into the portal opens a "WHERE TO?" picker. Travel plays a full-screen transition with the district's title card, which doubles as the loading screen.
 - The portal is a deliberate sci-fi element in the Overwatch style: clean, chunky, painted tech hardware in our palette with animated warm energy. Not cyberpunk, not neon (design.md §14).
-- People live in the district they chose. People from a district that isn't built yet stay as visitors in Koramangala until their district exists.
+- People live in the district they chose. People from a district that isn't built yet stay as visitors in Tanjong Pagar until their district exists.
 - Onboarding neighbourhoods are limited to these five districts for now.
 - The finder is city-wide. Finding someone in another district routes you through the portal to them.
 
@@ -1239,7 +1239,7 @@ Everything in the game works properly on a phone. Not a fallback screen: the rea
 
 ---
 
-# PHASE 7 — LIVING BENGALURU
+# PHASE 7 — LIVING SINGAPORE
 
 Built on top of the district system (Phase 6), so every district gets it.
 
@@ -1247,13 +1247,13 @@ Add:
 
 - NPCs
 - Traffic
-- Autos
+- MRT trains
 - Buses
 - Dogs
 - Café activity
 - Environmental animations
 - Weather
-- Day/night (built: src/game/scene/daylight.ts, time.ts). The city runs on Bengaluru's real clock (IST, wherever the player is); the HUD clock under FIND SOMEONE shows the same time. Looks: night → dawn → morning → day → golden hour → dusk, each a full set of sun, sky, fog, ambient and reflections, blended between keys. At night only real light sources emit: street lamps (with a light pool on the road) and about half the windows (warm bulbs or tube lights), plus the moon and a few stars. People stay readable after dark without lifting the street: as the lights come on, characters get a faint lift from their own colours and a cool moonlit edge along the top and sides (nightLift() in src/game/characters/Avatar.tsx; off by day). Night is a real city night, not a blue filter: a dark slate sky with the city's warm glow on the horizon, near-neutral shadows, warm lamp pools. The colour grade (grade.ts) does its contrast on perceived values, not linear light; in linear it zeroed red and green in dark pixels and turned every night shadow pure navy. `?time=19:30` freezes the clock for trying the looks. Change the looks in daylight.ts (tested in daylight.test.ts).
+- Day/night (built: src/game/scene/daylight.ts, time.ts). The city runs on Singapore's real clock (SGT, UTC+8, wherever the player is); the HUD clock under FIND SOMEONE shows the same time. Looks: night → dawn → morning → day → golden hour → dusk, each a full set of sun, sky, fog, ambient and reflections, blended between keys. At night only real light sources emit: street lamps (with a light pool on the road) and about half the windows (warm bulbs or tube lights), plus the moon and a few stars. People stay readable after dark without lifting the street: as the lights come on, characters get a faint lift from their own colours and a cool moonlit edge along the top and sides (nightLift() in src/game/characters/Avatar.tsx; off by day). Night is a real city night, not a blue filter: a dark slate sky with the city's warm glow on the horizon, near-neutral shadows, warm lamp pools. The colour grade (grade.ts) does its contrast on perceived values, not linear light; in linear it zeroed red and green in dark pixels and turned every night shadow pure navy. `?time=19:30` freezes the clock for trying the looks. Change the looks in daylight.ts (tested in daylight.test.ts).
 - More landmarks
 
 Expand the world carefully.
@@ -1276,7 +1276,7 @@ Eventually add:
 - Building showcases
 - "Currently building" locations
 
-A user should eventually be able to enter Bengaluru and see:
+A user should eventually be able to enter Singapore and see:
 
 WHO IS HERE
 WHAT THEY DO
@@ -1291,7 +1291,7 @@ Goal: two members online in the same district see each other where they really a
 Architecture (decided; don't swap it for Supabase Realtime):
 
 - Supabase keeps all saved data and login. Live positions go through Cloudflare Workers + Durable Objects (realtime/). Vercel can't host WebSocket servers. Supabase Realtime was ruled out: Pro caps the project at 500 messages/s and bills every delivery (N+1 per broadcast), which breaks at ~10–14 people moving.
-- One Room Durable Object per district shard ("koramangala#1"), up to 150 members (160 hard), then the next shard opens. One City object hands out shards (GET /assign) and knows who is here per district (GET /city).
+- One Room Durable Object per district shard ("tanjongpagar#1"), up to 150 members (160 hard), then the next shard opens. One City object hands out shards (GET /assign) and knows who is here per district (GET /city).
 - A room keeps only what's happening now, in memory: who, x, z, facing, idle/walk/run. Nothing positional is saved.
 - **Approved members only.** Guests, ghosts and applicants never connect (no cost); for them everyone wanders, as before. The room server refuses anything else too (close 4006), so a modified client can't get in.
 - Login: the token goes in the first WebSocket message (never the URL). The room checks it against the project's public ES256 keys (algorithm, issuer, audience, expiry pinned), then reads the person's own profile with their own token (same RLS) and requires status approved. /assign and /city need the same login (Authorization header). No secret keys in the worker; tokens are never logged or stored, and per-request logs are off.
@@ -1325,19 +1325,19 @@ Run and ship:
 
 Long-term vision:
 
-Bengaluru becomes a persistent professional game world.
+Singapore becomes a persistent professional game world.
 
 Different neighborhoods have different identities.
 
 Districts beyond the first five (Phase 6), for example:
 
-INDIRANAGAR
+KATONG
 Creative / Culture district
 
-ELECTRONIC CITY
+JURONG
 Engineering / Enterprise district
 
-JAYANAGAR, MALLESHWARAM, and more.
+TOA PAYOH, QUEENSTOWN, and more.
 
 The map should continue expanding only when each area feels intentionally designed.
 
@@ -1573,7 +1573,7 @@ Use them to understand:
 
 Do not copy their intellectual property, characters, logos, UI, or assets.
 
-Extract the underlying design principles and apply them to the Bengaluru universe.
+Extract the underlying design principles and apply them to the Singapore universe.
 
 ---
 

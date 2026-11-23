@@ -1,12 +1,12 @@
 # SOUND_DESIGN.md
 
-# BENGALURU — SOUND DESIGN SYSTEM
+# SINGAPORE — SOUND DESIGN SYSTEM
 
 Sound is a core part of the game.
 
 The goal is not to add background music and generic UI clicks.
 
-The goal is to make Bengaluru feel like a **living, premium game world**.
+The goal is to make Singapore feel like a **living, premium game world**.
 
 The sound design should have the level of intentionality, personality and polish found in high-quality character-driven games such as Overwatch.
 
@@ -54,21 +54,21 @@ Never generic.
 
 ---
 
-# 02 — BENGALURU HAS ITS OWN SOUND
+# 02 — SINGAPORE HAS ITS OWN SOUND
 
 Do not use generic "city ambience."
 
-Build a stylized Bengaluru soundscape.
+Build a stylized Singapore soundscape.
 
 Potential sound elements:
 
-- Autos
-- BMTC buses
+- Hawker centre murmur
+- Buses
 - Distant traffic
 - Scooter engines
-- Horns
-- Metro trains
-- Metro announcements
+- Pedestrian crossing signals
+- MRT trains
+- MRT door chimes and announcements
 - Pedestrian movement
 - Café conversations
 - Cutlery
@@ -90,7 +90,7 @@ Do not make the city sound like a documentary recording.
 
 This is:
 
-> BENGALURU AS INTERPRETED BY A GAME SOUND DESIGNER.
+> SINGAPORE AS INTERPRETED BY A GAME SOUND DESIGNER.
 
 Real-world references should be recognizable, but the final soundscape should feel cohesive and stylized.
 
@@ -98,9 +98,9 @@ Real-world references should be recognizable, but the final soundscape should fe
 
 # 03 — EVERY NEIGHBORHOOD HAS A SONIC IDENTITY
 
-Different parts of Bengaluru should gradually develop different sound signatures.
+Different parts of Singapore should gradually develop different sound signatures.
 
-## KORAMANGALA
+## TANJONG PAGAR
 
 Potential sound palette:
 
@@ -118,7 +118,7 @@ Overall feeling:
 
 ---
 
-## INDIRANAGAR
+## KATONG
 
 Potential sound palette:
 
@@ -136,7 +136,7 @@ Overall feeling:
 
 ---
 
-## HSR
+## TIONG BAHRU
 
 Potential sound palette:
 
@@ -153,7 +153,7 @@ Overall feeling:
 
 ---
 
-## WHITEFIELD
+## RAFFLES PLACE
 
 Potential sound palette:
 
@@ -166,7 +166,7 @@ Potential sound palette:
 
 Overall feeling:
 
-**ENTERPRISE + TECH + SCALE**
+**ENTERPRISE + FINANCE + SCALE**
 
 ---
 
@@ -174,7 +174,7 @@ The differences should be subtle.
 
 Do not make each neighborhood sound like a completely different game.
 
-They should all belong to the same Bengaluru universe.
+They should all belong to the same Singapore universe.
 
 ---
 
@@ -287,7 +287,7 @@ Instead, use small cues when a player discovers or approaches them.
 
 Example:
 
-Player is walking through Koramangala.
+Player is walking through Tanjong Pagar.
 
 Ambient city sounds continue.
 
@@ -535,17 +535,17 @@ Possible direction:
 - Organic percussion
 - Warm synths
 - Playful melodic motifs
-- Subtle Indian rhythmic influence
+- Subtle Southeast Asian rhythmic influence
 - Atmospheric textures
 - Carefully designed transitions
 
 Do NOT make:
 
-"generic Indian lo-fi."
+"generic Southeast Asian lo-fi."
 
-Do NOT use stereotypical tabla/sitar elements simply to signal India.
+Do NOT use stereotypical instruments simply to signal Southeast Asia.
 
-Bengaluru's identity should come primarily from the **world soundscape**, while the music establishes the game's own universe.
+Singapore's identity should come primarily from the **world soundscape**, while the music establishes the game's own universe.
 
 ---
 
@@ -555,7 +555,7 @@ Moving between neighborhoods should have subtle audio transitions.
 
 Example:
 
-Koramangala → Indiranagar
+Tanjong Pagar → Katong
 
 The ambient layers gradually change.
 
@@ -661,7 +661,7 @@ Quiet areas should exist.
 
 Use silence and low-volume ambience to create contrast.
 
-A park at night should not sound like Koramangala traffic.
+A park at night should not sound like Tanjong Pagar traffic.
 
 A quiet residential street should not sound like a nightclub.
 
@@ -728,7 +728,7 @@ A player should know what happened from sound alone.
 
 But do NOT copy any existing game's audio.
 
-Create an original Bengaluru-specific sonic language.
+Create an original Singapore-specific sonic language.
 
 ---
 
@@ -738,7 +738,7 @@ The game should eventually have a recognizable moment that belongs uniquely to t
 
 Example:
 
-A player is walking through Bengaluru.
+A player is walking through Singapore.
 
 They hear normal city ambience.
 
@@ -778,7 +778,7 @@ Before shipping any audio feature, ask:
 
 1. Does this communicate something?
 2. Does it have personality?
-3. Does it fit the Bengaluru soundscape?
+3. Does it fit the Singapore soundscape?
 4. Does it fit the game's visual identity?
 5. Does it feel spatial?
 6. Does it make interaction satisfying?
@@ -797,7 +797,7 @@ REDESIGN THE SOUND.
 
 The goal is:
 
-> **Bengaluru should be recognizable with your eyes closed.**
+> **Singapore should be recognizable with your eyes closed.**
 
 The player should hear:
 
@@ -807,11 +807,11 @@ A scooter.
 
 Rain.
 
-A café.
+A hawker centre.
 
 Footsteps.
 
-A metro.
+An MRT chime.
 
 A nearby person.
 
@@ -821,7 +821,7 @@ A UI interaction.
 
 And gradually understand:
 
-## "I am inside Bengaluru."
+## "I am inside Singapore."
 
 Not a 3D website.
 
