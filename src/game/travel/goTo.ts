@@ -5,6 +5,7 @@ import { homeDistrict, type DistrictId } from '../districts/registry'
 import { approach } from '../nav'
 import { bodies } from '../people/bodies'
 import { getPeople } from '../people/directory'
+import { placesOf } from '../sg/places'
 import { useGame } from '../store'
 import { useRoute } from './route'
 import type { MapPlace, TravelTarget } from './target'
@@ -31,6 +32,6 @@ export function goTo(target: TravelTarget): void {
 }
 
 if (process.env.NODE_ENV !== 'production' && typeof window !== 'undefined') {
-  // dev-only: scripted proofs walk to stub places until placesOf() has real ones, and read the route
-  Object.assign(window, { __goTo: goTo, __route: useRoute })
+  // dev-only: scripted proofs (scripts/travel-proof.mjs) start trips to real places and read the route
+  Object.assign(window, { __travel: { goTo, route: useRoute, places: placesOf, approach } })
 }

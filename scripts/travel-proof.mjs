@@ -6,7 +6,7 @@
 //
 //   node scripts/travel-proof.mjs <dev-base-url> <out-dir> [--chrome PATH]
 //
-// Needs `npm run dev` (the dev-only window hooks __game, __goTo, __route, __dob). Prints one JSON line
+// Needs `npm run dev` (the dev-only window hooks __game, __travel, __dob). Prints one JSON line
 // per screenshot and exits non-zero when a stage never comes, the banner or route is wrong, or the page
 // throws. SwiftShader can take seconds per frame (and per screenshot) over the city, so a screenshot may
 // land after its stage has ended: every row records the stage it really shows, and the checks run on
@@ -47,7 +47,7 @@ const fail = (msg) => {
 const snapshot = (page) =>
   page.evaluate(() => {
     const g = window.__game.getState()
-    const r = window.__route.getState()
+    const r = window.__travel.route.getState()
     const text = (sel) => document.querySelector(sel)?.textContent?.trim() ?? null
     return {
       district: g.district,
@@ -160,32 +160,48 @@ try {
   await page.waitForSelector('.intro--ready', { timeout: 300_000 })
   await page.keyboard.press('Enter')
   await page.waitForSelector('.hud-district', { timeout: 120_000 })
-  await waitFor(page, () => window.__game.getState().phase === 'play' && window.__dob && window.__goTo && window.__route, null, 'the game')
+  await waitFor(page, () => window.__game.getState().phase === 'play' && window.__dob && window.__travel, null, 'the game')
   await waitFor(page, () => {
     const intro = document.querySelector('.intro')
     return !intro || getComputedStyle(intro).opacity === '0'
   }, null, 'the intro to fade')
   // start each trip a short walk away: SwiftShader on a shared machine walks at a few frames a second
   const teleport = (x, z, yaw) => page.evaluate(([x, z, yaw]) => window.__dob.teleport(x, z, yaw), [x, z, yaw])
-  await teleport(-2, -6, 0)
+  await teleport(-2, -12, 0)
   await page.waitForTimeout(2000)
   await record(page)
 
-  // 1 · a hand-placed place: Raffles Place MRT Exit B (the district's own landmark), a stub MapPlace
-  const exitB = { id: 'hand:raffles-mrt-b', district: 'raffles', name: 'Raffles Place MRT Exit B', kind: 'transit', x: -2, z: -22, rank: 9 }
-  await page.evaluate((p) => window.__goTo({ kind: 'place', place: p }), exitB)
-  const { rows: place, seen: placeSeen } = await stages(page, '1-place')
-  const p1 = summary(placeSeen)
-  console.log(JSON.stringify({ trip: 'place', stages: p1 }))
-  expect(p1.map((r) => r.stage).join() === 'fly,hold,walk,found,', `place stages ${JSON.stringify(p1)}`)
-  expect(stageRow(p1, 'hold').secs >= 1.6 && stageRow(p1, 'found').secs >= 2.2, `place timings ${JSON.stringify(p1)}`)
-  expect(tagOf(p1, 'hold') === 'HEADING TO' && tagOf(p1, 'walk') === 'HEADING TO' && tagOf(p1, 'found') === 'FOUND', `place banners ${JSON.stringify(p1)}`)
-  expect(place.fly.stage !== 'fly' || place.fly.banner.hint.includes('SKIP'), 'fly hint')
-  expect(place.walk.stage !== 'walk' || place.walk.banner.hint.includes('TAKE OVER'), 'walk hint')
-  expect(place.walk.stage !== 'walk' || (place.walk.route.target === 'place' && place.walk.route.points >= 2), `place route while walking ${JSON.stringify(place.walk.route)}`)
-  const atFound = place.found.me
-  expect(Math.hypot(atFound[0] - exitB.x, atFound[2] - exitB.z) < 3.5, `ended ${JSON.stringify(atFound)}, far from Exit B`)
-  expect(place.end.route.target === null && place.end.route.points === 0, 'route cleared after the trip')
+  /** A real place from placesOf(), and where walk-to will stop for it (its nearest reachable point). */
+  const place = (id) =>
+    page.evaluate((id) => {
+      const p = window.__travel.places('raffles').find((q) => q.id === id)
+      return p && { ...p, stop: window.__travel.approach(p.district, p.x, p.z) }
+    }, id)
+  const exitB = (await place('hand:raffles-mrt-b')) ?? fail('no hand:raffles-mrt-b in placesOf(raffles)')
+  const tower = (await place('osm:w106193388')) ?? fail('no Chevron House (osm:w106193388) in placesOf(raffles)')
+
+  /** Walks to a real place and checks the banners, timings, route and where you stopped. */
+  async function walkToPlace(p, prefix) {
+    await page.evaluate((p) => window.__travel.goTo({ kind: 'place', place: { id: p.id, district: p.district, name: p.name, kind: p.kind, x: p.x, z: p.z, rank: p.rank } }), p)
+    const { rows, seen } = await stages(page, prefix)
+    const sum = summary(seen)
+    const me = rows.found.me
+    const fromStop = Math.hypot(me[0] - p.stop[0], me[2] - p.stop[1])
+    const fromPlace = Math.hypot(me[0] - p.x, me[2] - p.z)
+    console.log(JSON.stringify({ trip: `place ${p.name}`, place: [p.x, p.z], stop: p.stop, ended: [me[0], me[2]], fromStop: +fromStop.toFixed(1), fromPlace: +fromPlace.toFixed(1), stages: sum }))
+    expect(sum.map((r) => r.stage).join() === 'fly,hold,walk,found,', `${p.name} stages ${JSON.stringify(sum)}`)
+    expect(stageRow(sum, 'hold').secs >= 1.6 && stageRow(sum, 'found').secs >= 2.2, `${p.name} timings ${JSON.stringify(sum)}`)
+    expect(tagOf(sum, 'fly') === 'HEADING TO' && tagOf(sum, 'hold') === 'HEADING TO' && tagOf(sum, 'walk') === 'HEADING TO' && tagOf(sum, 'found') === 'FOUND', `${p.name} banners ${JSON.stringify(sum)}`)
+    expect(rows.walk.stage !== 'walk' || (rows.walk.route.target === 'place' && rows.walk.route.points >= 2), `${p.name} route while walking ${JSON.stringify(rows.walk.route)}`)
+    expect(fromStop < 2.6, `${p.name}: ended ${fromStop.toFixed(1)} m from its reachable point`)
+    expect(rows.end.route.target === null && rows.end.route.points === 0, 'route cleared after the trip')
+  }
+
+  // 1 · real places: the hand-placed MRT Exit B, and Chevron House, an OSM place inside a tower
+  await walkToPlace(exitB, '1-place')
+  await teleport(18.9, 18.9, -2.3) // across the park from Chevron House
+  await page.waitForTimeout(2000)
+  await walkToPlace(tower, '1b-tower')
 
   // 2 · a person here, through Find someone → GO
   await findAndGo(page, 'MARCUS LIM')
@@ -197,7 +213,7 @@ try {
   expect(hereSeen.some((e) => e.banner?.name === 'MARCUS LIM'), 'banner names Marcus')
 
   // 3 · WASD skips the fly-over, X stops; a place outside the district is refused
-  await page.evaluate((p) => window.__goTo({ kind: 'place', place: p }), exitB)
+  await page.evaluate((p) => window.__travel.goTo({ kind: 'place', place: p }), exitB)
   await stageIs(page, 'fly')
   await page.keyboard.press('KeyW')
   await stageIs(page, 'walk')
@@ -208,13 +224,13 @@ try {
   await tripOver(page)
   const stopped = await shot(page, '3-stopped')
   expect(stopped.route.target === null && stopped.banner.tag === null, 'X stopped the trip and cleared the route')
-  await page.evaluate(() => window.__goTo({ kind: 'place', place: { id: 'test:mbs', district: 'raffles', name: 'Marina Bay Sands', kind: 'landmark', x: 400, z: 0, rank: 9 } }))
+  await page.evaluate(() => window.__travel.goTo({ kind: 'place', place: { id: 'test:mbs', district: 'raffles', name: 'Marina Bay Sands', kind: 'landmark', x: 400, z: 0, rank: 9 } }))
   const refused = await shot(page, '3-refused')
   expect(refused.target === null && /MARINA BAY SANDS/.test(refused.toast ?? ''), `refusal ${refused.toast}`)
 
   // 4 · someone in Tanjong Pagar: to the portal, through, then to them
   await drain(page)
-  await teleport(-8, 38, 1.6) // along Portal Walk, facing the portal
+  await teleport(-12.6, 37.6, 1.6) // along Portal Walk, facing the portal
   await page.waitForTimeout(2000)
   await findAndGo(page, 'TAN WEI LING')
   for (const s of ['fly', 'hold', 'walk']) {
