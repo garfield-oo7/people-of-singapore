@@ -1,13 +1,14 @@
 import { EXTRAP_MS, INTERP_MS } from '@shared/net/config'
-import { ANIMS, type Anim } from '@shared/net/protocol'
+import { ANIMS, type Anim, type Entry } from '@shared/net/protocol'
 
 // Other members' live positions (CLAUDE.md Phase 8A), by member id. Snapshots are stamped with the time they
 // arrived and drawn INTERP_MS in the past, so there are almost always two to blend between. Read every frame
 // by <Person/>; React never sees these.
 
-type Sample = { t: number; x: number; z: number; yaw: number; anim: Anim }
+type Sample = { t: number; x: number; z: number; yaw: number; anim: Anim; sit: boolean }
 export type Remote = { samples: Sample[]; parked: boolean }
-export type LivePose = { x: number; z: number; yaw: number; mode: (typeof ANIMS)[number]; parked: boolean }
+/** `sit`: seated at the place on a seat at (x, z). */
+export type LivePose = { x: number; z: number; yaw: number; mode: (typeof ANIMS)[number]; sit: boolean; parked: boolean }
 
 const MAX_SAMPLES = 8
 
@@ -17,7 +18,7 @@ export function addRemote(id: string) {
   if (!remotes.has(id)) remotes.set(id, { samples: [], parked: false })
 }
 
-export function pushSample(id: string, x: number, z: number, yaw: number, anim: Anim, gone: boolean) {
+export function pushSample(id: string, { x, z, yaw, anim, sit, gone }: Omit<Entry, 'slot'>) {
   const r = remotes.get(id)
   if (!r) return
   if (gone) {
@@ -25,7 +26,7 @@ export function pushSample(id: string, x: number, z: number, yaw: number, anim: 
     return
   }
   r.parked = false
-  r.samples.push({ t: performance.now(), x, z, yaw, anim })
+  r.samples.push({ t: performance.now(), x, z, yaw, anim, sit })
   if (r.samples.length > MAX_SAMPLES) r.samples.shift()
 }
 
@@ -62,9 +63,13 @@ export function poseOf(id: string, now = performance.now()): LivePose | null {
     z = a.z + (b.z - a.z) * k
     yaw = lerpAngle(a.yaw, b.yaw, k)
   }
-  return { x, z, yaw, mode: ANIMS[b.anim], parked: r.parked }
+  return { x, z, yaw, mode: ANIMS[b.anim], sit: b.sit, parked: r.parked }
 }
 
 export function clearRemotes() {
   remotes.clear()
+}
+
+if (process.env.NODE_ENV !== 'production' && typeof window !== 'undefined') {
+  ;(window as unknown as { __remotes?: unknown }).__remotes = { add: addRemote, push: pushSample, clear: clearRemotes }
 }

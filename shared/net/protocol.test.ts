@@ -21,9 +21,23 @@ const uid = '0b1c2d3e-4f50-6172-8394-a5b6c7d8e9f0'
 describe('game → room', () => {
   it('round-trips a position (cm, 1/256 turn)', () => {
     const m = decodeClient(encodePos({ x: 12.345, z: -45.99, yaw: Math.PI / 2, anim: 2 }))
-    expect(m).toMatchObject({ op: Op.Pos, x: 12.35, z: -45.99, anim: 2 })
+    expect(m).toMatchObject({ op: Op.Pos, x: 12.35, z: -45.99, anim: 2, sit: false })
     if (m?.op !== Op.Pos) throw new Error()
     expect(m.yaw).toBeCloseTo(Math.PI / 2, 1)
+  })
+
+  it('carries sitting in the same 7 bytes, apart from the walk/run/idle state', () => {
+    for (const anim of [0, 1, 2] as const) {
+      const buf = encodePos({ x: -3.2, z: 8.26, yaw: 1, anim, sit: true })
+      expect(buf.byteLength).toBe(7)
+      expect(decodeClient(buf)).toMatchObject({ x: -3.2, z: 8.26, anim, sit: true })
+    }
+  })
+
+  it('reads a position from a game that predates sitting as standing', () => {
+    // op, x cm, z cm, yaw, flags = anim only
+    const old = new Uint8Array([Op.Pos, 0x2c, 0x01, 0x9c, 0xff, 64, 0])
+    expect(decodeClient(old.buffer)).toEqual({ op: Op.Pos, x: 3, z: -1, yaw: Math.PI / 2, anim: 0, sit: false })
   })
 
   it('round-trips the login token', () => {
@@ -50,22 +64,44 @@ describe('room → game', () => {
   it('round-trips a snapshot, including someone leaving the radius', () => {
     const m = decodeServer(
       encodeSnap(12, [
-        { slot: 1, qx: qPos(3.21), qz: qPos(-4), qyaw: qYaw(0), anim: 1, gone: false },
-        { slot: 2, qx: 0, qz: 0, qyaw: 0, anim: 0, gone: true },
+        { slot: 1, qx: qPos(3.21), qz: qPos(-4), qyaw: qYaw(0), anim: 1, sit: false, gone: false },
+        { slot: 2, qx: 0, qz: 0, qyaw: 0, anim: 0, sit: false, gone: true },
       ]),
     )
     expect(m).toMatchObject({
       op: Op.Snap,
       tick: 12,
       entries: [
-        { slot: 1, x: 3.21, z: -4, anim: 1, gone: false },
-        { slot: 2, gone: true },
+        { slot: 1, x: 3.21, z: -4, anim: 1, sit: false, gone: false },
+        { slot: 2, sit: false, gone: true },
       ],
     })
   })
 
+  it('tells you who is sitting, in the same 8 bytes an entry always took', () => {
+    const buf = encodeSnap(3, [
+      { slot: 4, qx: qPos(-22.35), qz: qPos(8.26), qyaw: qYaw(Math.PI), anim: 0, sit: true, gone: false },
+      { slot: 5, qx: 0, qz: 0, qyaw: 0, anim: 2, sit: true, gone: true },
+      { slot: 6, qx: 0, qz: 0, qyaw: 0, anim: 1, sit: false, gone: false },
+    ])
+    expect(buf.byteLength).toBe(5 + 3 * 8)
+    expect(decodeServer(buf)).toMatchObject({
+      entries: [
+        { slot: 4, x: -22.35, z: 8.26, anim: 0, sit: true, gone: false },
+        { slot: 5, anim: 2, sit: true, gone: true },
+        { slot: 6, anim: 1, sit: false, gone: false },
+      ],
+    })
+  })
+
+  it('reads a snapshot from a room that predates sitting as everyone standing', () => {
+    // op, tick, count 1; slot 7, x 0, z 0, yaw 0, flags = walk
+    const old = new Uint8Array([Op.Snap, 9, 0, 1, 0, 7, 0, 0, 0, 0, 0, 0, 1])
+    expect(decodeServer(old.buffer)).toEqual({ op: Op.Snap, tick: 9, entries: [{ slot: 7, x: 0, z: 0, yaw: 0, anim: 1, sit: false, gone: false }] })
+  })
+
   it('rejects a truncated snapshot', () => {
-    const buf = encodeSnap(1, [{ slot: 1, qx: 0, qz: 0, qyaw: 0, anim: 0, gone: false }])
+    const buf = encodeSnap(1, [{ slot: 1, qx: 0, qz: 0, qyaw: 0, anim: 0, sit: false, gone: false }])
     expect(decodeServer(buf.slice(0, buf.byteLength - 1))).toBeNull()
   })
 

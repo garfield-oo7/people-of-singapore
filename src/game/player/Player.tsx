@@ -20,6 +20,7 @@ import { DraftPlate } from '../hud/DraftPlate'
 import { MyStatusBubble } from '../hud/MyStatusBubble'
 import { footstep } from '../audio/footsteps'
 import { isMapOpen } from '../map/state'
+import { isSeated, leaveSeat, sitStep, useSit, type SitFrame } from '../sit/me'
 
 const RADIUS = 0.38
 const spawnOf = () => new THREE.Vector3(active.def.spawn.x, 0, active.def.spawn.z)
@@ -35,6 +36,27 @@ function dampAngle(a: number, b: number, rate: number, dt: number) {
   while (d > Math.PI) d -= Math.PI * 2
   while (d < -Math.PI) d += Math.PI * 2
   return a + d * (1 - Math.exp(-rate * dt))
+}
+
+/** The person you'd talk to: the closest one roughly in front of you, within TALK_RANGE. */
+function talkTo(pos: THREE.Vector3, facing: number) {
+  let best: { id: string; d: number } | null = null
+  let bestScore = Infinity
+  const fx = Math.sin(facing)
+  const fz = Math.cos(facing)
+  for (const [id, b] of bodies) {
+    if (id === 'portal') continue
+    const dx = b.x - pos.x
+    const dz = b.z - pos.z
+    const d = Math.hypot(dx, dz)
+    if (d > TALK_RANGE) continue
+    const score = d - ((dx * fx + dz * fz) / Math.max(d, 0.001)) * 0.9
+    if (score < bestScore) {
+      bestScore = score
+      best = { id, d }
+    }
+  }
+  return best
 }
 
 export function Player() {
@@ -57,7 +79,7 @@ export function Player() {
   const characterId = phase === 'create' && shaping ? draftCharacter : me ? me.character : 'invisible'
   const charRef = useRef(characterId)
   charRef.current = characterId
-  const avatar = useRef<AvatarState>({ mode: 'idle', speed: 0, waveUntil: 0 })
+  const avatar = useRef<AvatarState>({ mode: 'idle', speed: 0, waveUntil: 0, sit: 0, seat: 0 })
 
   const st = useRef({
     pos: spawnOf(),
@@ -74,6 +96,8 @@ export function Player() {
     lookAt: new THREE.Vector3(6, 3, -4),
     landmarkT: 0,
     initialised: false,
+    /** a move key or the stick was held last frame (a fresh press stands you up) */
+    moveHeld: false,
   })
 
   useEffect(() => installInput(), [])
@@ -93,7 +117,12 @@ export function Player() {
       gl: () => gl,
       pos: () => st.current.pos.toArray().map((n) => +n.toFixed(2)),
       teleport: (x: number, z: number, yaw: number, pitch = 0.22) => {
+        leaveSeat()
         st.current.pos.set(x, 0, z)
+        look.yaw = yaw
+        look.pitch = pitch
+      },
+      view: (yaw: number, pitch = 0.22) => {
         look.yaw = yaw
         look.pitch = pitch
       },
@@ -141,10 +170,12 @@ export function Player() {
       }
       route.path = []
       s.district = game.district
+      leaveSeat()
     }
     if (game.phase !== s.phase) {
       // character creation always happens on the home street, facing the camera
       if (select) {
+        leaveSeat()
         s.pos.copy(spawnOf())
         s.vel.set(0, 0, 0)
       }
@@ -208,15 +239,28 @@ export function Player() {
     } else if (stage !== 'walk' && route.path.length) route.path = []
     if (stage === 'found' && stageT > 2.2) game.stopTracking()
 
+    // --- sitting: E near a free seat, up again on E or a fresh move -----
+    const held = !!(ix || iz) || stage === 'walk'
+    const person = play ? talkTo(s.pos, s.facing) : null
+    const seat: SitFrame | null = sitStep(s.pos.x, s.pos.z, s.facing, dt, play, held && !s.moveHeld, person?.d)
+    s.moveHeld = held
+    if (seat) v.wish.set(0, 0, 0)
+
     const moving = v.wish.lengthSq() > 0
     // analog stick: a gentle push walks slowly (keyboard is always full speed)
     const analog = !running && (stick.x || stick.y) ? Math.min(1, Math.hypot(stick.x, stick.y)) : 1
     if (moving) v.wish.normalize()
     v.target.copy(v.wish).multiplyScalar((running ? RUN : WALK) * analog)
     s.vel.lerp(v.target, 1 - Math.exp(-(moving ? 9 : 12) * dt))
-    s.pos.addScaledVector(s.vel, dt)
-    resolveBodies(s.pos, RADIUS)
-    resolveCircle(s.pos, RADIUS)
+    if (seat) {
+      s.vel.set(0, 0, 0)
+      s.pos.x = seat.x
+      s.pos.z = seat.z
+    } else {
+      s.pos.addScaledVector(s.vel, dt)
+      resolveBodies(s.pos, RADIUS)
+      resolveCircle(s.pos, RADIUS)
+    }
     const b = active.def.bounds
     s.pos.x = THREE.MathUtils.clamp(s.pos.x, -b, b)
     s.pos.z = THREE.MathUtils.clamp(s.pos.z, -b, b)
@@ -224,7 +268,8 @@ export function Player() {
 
     const speed = Math.hypot(s.vel.x, s.vel.z)
     const since = (performance.now() - game.enteredAt) / 1000
-    if (speed > 0.15) s.facing = dampAngle(s.facing, Math.atan2(s.vel.x, s.vel.z), 12, dt)
+    if (seat) s.facing = seat.face
+    else if (speed > 0.15) s.facing = dampAngle(s.facing, Math.atan2(s.vel.x, s.vel.z), 12, dt)
     else if (talking) s.facing = dampAngle(s.facing, Math.atan2(talking.x - s.pos.x, talking.z - s.pos.z), 8, dt)
     else if (select) s.facing = dampAngle(s.facing, 0, 5, dt) // face the camera on the select screen
     else if (play && since < 1.6) s.facing = dampAngle(s.facing, Math.PI + yaw, 5, dt) // turn to face the street
@@ -234,8 +279,11 @@ export function Player() {
     // --- animation -------------------------------------------------------
     avatar.current.speed = speed
     avatar.current.mode = speed < 0.35 ? 'idle' : speed < 4.6 ? 'walk' : 'run'
+    avatar.current.sit = seat?.k ?? 0
+    avatar.current.seat = seat?.h ?? 0
     player.facing = s.facing
     player.anim = avatar.current.mode
+    player.sit = isSeated()
 
     // --- camera ----------------------------------------------------------
     const t = state.clock.elapsedTime
@@ -317,7 +365,9 @@ export function Player() {
       // Looking up past -0.2 the ground would stop the orbit: keep the camera there and tilt the aim
       // from shoulder height instead, so the towers stay in view without clipping the avatar.
       const pitch = Math.max(-0.2, look.pitch)
-      v.head.set(s.pos.x, s.pos.y + 1.5, s.pos.z).addScaledVector(v.right, 0.55)
+      // seated, the camera settles down to your head on the seat
+      const headY = seat ? THREE.MathUtils.lerp(1.5, seat.h + 0.85, seat.k) : 1.5
+      v.head.set(s.pos.x, s.pos.y + headY, s.pos.z).addScaledVector(v.right, 0.55)
       v.dir.set(Math.sin(yaw) * Math.cos(pitch), Math.sin(pitch), Math.cos(yaw) * Math.cos(pitch))
       const want = running && speed > 4 ? 4.6 : 3.9
       const hit = rayDistance(v.head, v.dir, want + 0.4)
@@ -333,24 +383,9 @@ export function Player() {
     camera.position.copy(s.camPos)
     camera.lookAt(s.lookAt)
 
-    // --- who can I talk to? (closest person roughly in front of you) -----
+    // --- who can I talk to? (closest person roughly in front of you; a seat nearer than them wins E) ---
     if (play) {
-      let best: string | null = null
-      let bestScore = Infinity
-      const fx = Math.sin(s.facing)
-      const fz = Math.cos(s.facing)
-      for (const [id, b] of bodies) {
-        if (id === 'portal') continue
-        const dx = b.x - s.pos.x
-        const dz = b.z - s.pos.z
-        const d = Math.hypot(dx, dz)
-        if (d > TALK_RANGE) continue
-        const score = d - ((dx * fx + dz * fz) / Math.max(d, 0.001)) * 0.9
-        if (score < bestScore) {
-          bestScore = score
-          best = id
-        }
-      }
+      const best = seat || useSit.getState().near ? null : (person?.id ?? null)
       if (best !== game.focusId) game.setFocus(best)
     }
 

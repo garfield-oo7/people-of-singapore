@@ -11,6 +11,7 @@ import { Box, Cyl, Door, Shutter, type V3 } from '../world/kit'
 import type { Pt } from './osm'
 import { louvreTex, signAtlas, signCell, tileTex, type SgSign } from './textures'
 import { SG } from './palette'
+import { KOPI_STOOLS, SHELTER_BENCH, STONE_STOOLS } from './furniture'
 
 // Singapore street forms, built from the kit's bevelled pieces (design.md §6.1).
 
@@ -274,9 +275,9 @@ export function BusShelter({ code, name }: { code: string; name: string }) {
           <planeGeometry args={[L / 3 - 0.2, 2.1]} />
         </mesh>
       ))}
-      <Box s={[4.2, 0.08, 0.5]} p={[-1.2, 0.62, -D / 2 + 0.55]} c={C.STEEL} metal={0.4} rough={0.4} />
+      <Box s={[SHELTER_BENCH.w, 0.08, 0.5]} p={[SHELTER_BENCH.x, SHELTER_BENCH.top - 0.04, SHELTER_BENCH.z]} c={C.STEEL} metal={0.4} rough={0.4} />
       {[-3, 0.6].map((x) => (
-        <Box key={x} s={[0.08, 0.6, 0.45]} p={[x, 0.32, -D / 2 + 0.55]} c={C.GRILLE} grade={false} />
+        <Box key={x} s={[0.08, 0.6, 0.45]} p={[x, 0.32, SHELTER_BENCH.z]} c={C.GRILLE} grade={false} />
       ))}
       {/* route board */}
       <Box s={[1.4, 1.9, 0.12]} p={[2.9, 1.25, -D / 2 + 0.25]} c={SG.ROUTE_BOARD} rough={0.5} grade={false} />
@@ -464,8 +465,8 @@ export function StoneTable({ p }: { p: V3 }) {
     <group position={p}>
       <Cyl rt={0.18} rb={0.26} h={0.72} p={[0, 0.36, 0]} c={C.CONCRETE_WARM} />
       <Cyl rt={0.62} h={0.08} p={[0, 0.76, 0]} c={C.KOTA} rough={0.6} />
-      {[0.7, 2.27, 3.84, 5.41].map((a) => (
-        <Cyl key={a} rt={0.18} rb={0.22} h={0.45} p={[Math.sin(a) * 1.0, 0.225, Math.cos(a) * 1.0]} c={C.CONCRETE_WARM} />
+      {STONE_STOOLS.angles.map((a) => (
+        <Cyl key={a} rt={0.18} rb={0.22} h={STONE_STOOLS.top} p={[Math.sin(a) * STONE_STOOLS.r, STONE_STOOLS.top / 2, Math.cos(a) * STONE_STOOLS.r]} c={C.CONCRETE_WARM} />
       ))}
     </group>
   )
@@ -477,8 +478,8 @@ export function KopiTable({ p }: { p: V3 }) {
     <group position={p}>
       <Cyl rt={0.04} h={0.74} p={[0, 0.37, 0]} c={C.GRILLE} metal={0.5} rough={0.4} grade={false} />
       <Cyl rt={0.45} h={0.05} p={[0, 0.76, 0]} c={C.WALL_WHITE} rough={0.35} grade={false} />
-      {[0, 1.57, 3.14, 4.71].map((a) => (
-        <Cyl key={a} rt={0.17} h={0.46} p={[Math.sin(a) * 0.7, 0.23, Math.cos(a) * 0.7]} c={a < 2 ? C.SIGN_RED : SG.PERANAKAN_TEAL} rough={0.5} grade={false} />
+      {KOPI_STOOLS.angles.map((a) => (
+        <Cyl key={a} rt={0.17} h={KOPI_STOOLS.top} p={[Math.sin(a) * KOPI_STOOLS.r, KOPI_STOOLS.top / 2, Math.cos(a) * KOPI_STOOLS.r]} c={a < 2 ? C.SIGN_RED : SG.PERANAKAN_TEAL} rough={0.5} grade={false} />
       ))}
     </group>
   )

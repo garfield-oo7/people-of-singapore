@@ -3,27 +3,13 @@
 import * as THREE from 'three'
 import { useEffect, useMemo } from 'react'
 import { Box, Cyl, type V3 } from '../../world/kit'
-import { roomGlassMat } from '../../materials'
+import { mat, roomGlassMat } from '../../materials'
 import { fontVar, scriptFonts, useFontsReady } from '../../textures'
 import { R } from './palette'
 
 // Canvas lettering keeps the bilingual signs readable at kiosk distance. It waits for the sign fonts
 // (useFontsReady) and frees its canvas texture and material when the board unmounts.
-export function Board({
-  lines,
-  w,
-  h,
-  p,
-  bg = R.BOARD_BG,
-  fg = R.BOARD_TEXT,
-}: {
-  lines: string[]
-  w: number
-  h: number
-  p: V3
-  bg?: string
-  fg?: string
-}) {
+export function Board({ lines, w, h, p, bg = R.BOARD_BG, fg = R.BOARD_TEXT }: { lines: string[]; w: number; h: number; p: V3; bg?: string; fg?: string }) {
   useFontsReady()
   const key = lines.join('\n')
   const material = useMemo(() => {
@@ -60,7 +46,24 @@ function Gable({ w, h, z, y, depth, c }: { w: number; h: number; z: number; y: n
   const geo = useMemo(() => {
     const s = new THREE.Shape()
     s.moveTo(-w / 2, 0)
-    s.lineTo(0, h)
+    const half = [
+      [0.5, 0.03],
+      [0.47, 0.07],
+      [0.46, 0.18],
+      [0.4, 0.18],
+      [0.39, 0.24],
+      [0.23, 0.48],
+      [0.21, 0.48],
+      [0.21, 0.64],
+      [0.18, 0.64],
+      [0.16, 0.61],
+      [0.045, 0.82],
+      [0.025, 0.87],
+      [0.02, 0.93],
+      [0, 0.93],
+    ]
+    for (const [x, y] of half) s.lineTo(-x * w, y * h)
+    for (const [x, y] of half.slice().reverse()) s.lineTo(x * w, y * h)
     s.lineTo(w / 2, 0)
     s.closePath()
     return new THREE.ExtrudeGeometry(s, { depth, bevelEnabled: true, bevelSize: 0.04, bevelThickness: 0.05, bevelSegments: 1 })
@@ -77,16 +80,19 @@ export function Pavilion({ code }: { code: string }) {
     <group>
       <Box s={[10.8, 0.22, 21.8]} p={[0, 0.17, 0]} c={R.PAVILION_PLINTH} />
       <Box s={[10.9, 0.32, 21.9]} p={[0, 4.58, 0]} c={R.PAVILION_IVORY} />
-      <Box s={[10.65, 0.23, 20.9]} p={[0, 4.87, 0]} c={R.PAVILION_ROOF} />
+      {[-1, 1].map((side) => (
+        <Box key={side} s={[5.75, 0.2, 21.3]} p={[side * 2.69, 5.66, 0]} r={[0, 0, -side * 0.33]} c={R.PAVILION_ROOF} />
+      ))}
       <Box s={[10.2, 3.2, 0.3]} p={[0, 1.65, -9.9]} c={R.PAVILION_SLATE} />
       <Box s={[7.3, 2.65, 0.1]} p={[0, 1.55, 7.1]} c={R.PAVILION_RECESS} />
       {[-1, 1].map((side) => (
         <group key={side}>
-          <Box s={[0.28, 1, 21.1]} p={[side * 5.25, 0.68, 0]} c={R.PAVILION_IVORY} />
-          {[-9.8, -4.9, 0, 4.9, 10.4].map((z) => (
-            <Box key={z} s={[0.46, 4.5, 0.48]} p={[side * 5.15, 2.36, z]} c={R.PAVILION_IVORY} />
+          <Box s={[0.45, 4.4, 20.65]} p={[side * 5.1, 2.47, -0.46]} c={R.PAVILION_RELIEF} />
+          {Array.from({ length: 9 }, (_, i) => (
+            <Box key={i} s={[0.5, 0.43, 20.68]} p={[side * 5.1, 0.72 + i * 0.46, -0.46]} c={R.PAVILION_IVORY} />
           ))}
-          <Box s={[0.11, 0.15, 20]} p={[side * 4.97, 1.3, 0.1]} c={R.PAVILION_SLATE} />
+          <Box s={[0.61, 0.42, 20.84]} p={[side * 5.1, 0.41, -0.46]} c={R.PAVILION_PLINTH} />
+          <Box s={[0.13, 1.5, 2.2]} p={[side * 5.42, 2.54, 4.3]} material={roomGlassMat('tube')} />
           <Box s={[0.3, 0.37, 5.1]} p={[side * 3.7, 0.78, 8.1]} r={[-0.18, 0, 0]} c={R.PAVILION_STAIR_CHEEK} />
         </group>
       ))}
@@ -103,43 +109,49 @@ export function Pavilion({ code }: { code: string }) {
       ))}
       <Box s={[11.35, 0.48, 0.9]} p={[0, 4.91, 10.55]} c={R.PAVILION_IVORY} />
       <Box s={[11.55, 0.15, 1.03]} p={[0, 5.24, 10.55]} c={R.PAVILION_CORNICE} />
-      <Gable w={11.22} h={3.15} y={5.29} z={10.32} depth={0.39} c={R.PAVILION_IVORY} />
-      <Gable w={9.88} h={2.69} y={5.43} z={10.74} depth={0.035} c={R.PAVILION_RELIEF} />
-      {[-1, 1].map((side) => (
-        <group key={side}>
-          <Box s={[6.43, 0.13, 0.23]} p={[side * 2.77, 6.91, 10.78]} r={[0, 0, side * -0.507]} c={R.PAVILION_CORNICE} />
-          <Box s={[2.63, 0.12, 0.22]} p={[side * 3.69, 5.67, 10.81]} c={R.PAVILION_CORNICE} />
-        </group>
-      ))}
-      {[-1.48, -0.49, 0.49, 1.48].map((x) => (
-        <group key={x} position={[x, 6.12, 11.1]}>
-          <mesh rotation-z={Math.PI / 4}>
-            <torusGeometry args={[0.2, 0.055, 5, 12]} />
-            <meshStandardMaterial color={R.PAVILION_CORNICE} />
-          </mesh>
-          <Box s={[0.38, 0.07, 0.12]} p={[0, -0.4, -0.02]} c={R.PAVILION_RELIEF} />
-        </group>
-      ))}
-      <Box s={[4.38, 0.16, 0.3]} p={[0, 6.87, 10.97]} c={R.PAVILION_CORNICE} />
-      <Box s={[4.08, 1.35, 0.25]} p={[0, 6.07, 10.88]} c={R.PAVILION_IVORY} />
-      {[-1.9, -0.96, 0, 0.96, 1.9].map((x) => (
-        <group key={x}>
-          <Box s={[0.14, 1.48, 0.27]} p={[x, 6.07, 11.01]} c={R.PAVILION_CORNICE} />
-          <Cyl rt={0.16} h={0.06} p={[x * 0.74, 6.25, 11.05]} r={[Math.PI / 2, 0, 0]} c={R.PAVILION_RELIEF} seg={10} />
-        </group>
-      ))}
-      {[-5.38, -2.03, 0, 2.03, 5.38].map((x) => {
-        const y = 8.46 - Math.abs(x) * 0.56
-        return (
+      <group position-y={5.29} scale-y={1.36}>
+        <Gable w={11.22} h={3.15} y={0} z={10.32} depth={0.39} c={R.PAVILION_IVORY} />
+        <Gable w={9.88} h={2.69} y={0.14} z={10.74} depth={0.035} c={R.PAVILION_RELIEF} />
+        {[-2.12, -1.28, -0.42, 0.42, 1.28, 2.12].map((x) => (
           <group key={x}>
-            <Cyl rt={0.11} rb={0.19} h={0.42} p={[x, y + 0.12, 10.51]} c={R.PAVILION_IVORY} />
-            <Cyl rt={0.025} rb={0.13} h={0.34} p={[x, y + 0.47, 10.51]} c={R.PAVILION_CORNICE} />
+            <Box s={[0.14, 1.51, 0.2]} p={[x, 0.92, 10.92]} c={R.PAVILION_CORNICE} />
+            <Cyl rt={0.045} rb={0.15} h={0.19} p={[x, 1.75, 10.93]} c={R.PAVILION_IVORY} />
           </group>
-        )
-      })}
-      <Box s={[8.32, 0.86, 0.26]} p={[0, 3.66, 10.57]} c={R.PAVILION_SLATE} />
-      <Board lines={['MRT   Raffles Place', '莱佛士坊     •     Exit ' + code]} w={8.13} h={0.78} p={[0, 3.66, 10.712]} />
-      <Box s={[8.4, 0.1, 0.3]} p={[0, 3.17, 10.57]} material={roomGlassMat('warm')} />
+        ))}
+        {[-0.85, 0, 0.85].map((x) => (
+          <mesh key={x} position={[x, 1.1, 11.04]} material={mat(R.PAVILION_CORNICE)}>
+            <torusGeometry args={[0.17, 0.045, 6, 16]} />
+          </mesh>
+        ))}
+        {[-1, 1].flatMap((side) =>
+          [2.7, 3.32].map((x) => (
+            <mesh key={side * x} position={[side * x, 0.42, 10.94]} rotation-z={Math.PI} material={mat(R.PAVILION_CORNICE)} scale={[1, 0.62, 1]}>
+              <torusGeometry args={[0.31, 0.042, 5, 12, Math.PI]} />
+            </mesh>
+          )),
+        )}
+        {Array.from({ length: 19 }, (_, i) => (
+          <Cyl key={i} rt={0.066} rb={0.09} h={0.35} p={[(i - 9) * 0.22, 0.16, 10.98]} c={R.PAVILION_RELIEF} />
+        ))}
+        {[-2.32, 0, 2.32].map((x) => {
+          const y = x === 0 ? 2.91 : 2.03
+          return (
+            <group key={x} position={[x, y, 10.55]}>
+              <Cyl rt={0.16} rb={0.23} h={0.32} c={R.PAVILION_IVORY} />
+              <mesh position-y={0.26} material={mat(R.PAVILION_RELIEF)}>
+                <sphereGeometry args={[0.17, 9, 6]} />
+              </mesh>
+              {x === 0 && <Cyl rt={0.012} rb={0.095} h={0.83} p={[0, 0.81, 0]} c={R.PAVILION_SLATE} />}
+            </group>
+          )
+        })}
+      </group>
+      <Box s={[10.3, 1.39, 0.1]} p={[0, 3.9, 10.38]} c={R.CLERESTORY} />
+      {[-4.7, -3.5, -1.15, 1.15, 3.5, 4.7].map((x) => (
+        <Box key={x} s={[0.04, 1.4, 0.12]} p={[x, 3.9, 10.39]} c={R.PAVILION_RELIEF} />
+      ))}
+      <Board lines={['Raffles Place  ·  Exit ' + code]} w={2.32} h={0.3} p={[0, 3.64, 10.46]} bg={R.PAVILION_SLATE} />
+      <Board lines={['© OpenStreetMap contributors · ODbL']} w={1} h={0.1} p={[5.18, 1.34, 10.96]} />
     </group>
   )
 }

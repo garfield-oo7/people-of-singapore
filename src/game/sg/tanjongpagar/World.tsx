@@ -18,7 +18,7 @@ import { facadeTex, grateTex, towerTex, type SgSign } from '../textures'
 import { buildCity } from './city'
 import { Mural } from './Mural'
 import { TP_OSM } from './osm.generated'
-import { ARC, BUS, FIELD_HALF, GF, HEROES, KOPI_OPEN, KOPI_TABLES, KOPITIAM, MRT_SIGN, STOPS, stopPose, TP_BOUNDS, TP_PORTAL, UF, VOID_COLUMNS, VOID_CORE, VOID_H, ZEBRA, curb, kerbsAt, type Frontage } from './layout'
+import { ARC, BUS, FIELD_HALF, GF, HEROES, KOPI_OPEN, KOPI_TABLES, KOPITIAM, MRT_SIGN, STONE_TABLES, STOPS, stopPose, TP_BOUNDS, TP_PORTAL, UF, VOID_COLUMNS, VOID_CORE, VOID_H, ZEBRA, curb, kerbsAt, type Frontage } from './layout'
 import { DebugCam } from '../DebugCam'
 import { SG } from '../palette'
 
@@ -177,8 +177,9 @@ function VoidDeck() {
       <Box s={[3.4, 1.4, 0.12]} p={[cx, 1.25, cz - 2.24]} c={C.STEEL} metal={0.4} rough={0.45} grade={false} />
       <SignBoard spec={{ en: 'BLK 2 · LIFT LOBBY', zh: '第二座 电梯', bg: SG.SIGN_NAVY, fg: C.WALL_WHITE, style: 'plate' }} w={2.2} h={0.5} p={[cx, 2.6, cz - 2.26]} frame={null} depth={0.02} />
       <SignBoard spec={{ en: 'NOTICE BOARD', zh: '布告栏', sub: 'RESIDENTS’ COMMITTEE', bg: C.RAIL_GREEN, fg: UI.CREAM }} w={1.4} h={0.6} p={[cx + 2.64, 1.6, cz]} r={[0, Math.PI / 2, 0]} frame={C.WOOD} depth={0.04} />
-      <StoneTable p={[cx - 4, 0.15, cz - 4]} />
-      <StoneTable p={[cx + 4, 0.15, cz - 4.5]} />
+      {STONE_TABLES.map(([x, z]) => (
+        <StoneTable key={x} p={[x, BASE, z]} />
+      ))}
     </>
   )
 }
