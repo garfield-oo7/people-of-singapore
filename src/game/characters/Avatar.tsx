@@ -289,6 +289,12 @@ export function Avatar({ id, state, onStep }: { id: string; state: MutableRefObj
     const idle = actions[clips.idle]
     idle?.reset().play()
     current.current = clips.idle
+    // a sitting clip sits down once and stays down
+    const sit = clips.sit ? actions[clips.sit] : null
+    if (sit) {
+      sit.setLoop(THREE.LoopOnce, 1)
+      sit.clampWhenFinished = true
+    }
     const wave = actions[clips.wave]
     if (wave) {
       wave.setLoop(THREE.LoopOnce, 1)
