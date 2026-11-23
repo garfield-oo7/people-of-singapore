@@ -12,12 +12,13 @@ import { Portal } from '../../world/Portal'
 import { RainTree } from '../../world/Trees'
 import { StaticMerge } from '../../world/StaticMerge'
 import { insidePoly } from '../field'
-import { Angsana, Beacon, Bollard, BusShelter, KopiTable, Linkway, MrtEntrance, NightLights, ShophouseFacade, SignBoard, SignGlow, StoneTable, StreetLamp, StreetName, type FacadeSpec, type ShopFront } from '../kit'
+import { Angsana, Beacon, Bollard, BusShelter, CityBus, KopiTable, LampPools, Linkway, MrtEntrance, NightLights, ShophouseFacade, SignBoard, SignGlow, StoneTable, StreetLamp, StreetName, type FacadeSpec, type ShopFront } from '../kit'
 import type { Pt } from '../osm'
 import { facadeTex, grateTex, towerTex, type SgSign } from '../textures'
 import { buildCity } from './city'
+import { Mural } from './Mural'
 import { TP_OSM } from './osm.generated'
-import { ARC, FIELD_HALF, GF, HEROES, KOPI_OPEN, KOPI_TABLES, KOPITIAM, MRT, STOPS, stopPose, TP_BOUNDS, TP_PORTAL, UF, VOID_COLUMNS, VOID_CORE, VOID_H, ZEBRA, curb, kerbsAt, type Frontage } from './layout'
+import { ARC, BUS, FIELD_HALF, GF, HEROES, KOPI_OPEN, KOPI_TABLES, KOPITIAM, MRT, STOPS, stopPose, TP_BOUNDS, TP_PORTAL, UF, VOID_COLUMNS, VOID_CORE, VOID_H, ZEBRA, curb, kerbsAt, type Frontage } from './layout'
 import { DebugCam } from '../DebugCam'
 
 const INK = '#2B2F45'
@@ -133,22 +134,6 @@ function lampPoses(loops: Pt[][]) {
   return poses
 }
 
-const poolGeo = new THREE.CircleGeometry(4.6, 32)
-function poolMaterial() {
-  const c = document.createElement('canvas')
-  c.width = c.height = 128
-  const g = c.getContext('2d')!
-  const grad = g.createRadialGradient(64, 64, 0, 64, 64, 64)
-  grad.addColorStop(0, 'rgba(255,255,255,1)')
-  grad.addColorStop(0.4, 'rgba(255,255,255,0.5)')
-  grad.addColorStop(1, 'rgba(255,255,255,0)')
-  g.fillStyle = grad
-  g.fillRect(0, 0, 128, 128)
-  const t = new THREE.CanvasTexture(c)
-  t.colorSpace = THREE.SRGBColorSpace
-  return new THREE.MeshBasicMaterial({ color: '#FFE2B0', map: t, transparent: true, opacity: 0, blending: THREE.AdditiveBlending, depthWrite: false, fog: false })
-}
-
 function Kopitiam() {
   const f = KOPITIAM
   const W = f.width
@@ -244,7 +229,7 @@ export function TanjongPagarWorld() {
   const m = useCityMaterials()
   const specs = useMemo(facadeSpecs, [])
   const lamps = useMemo(() => lampPoses(city.kerbLoops), [city])
-  const pool = useMemo(poolMaterial, [])
+  const pools = useMemo(() => lamps.map((l): Pt => [l.x + Math.sin(l.yaw) * 1.85, l.z + Math.cos(l.yaw) * 1.85]), [lamps])
   const corner = kerbsAt(10)
   return (
     <>
@@ -270,6 +255,10 @@ export function TanjongPagarWorld() {
         {KOPI_TABLES.map(([x, z], i) => (
           <KopiTable key={i} p={[x, BASE, z]} />
         ))}
+        <group position={[BUS.x, 0, BUS.z]} rotation={[0, BUS.yaw, 0]}>
+          <CityBus />
+        </group>
+        <Mural sign={KOPI_SIGN} />
         {STOPS.map((s) => {
           const p = stopPose(s)
           return (
@@ -287,17 +276,15 @@ export function TanjongPagarWorld() {
           </group>
         ))}
         <group position={[corner[0] - 1.2, BASE, 12.5]} rotation={[0, Math.PI / 2, 0]}>
-          <StreetName en="Tanjong Pagar Rd" />
+          <StreetName en="Tanjong Pagar Rd" zh="丹戎巴葛路" />
         </group>
         <group position={[corner[0] - 3.4, BASE, 13.2]}>
-          <StreetName en="Craig Rd" />
+          <StreetName en="Craig Rd" zh="克力路" />
         </group>
         <Drains loops={city.kerbLoops} />
       </StaticMerge>
-      {lamps.map((l, i) => (
-        <mesh key={i} geometry={poolGeo} material={pool} position={[l.x + Math.sin(l.yaw) * 1.85, 0.03, l.z + Math.cos(l.yaw) * 1.85]} rotation={[-Math.PI / 2, 0, 0]} />
-      ))}
-      <NightLights pools={[pool]} />
+      <LampPools at={pools} r={4.6} />
+      <NightLights />
       <SignGlow />
       <TowerNight m={m.towers} />
       <Portal pose={TP_PORTAL} />

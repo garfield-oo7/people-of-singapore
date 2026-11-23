@@ -3,16 +3,17 @@
 import * as THREE from 'three'
 import { useLayoutEffect, useRef } from 'react'
 import { useFrame } from '@react-three/fiber'
-import { Box, Cyl } from '../../world/kit'
+import { Box, Cyl, LiteKit } from '../../world/kit'
 import { StaticMerge } from '../../world/StaticMerge'
 import { Portal } from '../../world/Portal'
 import { Bush, RainTree } from '../../world/Trees'
 import { chamferBox, cyl, plane } from '../../geometry'
 import { lights, mat, roomGlassMat, texMat } from '../../materials'
 import { grassTex, paverTex, repeated } from '../../textures'
+import { Linkway } from '../kit'
 import { City } from './City'
 import { Pavilion, Board } from './Pavilion'
-import { inPark, lawnBeds, parkYaw, pavilions, plantedTrees, portal } from './layout'
+import { inPark, LINKWAYS, lawnBeds, parkYaw, pavilions, plantedTrees, portal } from './layout'
 import type { Pt } from '../osm'
 import { RAFFLES_OSM } from './osm.generated'
 
@@ -194,38 +195,44 @@ export function RafflesWorld() {
     <>
       <City />
       <StaticMerge>
-        <mesh geometry={plane(940, 940)} rotation-x={-Math.PI / 2} material={mat('#BAAF9C')} receiveShadow />
-        <Park />
-        <Arcade />
-        <Canteen />
-        <LunchTables />
-        <Marker />
-        {pavilions.flatMap((p) =>
-          [-1, 1].map((side) => (
-            <group key={p.ref + side} position={[p.x, 0, p.z]} rotation-y={p.yaw}>
-              <Box s={[1.7, 0.38, 6.8]} p={[side * 6.75, 0.25, 7]} c="#BFBCAC" />
-              {[4.5, 6.2, 7.9, 9.6].map((z, i) => (
-                <Bush key={z} p={[side * 6.75, 0.46, z]} s={1.34} seed={i + 46} flower="#CB8A78" />
-              ))}
+        <LiteKit.Provider value>
+          <mesh geometry={plane(940, 940)} rotation-x={-Math.PI / 2} material={mat('#BAAF9C')} receiveShadow />
+          <Park />
+          <Arcade />
+          <Canteen />
+          <LunchTables />
+          <Marker />
+          {pavilions.flatMap((p) =>
+            [-1, 1].map((side) => (
+              <group key={p.ref + side} position={[p.x, 0, p.z]} rotation-y={p.yaw}>
+                <Box s={[1.7, 0.38, 6.8]} p={[side * 6.75, 0.25, 7]} c="#BFBCAC" />
+                {[4.5, 6.2, 7.9, 9.6].map((z, i) => (
+                  <Bush key={z} p={[side * 6.75, 0.46, z]} s={1.34} seed={i + 46} flower="#CB8A78" shadow={false} />
+                ))}
+              </group>
+            )),
+          )}
+          {LINKWAYS.map(([a, b], i) => (
+            <Linkway key={i} a={[a[0], a[1]]} b={[b[0], b[1]]} y={0.1} />
+          ))}
+          {pavilions.map((p) => (
+            <group key={p.ref} position={[p.x, 0, p.z]} rotation-y={p.yaw}>
+              <Pavilion code={p.ref} />
             </group>
-          )),
-        )}
-        {pavilions.map((p) => (
-          <group key={p.ref} position={[p.x, 0, p.z]} rotation-y={p.yaw}>
-            <Pavilion code={p.ref} />
+          ))}
+          {plantedTrees.map(([x, z], i) => (
+            <RainTree key={i} p={[x, 0.3, z]} s={0.79 + (i % 3) * 0.12} seed={13 + (i % 3)} detail={2} />
+          ))}
+          {/* the mapped street and river trees: the lowest detail, and only the near ones cast shadows */}
+          {RAFFLES_OSM.trees.map(({ x, z }, i) => (
+            <RainTree key={'bank' + i} p={[x, 0.1, z]} s={1.05} seed={13 + (i % 3)} detail={1} shadow={Math.hypot(x, z) < 60} />
+          ))}
+          <group position={[-17, 0.1, -17]} rotation-y={0.25}>
+            <Cyl rt={0.08} h={3.05} p={[0, 1.53, 0]} c={enamel} />
+            <Box s={[3.9, 0.53, 0.13]} p={[0, 2.82, 0]} c={enamel} />
+            <Board lines={['Raffles Place    莱佛士坊']} w={3.8} h={0.46} p={[0, 2.82, 0.076]} />
           </group>
-        ))}
-        {plantedTrees.map(([x, z], i) => (
-          <RainTree key={i} p={[x, 0.3, z]} s={0.79 + (i % 3) * 0.12} seed={13 + (i % 3)} detail={2} />
-        ))}
-        {RAFFLES_OSM.trees.map(({ x, z }, i) => (
-          <RainTree key={'bank' + i} p={[x, 0.1, z]} s={1.05} seed={13 + (i % 3)} detail={1} />
-        ))}
-        <group position={[-17, 0.1, -17]} rotation-y={0.25}>
-          <Cyl rt={0.08} h={3.05} p={[0, 1.53, 0]} c={enamel} />
-          <Box s={[3.9, 0.53, 0.13]} p={[0, 2.82, 0]} c={enamel} />
-          <Board lines={['Raffles Place    莱佛士坊']} w={3.8} h={0.46} p={[0, 2.82, 0.076]} />
-        </group>
+        </LiteKit.Provider>
       </StaticMerge>
       <Repeated pts={bollards} geo={cyl(0.14, 0.18, 0.88, 10)} m={mat('#858C86')} y={0.54} />
       <Repeated pts={bollards} geo={cyl(0.15, 0.15, 0.085, 10)} m={mat(brass)} y={0.88} />

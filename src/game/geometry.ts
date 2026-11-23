@@ -146,8 +146,9 @@ export function canopyGeo(blobs: number[][], o: CanopyOpts) {
     const r = rng(o.seed)
     const parts: THREE.BufferGeometry[] = []
     for (const [bx, by, bz, rad] of blobs) {
-      // one subdivision level less on touch: ~35% fewer leaf triangles, same lumpy silhouette
-      let g: THREE.BufferGeometry = new THREE.IcosahedronGeometry(rad, Math.max(2, (o.detail ?? 4) - (isTouch ? 1 : 0)))
+      // one subdivision level less on touch: ~35% fewer leaf triangles, same lumpy silhouette (a far tree may ask for 1)
+      const detail = o.detail ?? 4
+      let g: THREE.BufferGeometry = new THREE.IcosahedronGeometry(rad, Math.max(Math.min(2, detail), detail - (isTouch ? 1 : 0)))
       g.deleteAttribute('normal')
       g.deleteAttribute('uv')
       g = mergeVertices(g)
@@ -199,7 +200,8 @@ export function canopyGeo(blobs: number[][], o: CanopyOpts) {
         const a = r() * Math.PI * 2
         const up = 0.05 + r() * 0.95
         const dir = new THREE.Vector3(Math.cos(a) * Math.sqrt(1 - up * up), up, Math.sin(a) * Math.sqrt(1 - up * up))
-        let b: THREE.BufferGeometry = new THREE.IcosahedronGeometry(rad * (0.07 + r() * 0.05), 1)
+        // a bush's blooms are a few centimetres across: the plain icosahedron reads the same at a quarter of the triangles
+        let b: THREE.BufferGeometry = new THREE.IcosahedronGeometry(rad * (0.07 + r() * 0.05), (o.detail ?? 4) <= 3 ? 0 : 1)
         b.deleteAttribute('normal')
         b.deleteAttribute('uv')
         b = mergeVertices(b)

@@ -161,6 +161,23 @@ export const KOPITIAM = HEROES.filter((f) => {
   return d(f) < d(a) ? f : a
 })
 
+/** The kopitiam's blank side wall: the footprint edge across its frontage that faces the nearer road. */
+export const KOPI_GABLE = (() => {
+  const p = KOPITIAM.b.poly
+  let best = { x: 0, z: 0, yaw: 0, w: 0, road: Infinity }
+  p.forEach((a, i) => {
+    const b = p[(i + 1) % p.length]
+    const w = Math.hypot(b[0] - a[0], b[1] - a[1])
+    if (w < 4 || Math.abs(((b[0] - a[0]) * KOPITIAM.ux[0] + (b[1] - a[1]) * KOPITIAM.ux[1]) / w) > 0.5) return
+    const n: Pt = [(b[1] - a[1]) / w, -(b[0] - a[0]) / w] // outward: the footprint runs counter-clockwise
+    const x = (a[0] + b[0]) / 2
+    const z = (a[1] + b[1]) / 2
+    const road = curb(x + n[0] * 3, z + n[1] * 3)
+    if (road < best.road) best = { x: x + n[0] * 0.03, z: z + n[1] * 0.03, yaw: Math.atan2(n[0], n[1]), w, road }
+  })
+  return best
+})()
+
 /** Tanjong Pagar Plaza's slab on the west side of the road, nearest the junction, stands on a void deck. */
 export const VOID_DECK = TP_OSM.buildings
   .filter((b) => b.kind === 'tower')
@@ -341,6 +358,12 @@ for (const st of STOPS) {
   const hz = Math.abs(Math.sin(p.yaw)) * 4.2 + Math.abs(Math.cos(p.yaw)) * 0.3
   box(p.x + p.nx * 0.85, p.z + p.nz * 0.85, hx, hz, 2.9)
 }
+/** A city bus pulled in at the first stop, in the kerb lane, long axis along the kerb. */
+export const BUS = (() => {
+  const p = stopPose(STOPS[0])
+  return { x: p.x - p.nx * 3.5, z: p.z - p.nz * 3.5, yaw: Math.atan2(-p.nz, p.nx) }
+})()
+box(BUS.x, BUS.z, Math.abs(Math.sin(BUS.yaw)) * 5 + Math.abs(Math.cos(BUS.yaw)) * 1.2, Math.abs(Math.cos(BUS.yaw)) * 5 + Math.abs(Math.sin(BUS.yaw)) * 1.2, 3.2)
 {
   const { x, z } = MRT
   box(x, z - 2.3, 4.5, 0.25, 3.6)

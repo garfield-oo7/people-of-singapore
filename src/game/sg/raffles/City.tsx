@@ -14,7 +14,7 @@ const onQuay = (b: OsmBuilding) => b.street === 'Boat Quay'
 // UVs measure bays and storeys. All towers share one shader, including the
 // night windows. Their spandrels, columns and ceiling lights cost no meshes.
 function curtainWall() {
-  const m = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.59, metalness: 0.12, side: THREE.DoubleSide })
+  const m = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.59, metalness: 0.12 })
   m.onBeforeCompile = (shader) => {
     shader.uniforms.night = lights
     shader.vertexShader = shader.vertexShader

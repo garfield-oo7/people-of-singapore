@@ -72,7 +72,8 @@ registerDistrict({
     'tp-busstop': {
       label: 'BUS STOP',
       blurb: `Waiting at ${STOPS[0].ref}, ${STOPS[0].name}`,
-      slots: [stopSlot(-2.5, -0.2), stopSlot(0.5, -0.4), stopSlot(-0.8, 0.4)],
+      // clear of the shelter's back panel and bench, on the kerb side
+      slots: [stopSlot(-2.5, 0.75), stopSlot(0.5, 0.65), stopSlot(-0.8, 0.9)],
     },
     'tp-voiddeck': {
       label: 'VOID DECK',

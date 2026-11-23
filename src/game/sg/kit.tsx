@@ -1,13 +1,14 @@
 'use client'
 
 import * as THREE from 'three'
-import { useMemo } from 'react'
+import { useEffect, useMemo } from 'react'
 import { useFrame } from '@react-three/fiber'
 import { C } from '@/lib/palette'
 import { canopyGeo, plane } from '../geometry'
 import { lampMat, leafMat, lights, mat, roomGlassMat } from '../materials'
 import { rng, useFontsReady } from '../textures'
 import { Box, Cyl, Door, Shutter, type V3 } from '../world/kit'
+import type { Pt } from './osm'
 import { louvreTex, signAtlas, signCell, tileTex, type SgSign } from './textures'
 
 // Singapore street forms, built from the kit's bevelled pieces (design.md §6.1).
@@ -64,9 +65,21 @@ const louvreMat = (c: string) => {
   return m
 }
 
+const arches = new Map<string, { glass: THREE.BufferGeometry; ring: THREE.BufferGeometry }>()
+/** A half-round fanlight and its moulding, for an arch-headed window w wide. */
+function archGeo(w: number) {
+  const k = w.toFixed(2)
+  let a = arches.get(k)
+  if (!a) arches.set(k, (a = { glass: new THREE.CircleGeometry(w / 2, 12, 0, Math.PI), ring: new THREE.RingGeometry(w / 2, w / 2 + 0.14, 12, 1, 0, Math.PI) }))
+  return a
+}
+
 let winN = 0
-/** A tall French window with timber louvred shutters folded back against the wall. Local +Z = out. */
-export function ShutterWindow({ p, w = 1.0, h = 2.1, color, frame, closed = false }: { p: V3; w?: number; h?: number; color: string; frame: string; closed?: boolean }) {
+/**
+ * A tall French window with timber louvred shutters folded back against the wall. Local +Z = out.
+ * Arched: a half-round fanlight under a moulded arch instead of the flat plaster hood.
+ */
+export function ShutterWindow({ p, w = 1.0, h = 2.1, color, frame, closed = false, arched = false }: { p: V3; w?: number; h?: number; color: string; frame: string; closed?: boolean; arched?: boolean }) {
   const glass = useMemo(() => {
     const n = winN++
     const r = Math.abs(Math.sin(n * 91.7 + 17.3) * 43758.5453) % 1
@@ -92,8 +105,19 @@ export function ShutterWindow({ p, w = 1.0, h = 2.1, color, frame, closed = fals
           <Box s={[w / 2, h - 0.04, 0.05]} p={[w / 2 + t + w / 4 + 0.02, 0, 0.05]} material={lm} />
         </>
       )}
-      {/* plaster fanlight hood */}
-      <Box s={[w + 0.5, 0.36, 0.18]} p={[0, h / 2 + 0.36, 0.08]} c={frame} radius={0.08} />
+      {arched ? (
+        <>
+          <mesh geometry={archGeo(w).glass} material={glass} position={[0, h / 2 + 0.12, 0.01]} />
+          <mesh geometry={archGeo(w).ring} material={mat(frame)} position={[0, h / 2 + 0.12, 0.15]} />
+          <Box s={[0.18, 0.22, 0.2]} p={[0, h / 2 + 0.12 + w / 2 + 0.2, 0.1]} c={C.WALL_WHITE} />
+        </>
+      ) : (
+        // plaster fanlight hood
+        <Box s={[w + 0.5, 0.36, 0.18]} p={[0, h / 2 + 0.36, 0.08]} c={frame} radius={0.08} />
+      )}
+      {/* glazed lozenge tile in the spandrel under the sill */}
+      <mesh geometry={plane(0.34, 0.34)} material={mat(C.WALL_WHITE)} position={[0, -h / 2 - 0.42, 0.012]} rotation={[0, 0, Math.PI / 4]} />
+      <mesh geometry={plane(0.17, 0.17)} material={mat(color)} position={[0, -h / 2 - 0.42, 0.02]} rotation={[0, 0, Math.PI / 4]} />
     </group>
   )
 }
@@ -187,20 +211,36 @@ export function ShophouseFacade({ s }: { s: FacadeSpec }) {
     els.push(<Shutter key={k++} p={[W / 2, 1.55 + (r() < 0.5 ? 0.6 : 0), sf + 0.04]} w={W - 0.9} h={r() < 0.5 ? 1.9 : 2.9} />)
     els.push(<GlassPane key={k++} p={[W / 2, 1.4, sf + 0.01]} w={W - 0.9} h={2.6} warm />)
   }
+  // a striped canvas awning over the five-foot way on some units
+  if (r() < 0.2) {
+    const n = Math.max(6, Math.round(W / 0.45))
+    for (let i = 0; i < n; i++) {
+      const c = i % 2 ? C.WALL_WHITE : s.shutter
+      els.push(<Box key={k++} s={[W / n + 0.01, 0.06, 1.05]} p={[(W * (i + 0.5)) / n, gf + 0.05, 0.5]} r={[0.23, 0, 0]} c={c} grade={false} />)
+      els.push(<Box key={k++} s={[W / n, 0.2, 0.05]} p={[(W * (i + 0.5)) / n, gf - 0.15, 1.02]} c={c} grade={false} shadow={false} />)
+    }
+  }
   // upper floors
+  const arched = r() < 0.6
   for (let f = 1; f < levels; f++) {
     const y0 = gf + (f - 1) * uf
     els.push(<Box key={k++} s={[W + 0.06, 0.24, 0.3]} p={[W / 2, y0 + 0.02, 0.1]} c={trim} />)
     const closed = r() < 0.3
     for (let i = 0; i < nWin; i++) {
       const x = (W * (i + 0.5)) / nWin
-      els.push(<ShutterWindow key={k++} p={[x, y0 + 1.65, 0]} w={nWin === 3 ? Math.min(0.85, W / 7.2) : 1.0} h={2.0} color={s.shutter} frame={trim} closed={closed && i !== 1} />)
+      const w = nWin === 3 ? Math.min(0.85, W / 7.2) : 1.0
+      els.push(<ShutterWindow key={k++} p={[x, y0 + (arched ? 1.5 : 1.65), 0]} w={w} h={arched ? 1.8 : 2.0} color={s.shutter} frame={trim} closed={closed && i !== 1} arched={arched} />)
     }
     if (r() < 0.25) els.push(<Box key={k++} s={[0.8, 0.5, 0.32]} p={[W * 0.5, y0 + 0.55, 0.18]} c="#ECE8E0" rough={0.55} grade={false} />)
   }
   // pilasters and the eave cornice
   if (levels > 1) {
-    for (const x of [0.16, W - 0.16]) els.push(<Box key={k++} s={[0.32, eave - gf, 0.2]} p={[x, gf + (eave - gf) / 2, 0.08]} c={trim} />)
+    for (const x of [0.16, W - 0.16]) {
+      els.push(<Box key={k++} s={[0.32, eave - gf, 0.2]} p={[x, gf + (eave - gf) / 2, 0.08]} c={trim} />)
+      // a white fillet down the pilaster, with a capital under the cornice
+      els.push(<mesh key={k++} geometry={plane(0.12, eave - gf - 0.6)} material={mat(C.WALL_WHITE)} position={[x, gf + (eave - gf - 0.6) / 2 + 0.1, 0.185]} />)
+      els.push(<Box key={k++} s={[0.44, 0.2, 0.3]} p={[x, eave - 0.4, 0.12]} c={C.WALL_WHITE} />)
+    }
   }
   els.push(<Box key={k++} s={[W + 0.1, 0.4, 0.5]} p={[W / 2, eave - 0.05, 0.16]} c={trim} />)
   // red lanterns at some doors
@@ -334,27 +374,74 @@ export function StreetLamp() {
   )
 }
 
-/** Lamps, beacons and lamp pools follow the night. */
-export function NightLights({ pools }: { pools: THREE.Material[] }) {
+/** Lamps and beacons follow the night. */
+export function NightLights() {
   useFrame(() => {
     const on = lights.value
     lampMat().emissiveIntensity = on * 7
     beaconMat().emissiveIntensity = 0.25 + on * 2.2
-    for (const m of pools) {
-      m.opacity = on * 0.3
-      m.visible = on > 0
-    }
   })
   return null
 }
 
-/** Street-name plate on a post: navy plate, white lettering. */
-export function StreetName({ en }: { en: string }) {
+const poolVert = 'varying vec2 q; void main(){ q = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.); }'
+const poolFrag =
+  'uniform float night; varying vec2 q; void main(){ float a = max(0., 1. - dot(q, q)); gl_FragColor = vec4(1., .886, .69, night * .3 * a * a); }'
+
+/** Every warm pool under the street lamps in one draw; the night clock fades them in. */
+export function LampPools({ at, r }: { at: readonly Pt[]; r: number }) {
+  const geo = useMemo(() => {
+    const xyz: number[] = []
+    const uv: number[] = []
+    for (const [x, z] of at)
+      for (const [u, v] of [[-1, -1], [1, 1], [1, -1], [-1, -1], [-1, 1], [1, 1]]) {
+        xyz.push(x + u * r, 0.03, z + v * r)
+        uv.push(u, v)
+      }
+    const g = new THREE.BufferGeometry()
+    g.setAttribute('position', new THREE.Float32BufferAttribute(xyz, 3))
+    g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2))
+    return g
+  }, [at, r])
+  const material = useMemo(
+    () => new THREE.ShaderMaterial({ uniforms: { night: lights }, vertexShader: poolVert, fragmentShader: poolFrag, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending }),
+    [],
+  )
+  useEffect(() => () => (geo.dispose(), material.dispose()), [geo, material])
+  return <mesh geometry={geo} material={material} renderOrder={1} frustumCulled={false} />
+}
+
+/** Street-name blade on a post, as in the conservation areas: green plate, the name in Chinese over English. */
+export function StreetName({ en, zh }: { en: string; zh: string }) {
+  const spec: SgSign = { en, zh, bg: C.RAIL_GREEN, fg: C.WALL_WHITE, style: 'plate' }
   return (
     <group>
-      <Cyl rt={0.045} h={2.9} p={[0, 1.45, 0]} c={C.STEEL} metal={0.5} rough={0.4} grade={false} />
-      <SignBoard spec={{ en, bg: '#1F3E73', fg: '#FFFFFF', style: 'plate' }} w={1.5} h={0.32} p={[0, 2.75, 0]} frame="#FFFFFF" depth={0.04} />
-      <SignBoard spec={{ en, bg: '#1F3E73', fg: '#FFFFFF', style: 'plate' }} w={1.5} h={0.32} p={[0, 2.75, -0.002]} r={[0, Math.PI, 0]} frame={null} depth={0.04} />
+      <Cyl rt={0.045} h={3.1} p={[0, 1.55, 0]} c={C.STEEL} metal={0.5} rough={0.4} grade={false} />
+      <SignBoard spec={spec} w={1.6} h={0.5} p={[0, 2.85, 0]} frame={C.WALL_WHITE} depth={0.04} />
+      <SignBoard spec={spec} w={1.6} h={0.5} p={[0, 2.85, -0.002]} r={[0, Math.PI, 0]} frame={null} depth={0.04} />
+    </group>
+  )
+}
+
+/** A city bus pulled in at a stop, long axis along local Z, front at +Z. */
+export function CityBus() {
+  return (
+    <group>
+      <Box s={[2.4, 2.4, 10]} p={[0, 1.62, 0]} c={C.WALL_MINT} />
+      <Box s={[2.44, 1.1, 9.8]} p={[0, 2.16, 0]} c={C.GLASS} rough={0.2} />
+      <Box s={[2.38, 0.27, 9.9]} p={[0, 2.92, 0]} c={C.KOTA} />
+      <Box s={[1.55, 0.26, 2.7]} p={[0, 3.12, -1]} c={C.STEEL} />
+      <Box s={[2.14, 0.85, 0.07]} p={[0, 2.28, 5.0]} c={C.GLASS} rough={0.2} />
+      <SignBoard spec={{ en: '80  CITY', zh: '市区', bg: C.GRILLE, fg: C.WALL_BUTTER, style: 'light' }} w={1.6} h={0.42} p={[0, 2.5, 5.0]} frame={null} depth={0.04} />
+      {[-1, 1].map((side) => (
+        <group key={side}>
+          <Box s={[0.07, 0.19, 9.5]} p={[side * 1.2, 0.96, 0]} c={C.RAIL_GREEN} grade={false} />
+          {[-3.1, 3.1].map((v) => (
+            <Cyl key={v} rt={0.5} h={0.3} p={[side * 1.08, 0.5, v]} r={[0, 0, Math.PI / 2]} c={C.GRILLE} />
+          ))}
+          <Box s={[0.35, 0.2, 0.06]} p={[side * 0.89, 0.92, 5.0]} c={C.SIGN_RED} grade={false} />
+        </group>
+      ))}
     </group>
   )
 }

@@ -78,6 +78,11 @@ export function HUD() {
         </div>
       </div>
 
+      {/* the districts are built from OpenStreetMap: ODbL asks for credit where people see the map */}
+      <a className="hud-osm" href="https://www.openstreetmap.org/copyright" target="_blank" rel="noreferrer">
+        © OpenStreetMap contributors
+      </a>
+
       {!locked && !talking && (
         <div className="hud-hint slant">
           <span className="unslant">CLICK TO LOOK AROUND</span>

@@ -143,24 +143,29 @@ export function grassTex() {
 }
 
 /** Mangalore clay tiles — one tile covers 2m. */
+/** Clay roof tiles in staggered courses, each tile shaded across its curve. */
 export function roofTileTex() {
   return once('roof', () => {
     const S = 256
+    const T = 32
     const [c, ctx] = canvas(S, S)
-    const r = rng(41)
-    const rows = 8
-    const rh = S / rows
-    const tw = S / 6
-    for (let y = 0; y < rows; y++) {
-      const off = y % 2 ? tw / 2 : 0
-      for (let x = -1; x < 7; x++) {
-        ctx.fillStyle = shade(C.ROOF_TILE, (r() - 0.5) * 0.07)
-        ctx.fillRect(x * tw + off, y * rh, tw - 2, rh)
-        ctx.fillStyle = 'rgba(255,230,200,0.12)'
-        ctx.fillRect(x * tw + off, y * rh, tw - 2, 4)
+    ctx.fillStyle = C.ROOF_TILE
+    ctx.fillRect(0, 0, S, S)
+    for (let row = 0; row < S / T; row++) {
+      const y = row * T
+      ctx.fillStyle = 'rgba(255,237,197,0.12)'
+      ctx.fillRect(0, y + 3, S, 3)
+      ctx.fillStyle = 'rgba(63,31,29,0.32)'
+      ctx.fillRect(0, y, S, 2)
+      for (let i = -1; i < S / T; i++) {
+        const x = i * T + (row % 2 ? T / 2 : 0)
+        const tile = ctx.createLinearGradient(x, y, x + T - 1, y)
+        tile.addColorStop(0, 'rgba(64,27,24,0.28)')
+        tile.addColorStop(0.48, 'rgba(255,204,135,0.14)')
+        tile.addColorStop(1, 'rgba(64,27,24,0.16)')
+        ctx.fillStyle = tile
+        ctx.fillRect(x, y + 2, T, T - 3)
       }
-      ctx.fillStyle = 'rgba(60,20,10,0.35)'
-      ctx.fillRect(0, y * rh + rh - 6, S, 6)
     }
     return toTex(c)
   })

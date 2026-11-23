@@ -200,6 +200,19 @@ html.standalone .game-root {
   color: rgba(255, 246, 229, 0.85);
 }
 
+.hud-osm {
+  position: absolute;
+  right: 10px;
+  bottom: 6px;
+  padding: 2px 6px;
+  border-radius: 3px;
+  background: color-mix(in srgb, var(--ink) 72%, transparent);
+  color: var(--cream);
+  font: 500 11px var(--font-body), sans-serif;
+  text-decoration: none;
+  pointer-events: auto;
+}
+
 .hud-keys {
   position: absolute;
   left: 30px;

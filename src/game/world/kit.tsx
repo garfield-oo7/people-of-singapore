@@ -1,7 +1,7 @@
 'use client'
 
 import * as THREE from 'three'
-import { useMemo } from 'react'
+import { createContext, useContext, useMemo } from 'react'
 import { C } from '@/lib/palette'
 import { mat, texMat } from '../materials'
 import { chamferBox, cyl, plane, rbox } from '../geometry'
@@ -26,11 +26,17 @@ type BoxProps = {
   material?: THREE.Material
 }
 
+/**
+ * Inside a <LiteKit> box, untextured pieces use the chamfered build of the same bevel (about a seventh of
+ * the triangles), as they always do on touch: for a district dense with small street furniture.
+ */
+export const LiteKit = createContext(false)
+
 export function Box({ s, p, r, c = C.WALL_WHITE, rough, metal, grade, radius, shadow = true, material }: BoxProps) {
+  const lite = useContext(LiteKit) || isTouch
   return (
     <mesh
-      // touch devices: untextured pieces use the lighter chamfered build of the same bevel
-      geometry={isTouch && !material ? chamferBox(s[0], s[1], s[2], radius) : rbox(s[0], s[1], s[2], radius)}
+      geometry={lite && !material ? chamferBox(s[0], s[1], s[2], radius) : rbox(s[0], s[1], s[2], radius)}
       material={material ?? mat(c, { rough, metal, grade })}
       position={p}
       rotation={r}

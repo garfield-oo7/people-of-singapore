@@ -1,4 +1,4 @@
-import type { AABB } from '../../layout'
+import { portalColliders, type AABB } from '../../layout'
 import type { Pt } from '../osm'
 import { RAFFLES_OSM } from './osm.generated'
 
@@ -43,6 +43,34 @@ export const pavilions = pavilionIds.map((id, i) => {
   return { x, z, yaw: parkYaw + i * Math.PI, ref: closest.ref ?? '' }
 })
 for (const p of pavilions) colliders.push({ min: [p.x - 4.8, 0, p.z - 9.9], max: [p.x + 4.8, 6.8, p.z + 9.9] })
+colliders.push(...portalColliders(portal.x, portal.z, portal.face))
+
+/** Park coordinates (u across, v along the park) of a world point: inPark's inverse. */
+const toPark = (x: number, z: number): Pt => [(x + 2.5) * Math.cos(parkYaw) - z * Math.sin(parkYaw), (x + 2.5) * Math.sin(parkYaw) + z * Math.cos(parkYaw)]
+/**
+ * Covered linkways from the arcade on the park's east edge to each MRT pavilion: on along the arcade's
+ * line, then across the park clear of the seats and lamps, to the pavilion's flank. Each is [from, to].
+ */
+export const LINKWAYS: [Pt, Pt][] = pavilions.flatMap((p) => {
+  const [u, v] = toPark(p.x, p.z)
+  const north = v > 0
+  const cross = north ? 42 : v
+  return [
+    [inPark(21.4, north ? 21.5 : -14.5), inPark(21.4, cross)],
+    [inPark(21.4, cross), inPark(u + 4.9, cross)],
+  ] as [Pt, Pt][]
+})
+/** The kit Linkway's posts: one row, every ~4.5 m, 0.95 m left of the centreline. */
+for (const [a, b] of LINKWAYS) {
+  const len = Math.hypot(b[0] - a[0], b[1] - a[1])
+  const n = Math.max(1, Math.round(len / 4.5))
+  const [dx, dz] = [(b[0] - a[0]) / len, (b[1] - a[1]) / len]
+  for (let i = 0; i <= n; i++) {
+    const x = a[0] + dx * ((i * len) / n) - dz * 0.95
+    const z = a[1] + dz * ((i * len) / n) + dx * 0.95
+    colliders.push({ min: [x - 0.12, 0, z - 0.12], max: [x + 0.12, 2.9, z + 0.12] })
+  }
+}
 for (const [x, z] of plantedTrees) colliders.push({ min: [x - 0.42, 0, z - 0.42], max: [x + 0.42, 3, z + 0.42] })
 colliders.push({ min: [-24.8, 0, 0], max: [-21, 3.2, 6] })
 

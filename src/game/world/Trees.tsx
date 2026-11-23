@@ -49,7 +49,7 @@ function Branches({ seed, n, y, len, rad, tilt }: { seed: number; n: number; y: 
 }
 
 /** Rain tree — the great umbrella canopy that shades the city's streets. */
-export function RainTree({ p, s = 1, seed, detail = 4 }: { p: V3; s?: number; seed: number; detail?: number }) {
+export function RainTree({ p, s = 1, seed, detail = 4, shadow = true }: { p: V3; s?: number; seed: number; detail?: number; shadow?: boolean }) {
   const geo = useMemo(
     () => canopyGeo(rainBlobs(seed), { seed, deep: C.LEAF_DEEP, mid: C.LEAF_MID, light: C.LEAF_LIGHT, detail }),
     [seed, detail],
@@ -58,12 +58,12 @@ export function RainTree({ p, s = 1, seed, detail = 4 }: { p: V3; s?: number; se
     <group position={p} scale={s}>
       <Cyl rt={0.3} rb={0.5} h={3.4} p={[0, 1.7, 0]} c={C.TRUNK} rough={0.9} />
       <Branches seed={seed} n={4} y={2.9} len={3.2} rad={0.24} tilt={0.75} />
-      <mesh geometry={geo} material={leafMat()} castShadow receiveShadow />
+      <mesh geometry={geo} material={leafMat()} castShadow={shadow} receiveShadow />
     </group>
   )
 }
 
-export function Bush({ p, s = 1, seed, flower }: { p: V3; s?: number; seed: number; flower?: string }) {
+export function Bush({ p, s = 1, seed, flower, shadow = true }: { p: V3; s?: number; seed: number; flower?: string; shadow?: boolean }) {
   const geo = useMemo(() => {
     const r = rng(seed)
     const blobs = Array.from({ length: 4 }, (_, i) => {
@@ -73,5 +73,5 @@ export function Bush({ p, s = 1, seed, flower }: { p: V3; s?: number; seed: numb
     blobs.push([0, 0.45, 0, 0.6])
     return canopyGeo(blobs, { seed, deep: C.LEAF_DEEP, mid: C.LEAF_MID, light: C.LEAF_LIGHT, flower, flowerAmt: 0.9, detail: 3 })
   }, [seed, flower])
-  return <mesh geometry={geo} material={leafMat()} position={p} scale={s} castShadow receiveShadow />
+  return <mesh geometry={geo} material={leafMat()} position={p} scale={s} castShadow={shadow} receiveShadow />
 }
