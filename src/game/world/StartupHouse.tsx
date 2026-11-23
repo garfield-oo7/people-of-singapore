@@ -15,7 +15,7 @@ const W = 10
 const PITCH = (28 * Math.PI) / 180
 
 /**
- * Peepal Labs — an old Bengaluru house turned startup office.
+ * Peepal Labs — an old house turned startup office.
  * Mint walls, Mangalore-tile gable roof, veranda with a balcony above.
  * Local +Z = front (faces 80 Feet Road after rotation).
  */

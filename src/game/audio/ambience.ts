@@ -1,7 +1,7 @@
 import { audioCtx, emitter, env, noiseSource, out, ready, replaceSlot, type Emitter } from './engine'
 import { active } from '../districts/active'
 
-// Stylized Bengaluru soundscape (sounddesign.md §2, §4, §20).
+// Stylized Singapore soundscape (sounddesign.md §2, §4, §20).
 // Synthesized, placed in the world. Rule: nothing audible without a visible
 // source — except the distant city bed and far-off horns (off-screen city).
 
@@ -57,7 +57,7 @@ function cityBed() {
   track(air).start()
 }
 
-/** Far-off Bengaluru horns — single and the classic double beep. */
+/** Far-off car horns — single and the double beep. */
 function horn() {
   const c = audioCtx()!
   const a = Math.random() * Math.PI * 2
@@ -112,7 +112,7 @@ function chirp(to: AudioNode) {
   }
 }
 
-/** The Asian koel — "ku-OO" calls climbing in pitch. The sound of a Bengaluru summer. */
+/** The Asian koel — "ku-OO" calls climbing in pitch. The sound of a Singapore morning. */
 function koel(to: AudioNode) {
   const c = audioCtx()!
   const t0 = c.currentTime

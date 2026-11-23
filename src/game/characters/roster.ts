@@ -1,7 +1,7 @@
 import { C } from '@/lib/palette'
 
 // Playable character styles (CLAUDE.md Phase 2). One shared universe: same
-// proportions push, same palette discipline, Bengaluru skin tones.
+// proportions push, same palette discipline, local skin tones.
 //
 // Interim assets: CC0 "Ultimate Modular Men/Women" by Quaternius (poly.pizza)
 // and CC0 "RobotExpressive" — restyled here. See public/models/CREDITS.md.

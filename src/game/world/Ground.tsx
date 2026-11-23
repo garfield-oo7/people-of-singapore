@@ -42,7 +42,7 @@ function RoadMarkings() {
   )
 }
 
-/** Patched asphalt — every Bengaluru road has a few. */
+/** Patched asphalt — every city road has a few. */
 function Patches() {
   const m = mat('#3E3F46', { rough: 0.95, grade: false })
   return (

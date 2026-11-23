@@ -10,7 +10,7 @@ const CURTAINS = [C.TERRACOTTA, C.WALL_BUTTER, '#E9E4DA', C.WALL_POWDER, '#D9846
 const CLOTHS = [C.FLAME, C.BMTC_BLUE, C.KERB_YELLOW, C.WALL_PINK, C.WALL_WHITE]
 
 /**
- * A Bengaluru cement block: painted walls, white floor bands, chajja-shaded
+ * A cement block: painted walls, white floor bands, chajja-shaded
  * windows, alternating balconies, parapet, water tanks and a stair-head room.
  * Local +Z is the street-facing front.
  */

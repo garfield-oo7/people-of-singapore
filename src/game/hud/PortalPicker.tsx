@@ -52,7 +52,9 @@ export function PortalPicker() {
           <span className="find-tag">
             <span className="warp-ring" /> WHERE TO?
           </span>
-          <span className="find-count">PORTAL · ಪ್ರಯಾಣ</span>
+          <span className="find-count">
+            PORTAL · <span className="zh">传送门</span>
+          </span>
           <button className="find-esc" onClick={close} aria-label="Close">
             <span className="keycap">ESC</span>
           </button>

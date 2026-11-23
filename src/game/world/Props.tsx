@@ -21,7 +21,7 @@ import { mat } from '../materials'
 import { grimeTex, petalsTex, rangoliTex, repeated, rng, signTexture, stripeTex, useFontsReady, type SignSpec } from '../textures'
 import { Box, Cyl, Sign, type V3 } from './kit'
 
-// Street life (design.md §6.2): the small things that make it unmistakably Bengaluru.
+// Street life (design.md §6.2): the small things that make a street feel lived in.
 
 const DARK = '#25272C'
 

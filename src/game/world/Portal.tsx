@@ -169,7 +169,7 @@ export function Portal({ pose }: { pose: Pose }) {
 
       <pointLight ref={light} position={[0, RING_Y, 0.6]} color="#FFB45A" intensity={9} distance={11} decay={2} />
 
-      {/* hand-painted sign (Kannada + English), like the street signs */}
+      {/* hand-painted sign (local script + English), like the street signs */}
       <Sign
         p={[0, RING_Y + RING_R + 0.95, 0]}
         w={3.6}

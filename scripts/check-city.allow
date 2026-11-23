@@ -1,0 +1,43 @@
+# scripts/check-city.sh allowlist: Bengaluru identity that stays on purpose, one line each.
+# Format: <tag> | <path> | <line text, trimmed>. Keyed on text, not line numbers.
+#
+# unit2     Sign and mural text (Kannada script and its English sub-lines) and the district-layout
+#           header comments in the geometry-verified files. The 3D reskin rewrites them; delete each
+#           entry as its line changes. check-city fails on entries that match nothing.
+# upstream  Notes that credit or describe upstream People of Bengaluru. They stay.
+
+# --- upstream ---
+upstream | src/app/api/apply/checkout/route.ts | // application goes straight to a reviewer. People of Bengaluru's paid checkout isn't part of it; plug in your payment
+upstream | src/lib/server/dodo.ts | // FILLER (People of City). People of Bengaluru takes an application fee through its payment provider; payments aren't
+upstream | src/lib/server/email/send.ts | // FILLER (People of City). People of Bengaluru sends its emails (application received, approved, connect requests,
+
+# --- unit2 ---
+unit2 | src/game/districts/tanjongpagar.ts | // Koramangala 5th Block — the first district (layout.ts holds the hand-placed scene).
+unit2 | src/game/districts/tiongbahru/World.tsx | spec={{ title: 'BREW LAB', zh: 'ಬ್ರೂ ಲ್ಯಾಬ್', sub: 'SPECIALTY COFFEE · ROASTED IN BENGALURU', bg: '#2B2F45', fg: C.WALL_BUTTER }}
+unit2 | src/game/districts/tiongbahru/World.tsx | spec={{ title: 'SHIP CLUB', zh: 'ಶಿಪ್ ಕ್ಲಬ್', sub: 'CO-WORKING FOR BUILDERS · OPEN 24/7', bg: TEAL, fg: '#FFF6E5' }}
+unit2 | src/game/districts/tiongbahru/World.tsx | // --- The mural wall: HSR's signature ---------------------------------------------------
+unit2 | src/game/districts/tiongbahru/World.tsx | fit('ಕಟ್ಟು · ಹಂಚು · ಬೆಳೆ', H * 0.26, ((MURAL.x1 - MURAL.gate[1]) / span) * W * 0.85, (sz) => `700 ${sz}px ${zh}`)
+unit2 | src/game/districts/tiongbahru/World.tsx | g.strokeText('ಕಟ್ಟು · ಹಂಚು · ಬೆಳೆ', W * rightMid, H * 0.42)
+unit2 | src/game/districts/tiongbahru/World.tsx | g.fillText('ಕಟ್ಟು · ಹಂಚು · ಬೆಳೆ', W * rightMid, H * 0.42)
+unit2 | src/game/districts/tiongbahru/index.ts | // HSR Layout, Sector 2 — the Builder / Indie district.
+unit2 | src/game/districts/tiongbahru/layout.ts | // HSR Layout, Sector 2 — the Builder / Indie district (CLAUDE.md Phase 6).
+unit2 | src/game/districts/tiongbahru/layout.ts | // Calmer and greener than Koramangala: a wide avenue (27th Main) with a planted
+unit2 | src/game/districts/tiongbahru/layout.ts | sign: { title: 'XEROX & PRINTS', zh: 'ಜೆರಾಕ್ಸ್ ಮತ್ತು ಪ್ರಿಂಟ್ಸ್', sub: 'STICKERS · POSTERS · SPIRAL BINDING', bg: C.BMTC_BLUE, fg: '#FFF6E5' },
+unit2 | src/game/districts/tiongbahru/layout.ts | sign: { title: 'MALNAD MESS', zh: 'ಮಲೆನಾಡು ಮೆಸ್', sub: 'MEALS · AKKI ROTTI · FILTER COFFEE', bg: C.SIGN_RED, fg: C.WALL_BUTTER },
+unit2 | src/game/districts/tiongbahru/layout.ts | sign: { title: 'FRESH JUICE CORNER', zh: 'ತಾಜಾ ಜ್ಯೂಸ್', sub: 'SUGARCANE · MOSAMBI · WATERMELON', bg: C.AUTO_GREEN, fg: '#FFF6E5' },
+unit2 | src/game/districts/tiongbahru/layout.ts | /** Independent houses — HSR's signature: two-storey homes behind gates. */
+unit2 | src/game/layout.ts | // Koramangala 5th Block — one hand-placed intersection (design.md §6.4).
+unit2 | src/game/layout.ts | sign: { title: "IYENGAR'S BAKERY", zh: 'ಅಯ್ಯಂಗಾರ್ ಬೇಕರಿ', sub: 'HOT CHIPS · CAKES · PUFFS', bg: C.KERB_YELLOW, fg: C.SIGN_RED },
+unit2 | src/game/layout.ts | sign: { title: 'GANESH MEDICALS', zh: 'ಗಣೇಶ್ ಮೆಡಿಕಲ್ಸ್', sub: 'OPEN 24 HOURS', bg: C.AUTO_GREEN, fg: '#FFF6E5' },
+unit2 | src/game/layout.ts | sign: { title: 'SAI MOBILES', zh: 'ಸಾಯಿ ಮೊಬೈಲ್ಸ್', sub: 'RECHARGE · REPAIR · ACCESSORIES', bg: C.FLAME, fg: '#FFF6E5' },
+unit2 | src/game/layout.ts | sign: { title: 'NEW STAR TAILORS', zh: 'ನ್ಯೂ ಸ್ಟಾರ್ ಟೈಲರ್ಸ್', sub: 'LADIES & GENTS', bg: C.BMTC_BLUE, fg: '#FFF6E5' },
+unit2 | src/game/layout.ts | spec: { title: '80 FEET ROAD', zh: '80 ಅಡಿ ರಸ್ತೆ', sub: 'KORAMANGALA 5TH BLOCK', bg: '#2F6B4F', fg: '#FFF6E5' },
+unit2 | src/game/layout.ts | spec: { title: '4TH MAIN ROAD', zh: '4ನೇ ಮುಖ್ಯ ರಸ್ತೆ', sub: 'KORAMANGALA 5TH BLOCK', bg: '#2F6B4F', fg: '#FFF6E5' },
+unit2 | src/game/layout.ts | { x: -12.6, z: -8.27, rot: 0, spec: { title: 'YOGA CLASSES', zh: 'ಯೋಗ ತರಗತಿ', sub: '6 AM · 5TH BLOCK PARK', bg: C.KERB_YELLOW, fg: '#1C1F2B' } },
+unit2 | src/game/world/Apartment.tsx | spec={{ title: 'SRINIVASA RESIDENCY', zh: 'ಶ್ರೀನಿವಾಸ ರೆಸಿಡೆನ್ಸಿ', bg: C.WALL_WHITE, fg: C.SIGN_RED }}
+unit2 | src/game/world/BusStop.tsx | spec={{ title: 'BUS STOP', zh: 'ಬಸ್ ನಿಲ್ದಾಣ', bg: C.BMTC_BLUE, fg: '#FFF6E5' }}
+unit2 | src/game/world/BusStop.tsx | spec={{ title: '500D  201  335E', zh: 'ಮಾರ್ಗಗಳು', sub: 'SILK BOARD · MAJESTIC · HSR', bg: C.WALL_WHITE, fg: C.BMTC_BLUE }}
+unit2 | src/game/world/Darshini.tsx | spec={{ title: 'NAMMA DARSHINI', zh: 'ನಮ್ಮ ದರ್ಶಿನಿ', sub: 'FILTER COFFEE · IDLI · VADA · DOSA', bg: C.KERB_YELLOW, fg: C.SIGN_RED }}
+unit2 | src/game/world/Darshini.tsx | spec={{ title: 'FILTER KAAPI', zh: 'ಫಿಲ್ಟರ್ ಕಾಫಿ', sub: 'STRONG · HOT · SINCE 1987', bg: C.SIGN_RED, fg: C.WALL_BUTTER }}
+unit2 | src/game/world/Darshini.tsx | spec={{ title: 'IDLI · VADA · DOSA', zh: 'ಇಂದಿನ ತಿಂಡಿ', sub: 'COFFEE ₹20   TEA ₹15', bg: '#2F4A3A', fg: '#FFF6E5' }}
+unit2 | src/game/world/Portal.tsx | spec={{ title: 'TRAVEL', zh: 'ಪ್ರಯಾಣ', sub: 'HSR · BELLANDUR · WHITEFIELD · DOMLUR · KORAMANGALA', bg: '#2B2F45', fg: '#FFB020' }}

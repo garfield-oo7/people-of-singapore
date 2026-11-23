@@ -246,7 +246,7 @@ export function Parapet({ w, d, wall, trim = C.WALL_WHITE, y }: { w: number; d: 
 
 type SignProps = { p: V3; r?: V3; w: number; h: number; spec: SignSpec; frame?: string; depth?: number }
 
-/** Hand-painted signboard: Kannada + English. */
+/** Hand-painted signboard: local script + English. */
 export function Sign({ p, r, w, h, spec, frame = C.GRILLE, depth = 0.12 }: SignProps) {
   useFontsReady()
   const material = useMemo(

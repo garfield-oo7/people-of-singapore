@@ -2662,6 +2662,12 @@ textarea {
   font-size: 28px;
 }
 
+/* Chinese inside a line of display type (the display face has no CJK glyphs) */
+.zh {
+  font-family: var(--font-zh), sans-serif;
+  font-style: normal;
+}
+
 .warp-zh {
   font-family: var(--font-zh), sans-serif;
   font-style: normal;

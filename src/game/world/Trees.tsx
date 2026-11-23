@@ -63,7 +63,7 @@ function Branches({ seed, n, y, len, rad, tilt }: { seed: number; n: number; y: 
   )
 }
 
-/** Rain tree — the great umbrella canopy that shades Bengaluru's streets. */
+/** Rain tree — the great umbrella canopy that shades the city's streets. */
 export function RainTree({ p, s = 1, seed, detail = 4 }: { p: V3; s?: number; seed: number; detail?: number }) {
   const geo = useMemo(
     () => canopyGeo(rainBlobs(seed), { seed, deep: C.LEAF_DEEP, mid: C.LEAF_MID, light: C.LEAF_LIGHT, detail }),
