@@ -56,7 +56,10 @@ export function pinsOf(places: readonly MapPlace[], portal: { x: number; z: numb
   return pins
 }
 
-/** The whole district (the ALL button): the walkable window plus PAD, grown to take in every pin. */
+/** What ALL and the opening zoom frame: where you can walk, plus PAD. */
+export const allBox = (walk: WalkRect): Box => grow(walk, PAD)
+
+/** How far the map pans and zooms out: the walkable window plus PAD, grown to take in every pin. */
 export function regionBox(walk: WalkRect, pins: readonly Pin[]): Box {
   const b = grow(walk, PAD)
   for (const p of pins) {
@@ -74,7 +77,7 @@ export function fitView(box: Box, size: Size): View {
   return { cx: (box.x0 + box.x1) / 2, cz: (box.z0 + box.z1) / 2, s }
 }
 
-/** Zoom out a little past the whole district, in as far as MAX_ZOOM; pan only as far as the box's edge. */
+/** Zoom out a little past the box, in as far as MAX_ZOOM; pan only as far as the box's edge. */
 export function limitsFor(box: Box, size: Size): Limits {
   const fit = fitView(box, size).s
   return { min: 0.85 * fit, max: Math.max(MAX_ZOOM, fit * 1.5), box }
@@ -126,20 +129,22 @@ export const labelWidth = (label: string) => 6.8 * label.length + 16
 export const LABEL_H = 22
 const GAP = 8
 
+/** How far in the view is, 0 (zoomed right out) to 1 (right in), on a log scale. */
+const zoomT = (v: View, l: Limits) => (l.max > l.min ? Math.min(1, Math.max(0, Math.log(v.s / l.min) / Math.log(l.max / l.min))) : 1)
+
 /**
- * The lowest rank that gets a name at this zoom. Ranks have no fixed scale, so it's a quantile of the
- * district's own ranks: zoomed right out only the top 40% are named, zoomed right in everyone is.
+ * The lowest rank shown at this zoom. Ranks have no fixed scale, so it's a quantile of the district's own
+ * ranks: `q` is the share left out when zoomed right out, and fewer are left out as you zoom in.
  */
-export function rankFloor(ranks: readonly number[], v: View, l: Limits): number {
+export function rankFloor(ranks: readonly number[], v: View, l: Limits, q0: number): number {
   if (!ranks.length) return -Infinity
-  const t = l.max > l.min ? Math.min(1, Math.max(0, Math.log(v.s / l.min) / Math.log(l.max / l.min))) : 1
-  const q = 0.6 * (1 - t) ** 1.5
+  const q = q0 * (1 - zoomT(v, l)) ** 1.5
   if (q <= 0) return -Infinity
   const sorted = [...ranks].sort((a, b) => a - b)
   return sorted[Math.min(sorted.length - 1, Math.floor(q * sorted.length))]
 }
 
-type Rect = [x0: number, y0: number, x1: number, y1: number]
+export type Rect = [x0: number, y0: number, x1: number, y1: number]
 const overlaps = (a: Rect, b: Rect) => a[0] < b[2] && a[2] > b[0] && a[1] < b[3] && a[3] > b[1]
 
 /** Rectangle of a name on the given side of its dot. Exported for the tests. */
@@ -157,20 +162,25 @@ const SIDES: Side[] = ['up', 'down', 'right', 'left']
 /** Half-size of the square round a dot that names keep clear of, px. */
 const DOT = 7
 
+/** Zoomed right out, the lowest-ranked share of places has no dot, and a larger share has no name. */
+export const DOT_HIDE = 0.5
+export const NAME_HIDE = 0.6
+
 /**
- * Lay out the pins on screen: off-stage pins are left out, the rest get a dot, and names are placed in rank
- * order (the portal first) on the first side that covers no name already placed and no other pin's dot.
+ * Lay out the pins on screen. Off-stage pins and those below the dot floor are left out; the rest get a dot.
+ * Names go in rank order (the portal first) on the first side that covers no name already placed and no dot
+ * of a pin ranked as high (a lower-ranked dot may sit under a name: zoom in and it comes out). `keepOut`: stage
+ * areas no name may cover (the zoom buttons, the credit, your own arrow).
  */
-export function layoutPins(pins: readonly Pin[], v: View, size: Size, l: Limits): PinLayout[] {
-  const floor = rankFloor(
-    pins.filter((p) => p.kind !== 'portal').map((p) => p.rank),
-    v,
-    l,
-  )
-  const placed: Rect[] = []
+export function layoutPins(pins: readonly Pin[], v: View, size: Size, l: Limits, keepOut: readonly Rect[] = []): PinLayout[] {
+  const ranks = pins.filter((p) => p.kind !== 'portal').map((p) => p.rank)
+  const dotFloor = rankFloor(ranks, v, l, DOT_HIDE)
+  const floor = rankFloor(ranks, v, l, NAME_HIDE)
+  const placed: Rect[] = [...keepOut]
   const out: PinLayout[] = []
   const onStage = [...pins]
     .sort((a, b) => b.rank - a.rank)
+    .filter((pin) => pin.rank >= dotFloor)
     .map((pin) => ({ pin, at: toScreen(v, size, pin.x, pin.z) }))
     .filter(({ at: [sx, sy] }) => sx >= -20 && sx <= size.w + 20 && sy >= -20 && sy <= size.h + 40)
   const dots = onStage.map(({ at: [sx, sy] }): Rect => [sx - DOT, sy - DOT, sx + DOT, sy + DOT])
@@ -182,7 +192,7 @@ export function layoutPins(pins: readonly Pin[], v: View, size: Size, l: Limits)
       for (const s of SIDES) {
         const { r, dx: d } = labelRect(s, sx, sy, w, size)
         if ((s === 'right' || s === 'left') && (r[0] < 2 || r[2] > size.w - 2)) continue
-        if (placed.some((p) => overlaps(p, r)) || dots.some((p, i) => i !== me && overlaps(p, r))) continue
+        if (placed.some((p) => overlaps(p, r)) || dots.some((p, i) => i !== me && onStage[i].pin.rank >= pin.rank && overlaps(p, r))) continue
         placed.push(r)
         side = s
         dx = d

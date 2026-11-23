@@ -14,6 +14,7 @@ import type { TravelTarget } from '../travel/target'
 import { geomOf, mapPlaces } from './data'
 import { paintMap, sizeCanvas } from './draw'
 import {
+  allBox,
   clampView,
   easeInOut,
   fitView,
@@ -28,6 +29,7 @@ import {
   YOU_ZOOM,
   zoomAt,
   type Pin,
+  type Rect,
   type Size,
   type View,
 } from './model'
@@ -113,7 +115,7 @@ function MapCard() {
 
   const ready = size.w > 0 && size.h > 0
   const limits = useMemo(() => limitsFor(box, ready ? size : { w: 1, h: 1 }), [box, size, ready])
-  const fit = useMemo(() => fitView(box, ready ? size : { w: 1, h: 1 }), [box, size, ready])
+  const fit = useMemo(() => clampView(fitView(allBox(geom.walk), ready ? size : { w: 1, h: 1 }), limits), [geom, size, ready, limits])
 
   /** Stop any move in progress. Cutting the opening zoom short shows the names straight away. */
   const stop = () => {
@@ -213,7 +215,18 @@ function MapCard() {
     }
   }, [view, size, ready, tick, route])
 
-  const layout = useMemo(() => (view && ready ? layoutPins(pins, view, size, limits) : []), [pins, view, size, ready, limits])
+  const layout = useMemo(() => {
+    if (!view || !ready) return []
+    const me = player.pos
+    const [mx, my] = me ? [(me.x - view.cx) * view.s + size.w / 2, (me.z - view.cz) * view.s + size.h / 2] : [-99, -99]
+    // the zoom buttons, the credit and your arrow stay uncovered
+    const keepOut: Rect[] = [
+      [size.w - 66, 8, size.w, 196],
+      [size.w - 220, size.h - 28, size.w, size.h],
+      [mx - 13, my - 13, mx + 13, my + 13],
+    ]
+    return layoutPins(pins, view, size, limits, keepOut)
+  }, [pins, view, size, ready, limits])
   // eslint-disable-next-line react-hooks/exhaustive-deps
   const people = useMemo(() => mapPeople(), [tick, district])
 

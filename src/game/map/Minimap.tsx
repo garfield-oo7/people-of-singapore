@@ -127,12 +127,17 @@ export function Minimap({ hidden }: { hidden: boolean }) {
         ctx.translate(SIZE / 2 + e.x, SIZE / 2 + e.y)
         ctx.fillStyle = MAP.ROUTE
         if (e.clamped) {
+          // a notched dart, the same shape as your arrow, so its point can't be misread
           ctx.rotate(Math.atan2(e.y, e.x))
+          ctx.strokeStyle = MAP.INK
+          ctx.lineWidth = 2
           ctx.beginPath()
-          ctx.moveTo(7, 0)
-          ctx.lineTo(-4, -5)
-          ctx.lineTo(-4, 5)
+          ctx.moveTo(9, 0)
+          ctx.lineTo(-6, -6.5)
+          ctx.lineTo(-2.5, 0)
+          ctx.lineTo(-6, 6.5)
           ctx.closePath()
+          ctx.stroke()
           ctx.fill()
         } else {
           const t = reduced ? 0 : (performance.now() / 900) % 1

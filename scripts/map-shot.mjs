@@ -6,8 +6,8 @@
 //   node scripts/map-shot.mjs <base-url> <out-dir> [--district raffles,tanjongpagar] [--chrome /path/to/chrome]
 //
 // Needs `npm run dev`: it uses the development-only hooks window.__map, __route, __net, __bodies and __player
-// (src/game/map/state.ts, src/game/net/useNet.ts) and ?places=fixture for stand-in places until placesOf() is
-// filled. Prints one JSON line per step and exits non-zero on a page error or a step that never happens.
+// (src/game/map/state.ts, src/game/net/useNet.ts). Prints one JSON line per step and exits non-zero on a page
+// error or a step that never happens.
 import { existsSync, mkdirSync, readdirSync } from 'node:fs'
 import { homedir } from 'node:os'
 import { join, resolve } from 'node:path'
@@ -54,7 +54,7 @@ const log = (o) => console.log(JSON.stringify(o))
 async function enter(page, district) {
   const errors = []
   page.on('pageerror', (e) => errors.push(String(e.message ?? e)))
-  await page.goto(`${base}/?time=12:00&places=fixture&district=${district}`, { waitUntil: 'load', timeout: TIMEOUT })
+  await page.goto(`${base}/?time=12:00&district=${district}`, { waitUntil: 'load', timeout: TIMEOUT })
   await page.waitForSelector('.intro--ready', { timeout: TIMEOUT })
   await page.keyboard.press('Enter')
   await page.waitForSelector('.hud-district', { timeout: TIMEOUT })
@@ -164,7 +164,8 @@ async function trip(browser, d) {
     const at = [x + 34, z - 70]
     window.__route.setState({ target: { kind: 'portal' }, points: [[x, z], [x, z - 40], [x + 34, z - 40], at], at })
   })
-  await page.waitForTimeout(1500)
+  // the minimap paints every other frame and frames here take seconds: wait for a few to be drawn
+  await page.evaluate(() => new Promise((r) => { let n = 0; const f = () => (++n > 4 ? r() : requestAnimationFrame(f)); requestAnimationFrame(f) }))
   await shot('09-minimap-route')
   await page.keyboard.press('KeyM')
   await settled(page)

@@ -165,12 +165,38 @@ describe('labels', () => {
     }
   })
 
-  it("never covers another pin's dot with a name", () => {
-    const pins = pinsOf([place('a', 0, 0, 9, 'A LONG NAME THAT WOULD COVER'), place('b', 3, -2, 1), place('c', 3, 2, 1)], PORTAL, SQ)
+  it('never covers the dot of a pin ranked as high as the name', () => {
+    const pins = pinsOf([place('a', 0, 0, 1, 'A LONG NAME THAT WOULD COVER'), place('b', 3, -2, 9), place('c', 3, 2, 9)], PORTAL, SQ)
     const ls = layoutPins(pins, close, SIZE, l)
     for (const x of ls.filter((x) => x.side)) {
       const [x0, y0, x1, y1] = labelRect(x.side!, x.sx, x.sy, labelWidth(x.pin.label), SIZE).r
-      for (const o of ls.filter((o) => o !== x)) expect(o.sx + 7 <= x0 || o.sx - 7 >= x1 || o.sy + 7 <= y0 || o.sy - 7 >= y1).toBe(true)
+      for (const o of ls.filter((o) => o !== x && o.pin.rank >= x.pin.rank)) expect(o.sx + 7 <= x0 || o.sx - 7 >= x1 || o.sy + 7 <= y0 || o.sy - 7 >= y1).toBe(true)
+    }
+  })
+
+  it('names the portal even in a crowd of small places', () => {
+    const crowd = Array.from({ length: 40 }, (_, i) => place(`s${i}`, PORTAL.x - 6 + (i % 8) * 1.5, PORTAL.z - 4 + Math.floor(i / 8) * 2, 20))
+    const pins = pinsOf(crowd, PORTAL, SQ)
+    for (const s of [l.min, 3, l.max]) expect(layoutPins(pins, { cx: PORTAL.x, cz: PORTAL.z, s }, SIZE, l).find((x) => x.pin.kind === 'portal')!.side).not.toBeNull()
+  })
+
+  it('leaves the lowest-ranked dots out zoomed right out, and shows every dot zoomed right in', () => {
+    const spread = Array.from({ length: 20 }, (_, i) => place(`p${i}`, -40 + (i % 5) * 20, -40 + Math.floor(i / 5) * 25, i))
+    const pins = pinsOf(spread, PORTAL, SQ)
+    const shown = (s: number) => layoutPins(pins, { cx: 0, cz: 0, s }, SIZE, l).filter((x) => x.pin.kind !== 'portal')
+    expect(shown(l.min).length).toBeLessThan(20)
+    expect(shown(l.min).every((x) => x.pin.rank >= 5)).toBe(true)
+    expect(layoutPins(pins, { cx: 0, cz: 0, s: l.max }, { w: 4000, h: 4000 }, l).filter((x) => x.pin.kind !== 'portal').length).toBe(20)
+  })
+
+  it('keeps names off the areas it is told to keep clear', () => {
+    const tools: [number, number, number, number] = [SIZE.w - 70, 0, SIZE.w, 200]
+    const edge = Array.from({ length: 6 }, (_, i) => place(`e${i}`, 0, 0, 5 + i, `NAME ${i}`))
+    const v: View = { cx: -(SIZE.w / 2 - 40) / l.max, cz: (SIZE.h / 2 - 100) / l.max, s: l.max }
+    const ls = layoutPins(pinsOf(edge, PORTAL, SQ), v, SIZE, l, [tools])
+    for (const x of ls.filter((x) => x.side)) {
+      const r = labelRect(x.side!, x.sx, x.sy, labelWidth(x.pin.label), SIZE).r
+      expect(r[0] < tools[2] && r[2] > tools[0] && r[1] < tools[3] && r[3] > tools[1]).toBe(false)
     }
   })
 
