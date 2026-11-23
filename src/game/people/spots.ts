@@ -83,19 +83,3 @@ export const SPOTS: Record<SpotId, { label: string; blurb: string; slots: [numbe
 }
 
 export const SPOT_IDS = Object.keys(SPOTS) as SpotId[]
-
-export const NEIGHBOURHOODS = [
-  'Koramangala',
-  'Indiranagar',
-  'HSR Layout',
-  'Whitefield',
-  'Jayanagar',
-  'JP Nagar',
-  'BTM Layout',
-  'Bellandur',
-  'Malleshwaram',
-  'Hebbal',
-  'Frazer Town',
-  'Electronic City',
-  'Elsewhere',
-]

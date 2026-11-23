@@ -40,7 +40,7 @@ async function who(fromId: string, toId: string) {
   return email && from ? { name: from.name as string, email } : null
 }
 
-/** "Ananya wants to grab coffee with you" → the person being asked, with their note if they wrote one. */
+/** "Wei Ling wants to grab coffee with you" → the person being asked, with their note if they wrote one. */
 export async function emailRequest(fromId: string, toId: string, intent: string, note: string | null, origin: string) {
   const w = await who(fromId, toId)
   if (!w) return
@@ -63,7 +63,7 @@ export async function emailMatch(accepterId: string, askerId: string, intent: st
   await sendTemplate(w.email, 'connectMatch', { EMOJI: i.emoji, SENDER: w.name, VERB: i.verb, LINK: `${origin}/?connections` })
 }
 
-/** "Ananya sent you a message" → someone with unread messages (from /api/cron/chat-digest). No message text. */
+/** "Wei Ling sent you a message" → someone with unread messages (from /api/cron/chat-digest). No message text. */
 export async function emailMessage(recipientId: string, senderName: string, count: number, origin: string) {
   const { data: user } = await admin().auth.admin.getUserById(recipientId)
   const email = user?.user?.email

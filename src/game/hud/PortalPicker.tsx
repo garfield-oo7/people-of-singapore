@@ -92,7 +92,7 @@ export function PortalPicker() {
                     ) : (
                       <>
                         <span className="find-place warp-soon">COMING SOON</span>
-                        {n > 0 && <span className="find-dir">{n} waiting · visiting Koramangala</span>}
+                        {n > 0 && <span className="find-dir">{n} waiting · visiting Tanjong Pagar</span>}
                       </>
                     )}
                   </span>

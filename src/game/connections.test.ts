@@ -10,7 +10,7 @@ const conn = (id: string, over: Partial<Conn> = {}): Conn => ({
   created_at: '2026-10-01T10:00:00Z',
   decided_at: '2026-10-01T11:00:00Z',
   seen: true,
-  other: { id: `u-${id}`, name: 'Nandini Rao', role: 'Product Designer', character: 'designer', location: 'Koramangala' },
+  other: { id: `u-${id}`, name: 'Divya Menon', role: 'Product Designer', character: 'designer', location: 'Tanjong Pagar' },
   last_message_at: null,
   unread: 0,
   last: null,
@@ -53,12 +53,12 @@ describe('apply', () => {
 describe('whatsNew', () => {
   it('a new match beats everything else', () => {
     const t = whatsNew([conn('a', { state: 'pending' })], [conn('a', { seen: false }), conn('b', { dir: 'in', state: 'pending', seen: false })], false)
-    expect(t).toEqual({ msg: 'IT’S A MATCH · NANDINI RAO WANTS TO GRAB COFFEE TOO · PRESS C', tone: 'good' })
+    expect(t).toEqual({ msg: 'IT’S A MATCH · DIVYA MENON WANTS TO GRAB COFFEE TOO · PRESS C', tone: 'good' })
   })
 
   it('a new request, then several', () => {
     const ask = (id: string) => conn(id, { dir: 'in', state: 'pending', seen: false })
-    expect(whatsNew([], [ask('a')], true)?.msg).toBe('☕ NANDINI RAO WANTS TO GRAB COFFEE · PRESS C')
+    expect(whatsNew([], [ask('a')], true)?.msg).toBe('☕ DIVYA MENON WANTS TO GRAB COFFEE · PRESS C')
     expect(whatsNew([], [ask('a'), ask('b')], true)?.msg).toBe('2 NEW CONNECT REQUESTS · PRESS C')
   })
 
@@ -71,7 +71,7 @@ describe('whatsNew', () => {
     const prev = [conn('a', { unread: 0 })]
     const next = [conn('a', { unread: 2 })]
     expect(whatsNew(prev, next, true)).toBeNull()
-    expect(whatsNew(prev, next, false)).toEqual({ msg: '💬 NANDINI RAO · NEW MESSAGE · PRESS C', tone: 'info' })
+    expect(whatsNew(prev, next, false)).toEqual({ msg: '💬 DIVYA MENON · NEW MESSAGE · PRESS C', tone: 'info' })
   })
 
   it('a chat that only just appeared is a match, not a message', () => {
@@ -110,6 +110,6 @@ describe('grouping and landing', () => {
 
 describe('messageToast', () => {
   it('first name and a short line', () => {
-    expect(messageToast(conn('a'), 'x'.repeat(60)).msg).toBe(`💬 NANDINI: ${'x'.repeat(46)}…`)
+    expect(messageToast(conn('a'), 'x'.repeat(60)).msg).toBe(`💬 DIVYA: ${'x'.repeat(46)}…`)
   })
 })

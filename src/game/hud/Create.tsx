@@ -113,7 +113,7 @@ function QuestionStep({ d, patch }: { d: Draft; patch: (p: Partial<Draft>) => vo
         label="YOUR ANSWER"
         value={d.appWhy}
         onChange={(appWhy) => patch({ appWhy })}
-        placeholder="I’ve been designing in Bengaluru for six years and…"
+        placeholder="I’ve been designing in Singapore for six years and…"
         max={ANSWER_MAX}
       />
       <span className="cr-q-private">ONLY THE REVIEWERS SEE THIS · NEVER SHOWN IN THE CITY</span>
@@ -483,13 +483,13 @@ function PayStep({ d }: { d: Draft }) {
 }
 
 const ELSEWHERE: { kind: Exclude<PlaceKind, "district">; title: string; placeholder: string; label: string }[] = [
-  { kind: "local", title: "OTHER IN BENGALURU", placeholder: "Jayanagar, Indiranagar, Malleshwaram…", label: "WHICH AREA?" },
-  { kind: "city", title: "OTHER CITY", placeholder: "Pune, Mumbai, Delhi…", label: "WHICH CITY?" },
+  { kind: "local", title: "OTHER IN SINGAPORE", placeholder: "Bishan, Katong, Punggol…", label: "WHICH AREA?" },
+  { kind: "city", title: "OTHER CITY", placeholder: "Kuala Lumpur, Jakarta, Bangkok…", label: "WHICH CITY?" },
 ];
 
 /** Where do you hang out: one of the five districts, or somewhere else (an empty field to type it). */
 function HangoutStep({ d, patch }: { d: Draft; patch: (p: Partial<Draft>) => void }) {
-  // the chip you picked, not what the text spells: typing "Domlur" into OTHER keeps the field open
+  // the chip you picked, not what the text spells: typing "Kampong Glam" into OTHER keeps the field open
   const [kind, setKind] = useState<PlaceKind>(() => placeKind(d.location));
   const typed = placeName(d.location);
   const pickDistrict = (name: string) => {
@@ -529,14 +529,14 @@ function HangoutStep({ d, patch }: { d: Draft; patch: (p: Partial<Draft>) => voi
       )}
       {district && !district.built && (
         <span className="cr-gender-note" style={{ margin: "8px 0 0" }}>
-          {district.title} isn’t built yet. You’ll be visiting Koramangala until it is.
+          {district.title} isn’t built yet. You’ll be visiting Tanjong Pagar until it is.
         </span>
       )}
       {other && (
         <span className="cr-gender-note" style={{ margin: "8px 0 0" }}>
           {kind === "city"
-            ? "You’ll be visiting Bengaluru: you’ll hang out in Koramangala."
-            : "Your area isn’t built yet. You’ll be visiting Koramangala until it is."}
+            ? "You’ll be visiting Singapore: you’ll hang out in Tanjong Pagar."
+            : "Your area isn’t built yet. You’ll be visiting Tanjong Pagar until it is."}
         </span>
       )}
     </div>
@@ -878,7 +878,7 @@ export function Create() {
                   type="tel"
                   inputMode="tel"
                   value={d.whatsapp}
-                  placeholder="+91 98765 43210"
+                  placeholder="+65 9123 4567"
                   autoComplete="tel"
                   maxLength={20}
                   onChange={(e) => patch({ whatsapp: e.target.value })}
@@ -903,7 +903,7 @@ export function Create() {
               label="NAME"
               value={d.name}
               onChange={(name) => patch({ name })}
-              placeholder="Ananya Rao"
+              placeholder="Tan Wei Ling"
               max={40}
             />
             <Field

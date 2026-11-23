@@ -34,11 +34,11 @@ export const inviteLink = (code: string) => `${window.location.origin}/?invite=$
 
 const day = 86_400_000
 const mockSlots = (): Slot[] => [
-  { code: 'BLR-7HQ2KD', state: 'available', note: null, sent_at: null, expires_at: null, renewed_from: 'Rohan', joined: null },
+  { code: 'BLR-7HQ2KD', state: 'available', note: null, sent_at: null, expires_at: null, renewed_from: 'Hafiz', joined: null },
   {
     code: 'BLR-M4XP9T',
     state: 'sent',
-    note: 'Priya',
+    note: 'Nurul',
     sent_at: new Date(Date.now() - 3 * day).toISOString(),
     expires_at: new Date(Date.now() + 27 * day).toISOString(),
     renewed_from: null,
@@ -47,11 +47,11 @@ const mockSlots = (): Slot[] => [
   {
     code: 'BLR-Q8RN3C',
     state: 'used',
-    note: 'Arjun',
+    note: 'Arvind',
     sent_at: new Date(Date.now() - 12 * day).toISOString(),
     expires_at: null,
     renewed_from: null,
-    joined: { name: 'Arjun Rao', role: 'Design Engineer', at: new Date(Date.now() - 9 * day).toISOString() },
+    joined: { name: 'Arvind Pillai', role: 'Design Engineer', at: new Date(Date.now() - 9 * day).toISOString() },
   },
 ]
 

@@ -85,7 +85,7 @@ const EMPTY: Draft = {
   portfolio: '',
   linkedin: '',
   x: '',
-  location: 'Koramangala',
+  location: 'Tanjong Pagar',
   spot: '',
   pendingSubmit: false,
   pendingInvite: '',
@@ -191,14 +191,13 @@ export const isEmail = (v: string) => /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(v.trim()
 
 /**
  * A WhatsApp number as +<country><number>, '' when left empty, null when it can't be one.
- * A bare 10-digit number (or 0 / 91 in front) is taken as Indian: "98765 43210" → "+919876543210".
+ * A bare 8-digit mobile number (or 65 in front) is taken as Singaporean: "9123 4567" → "+6591234567".
  */
 export function normWhatsapp(v: string): string | null {
   const t = v.replace(/[\s\-().]/g, '')
   if (!t) return ''
-  if (/^[6-9]\d{9}$/.test(t)) return `+91${t}`
-  if (/^0[6-9]\d{9}$/.test(t)) return `+91${t.slice(1)}`
-  if (/^91[6-9]\d{9}$/.test(t)) return `+${t}`
+  if (/^[89]\d{7}$/.test(t)) return `+65${t}`
+  if (/^65[89]\d{7}$/.test(t)) return `+${t}`
   if (/^\+[1-9]\d{7,14}$/.test(t)) return t
   return null
 }
@@ -207,7 +206,7 @@ const short = (v: string, min: number) => v.trim().length < min
 
 export function validateKey(key: StepKey, d: Draft): string | null {
   if (key === 'email' && !isEmail(d.email)) return 'That email doesn’t look right.'
-  if (key === 'email' && normWhatsapp(d.whatsapp) === null) return 'That WhatsApp number doesn’t look right — try +91 98765 43210.'
+  if (key === 'email' && normWhatsapp(d.whatsapp) === null) return 'That WhatsApp number doesn’t look right — try +65 9123 4567.'
   if (key === 'hangout' && placeName(d.location).trim().length < 2) return 'Tell us where you hang out.'
   if (key === 'why' && short(d.appWhy, ANSWER_MIN)) return `Tell us a little more — at least ${ANSWER_MIN} characters.`
   return validateStep(key === 'who' ? 1 : key === 'links' ? 3 : -1, d)
