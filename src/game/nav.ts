@@ -1,20 +1,21 @@
-import { active, walkRectOf } from './districts/active'
+import { active, walkRectOf, type DistrictDef } from './districts/active'
 
 // Walkability grid + A* over the district, for "take me to them".
 
-const CELL = 0.75
+export const NAV_CELL = 0.75
 const INFLATE = 0.45
 
 type Grid = { cells: Uint8Array; x: number; z: number; cols: number; rows: number; maxX: number; maxZ: number }
 const grids = new Map<string, Grid>()
-const cellX = (g: Grid, x: number) => Math.floor((x - g.x) / CELL)
-const cellZ = (g: Grid, z: number) => Math.floor((z - g.z) / CELL)
+const cellX = (g: Grid, x: number) => Math.floor((x - g.x) / NAV_CELL)
+const cellZ = (g: Grid, z: number) => Math.floor((z - g.z) / NAV_CELL)
 
-function build(): Grid {
-  const { minX, minZ, maxX, maxZ } = walkRectOf(active.def)
-  const cols = Math.ceil((maxX - minX) / CELL), rows = Math.ceil((maxZ - minZ) / CELL)
+export function buildWalkGrid(district: DistrictDef): Grid {
+  const { minX, minZ, maxX, maxZ } = walkRectOf(district)
+  const cols = Math.ceil((maxX - minX) / NAV_CELL),
+    rows = Math.ceil((maxZ - minZ) / NAV_CELL)
   const g = { cells: new Uint8Array(rows * cols), x: minX, z: minZ, cols, rows, maxX, maxZ }
-  for (const b of active.def.colliders) {
+  for (const b of district.colliders) {
     if (b.min[1] > 1.6 || b.max[1] < 0.3) continue
     const i0 = Math.max(0, cellX(g, b.min[0] - INFLATE))
     const i1 = Math.min(cols - 1, cellX(g, b.max[0] + INFLATE))
@@ -39,7 +40,7 @@ function nearestFree(g: Grid, i: number, j: number): [number, number] | null {
 
 function lineOfSight(g: Grid, ax: number, az: number, bx: number, bz: number) {
   const d = Math.hypot(bx - ax, bz - az)
-  const steps = Math.ceil(d / (CELL * 0.4))
+  const steps = Math.ceil(d / (NAV_CELL * 0.4))
   for (let k = 1; k < steps; k++) {
     const t = k / steps
     if (!free(g, cellX(g, ax + (bx - ax) * t), cellZ(g, az + (bz - az) * t))) return false
@@ -50,7 +51,7 @@ function lineOfSight(g: Grid, ax: number, az: number, bx: number, bz: number) {
 /** Grid A* (8-way, no corner cutting) + line-of-sight smoothing. Returns world XZ waypoints. */
 export function findPath(fx: number, fz: number, tx: number, tz: number): [number, number][] | null {
   let g = grids.get(active.def.id)
-  if (!g) grids.set(active.def.id, (g = build()))
+  if (!g) grids.set(active.def.id, (g = buildWalkGrid(active.def)))
   const N = g.cols
   const s = nearestFree(g, cellX(g, fx), cellZ(g, fz))
   const e = nearestFree(g, cellX(g, tx), cellZ(g, tz))
@@ -125,7 +126,8 @@ export function findPath(fx: number, fz: number, tx: number, tz: number): [numbe
   if (came[goal] === -1 && goal !== start) return null
 
   const raw: [number, number][] = []
-  for (let c = goal; c !== -1; c = came[c]) raw.push([Math.min(g.maxX, g.x + ((c % N) + 0.5) * CELL), Math.min(g.maxZ, g.z + (Math.floor(c / N) + 0.5) * CELL)])
+  for (let c = goal; c !== -1; c = came[c])
+    raw.push([Math.min(g.maxX, g.x + ((c % N) + 0.5) * NAV_CELL), Math.min(g.maxZ, g.z + (Math.floor(c / N) + 0.5) * NAV_CELL)])
   raw.reverse()
   raw[0] = [fx, fz]
 

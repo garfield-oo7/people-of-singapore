@@ -1,3 +1,4 @@
+import { kerbRuns, roadOffset, streetSignals, streetTrees } from './streets'
 import { WALK_RECT } from '../../../../shared/net/config'
 import { portalColliders, type AABB } from '../../layout'
 import type { Seat } from '../../sit/seat'
@@ -107,7 +108,8 @@ for (const seat of RAFFLES_SEATS) {
     colliders.push({ min: [x - dx, 0, z - dz], max: [x + dx, seat.h, z + dz] })
   }
 }
-for (const [x, z] of plantedTrees) colliders.push({ min: [x - 0.42, 0, z - 0.42], max: [x + 0.42, 3, z + 0.42] })
+for (const [x, z] of streetSignals) colliders.push({ min: [x-.14,0,z-.14], max: [x+.14,3.9,z+.14] })
+for (const [x, z] of [...plantedTrees,...streetTrees]) colliders.push({ min: [x - 0.42, 0, z - 0.42], max: [x + 0.42, 3, z + 0.42] })
 export const bronzePlinth = { x: -9, z: 2, yaw: 0.6, width: 1.4 }
 const { x: bronzeX, z: bronzeZ, yaw, width } = bronzePlinth
 const extent = width * (Math.abs(Math.sin(yaw)) + Math.abs(Math.cos(yaw))) / 2
@@ -136,4 +138,11 @@ export function surface(x: number, z: number) {
     if (Math.hypot(x - s.a - t * s.dx, z - s.b - t * s.dz) < s.r) return 'asphalt'
   }
   return 'pavers'
+}
+
+export function ground(x: number, z: number) {
+  if (Math.hypot(x - portal.x, z - portal.z) < 3.4) return 0.28
+  const offset = kerbRuns.reduce((closest, run) => Math.min(closest, roadOffset(run,x,z)), Infinity)
+  if (offset < 0) return 0.07
+  return offset < 2.25 ? 0.15 : 0.1
 }

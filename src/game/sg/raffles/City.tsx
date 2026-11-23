@@ -7,6 +7,7 @@ import type { OsmBuilding, Pt } from '../osm'
 import { RAFFLES_OSM } from './osm.generated'
 import { buildings, foot, lobbyOutline, pavilionIds, porticoColumns } from './layout'
 import { R } from './palette'
+import { addFrontage, addStreets, marketArcadeFins } from './streetMesh'
 import { chevronCrownEastLimit, northeastSetbacks, republicGraniteTop, towerOverrides, westPodium } from './overrides'
 
 const { areas, roads } = RAFFLES_OSM
@@ -191,14 +192,28 @@ function makeCity() {
     const trim = color.clone().multiplyScalar(1.12)
     const wallTop = Math.max(bottom, top - (quay ? 1.7 : 0.55))
     let upper = ring
-    if (override?.finish === 'granite') {
+    if (b.id === 1157548671) {
+      // CapitaLand's design fact sheet gives the City Room opening as 18 m.
+      const lobby = inset(0.81)
+      band(lobby, lobby, bottom, 18, new THREE.Color(R.LOBBY_GLASS), true)
+      band(ring, ring, 18, wallTop, color, true)
+      batch.cap(ring, 18, trim, 'down')
+      marketArcadeFins(batch, ring)
+    } else if (override?.finish === 'granite') {
       band(ring, ring, bottom, republicGraniteTop, new THREE.Color(R.ROSE_GRANITE), true)
       upper = inset(0.9)
       band(ring, upper, republicGraniteTop, wallTop, color, true)
     } else {
       band(ring, ring, bottom, wallTop, color, true)
     }
-    if (northeastSetbacks.has(b.id)) batch.cap(ring, bottom, trim, 'down')
+    if (northeastSetbacks.has(b.id)) {
+      batch.cap(ring, bottom, new THREE.Color(R.ALUMINIUM), 'down')
+      if (b.id === 580002801) {
+        // Glazed return below the projecting 77 m floor, recessed towards the support.
+        const shoulder = inset(0.87)
+        band(shoulder, ring, bottom - 7.9, bottom, new THREE.Color(R.BLUE_GLASS), true)
+      }
+    }
     if (override?.finish === 'bands') {
       // The curved west end continues down to a recessed glass rotunda.
       batch.cap(ring, bottom, trim, 'down')
@@ -281,6 +296,7 @@ function makeCity() {
         band(awning, awning, 3.9, 4.2, trim)
       }
     }
+    addFrontage(batch, b, ring)
     if (quay) {
       batch.pitchedRoof(ring, wallTop, top, new THREE.Color(R.QUAY_ROOF))
     } else {
@@ -305,6 +321,7 @@ function makeCity() {
       terrain.tri([ex + dx, y, ez + dz], [x - dx, y, z - dz], [ex - dx, y, ez - dz], c)
     }
   }
+  addStreets(terrain)
   return [...batches.values(), terrain].map((batch) => batch.geometry())
 }
 export function City() {

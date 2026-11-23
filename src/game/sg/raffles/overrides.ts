@@ -6,6 +6,14 @@ import { R } from './palette'
 type Finish = 'punched' | 'glass' | 'bands' | 'granite' | 'podium' | 'stone' | 'screen'
 type Tower = { finish: Finish; color: string; height?: number }
 export const towerOverrides: Record<number, Tower | undefined> = {
+  // NE building parts share the glazing of the adjoining upper shaft (hero6).
+  580002800: { finish: 'glass', color: R.BLUE_GLASS },
+  580002801: { finish: 'glass', color: R.BLUE_GLASS },
+  // 88 Market Street: July 2023 KartaView 1877793881 and the architect's
+  // CapitaSpring design fact sheet. The OSM tower already has its real 280 m height.
+  1157548671: { finish: 'glass', color: R.DARK_GLASS },
+  1157548672: { finish: 'punched', color: R.ALUMINIUM },
+  106193385: { finish: 'stone', color: R.UOB_STONE },
   325793773: { finish: 'punched', color: R.ALUMINIUM, height: 280 },
   325793737: { finish: 'punched', color: R.ALUMINIUM },
   407705559: { finish: 'glass', color: R.DARK_GLASS },

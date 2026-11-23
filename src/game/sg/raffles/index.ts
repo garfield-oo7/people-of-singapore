@@ -1,6 +1,6 @@
 import { BOUNDS } from '@shared/net/config'
 import { registerDistrict } from '../../districts/active'
-import { colliders, inPark, pavilions, plantedTrees, portal, surface } from './layout'
+import { colliders, ground, inPark, pavilions, plantedTrees, portal, surface } from './layout'
 
 // Raffles Place: the park between MRT exits A and B, ringed by towers, with Boat Quay on the river.
 
@@ -17,7 +17,7 @@ registerDistrict({
   area: 'RAFFLES PLACE',
   colliders,
   surface,
-  ground: (x, z) => (Math.hypot(x - portal.x, z - portal.z) < 3.4 ? 0.28 : 0.1),
+  ground,
   spawn,
   portal,
   arrival: { x: -14, z: 38, face: 1.6 },
@@ -33,6 +33,46 @@ registerDistrict({
     { x: -2, z: 1, r: 32, label: 'RAFFLES PLACE PARK' },
   ],
   spots: {
+    'raffles-market-corner': {
+      label: 'Malacca corner',
+      blurb: 'Meet where Market Street turns into Malacca Street',
+      slots: [[-125, 47, 0.8], [-124.25, 47.5, -1.6]],
+    },
+    'raffles-market-lobbies': {
+      label: 'Market Street lobbies',
+      blurb: 'Wait outside the office entrances',
+      slots: [[-121, -12, 0.8], [-120.25, -11.5, -1.6]],
+    },
+    'raffles-market-gardens': {
+      label: 'Market Street gardens',
+      blurb: 'Meet by the roadside planting',
+      slots: [[-117, -45, 0.8], [-116.25, -44.5, -1.6]],
+    },
+    'raffles-chulia': {
+      label: 'Chulia Street',
+      blurb: 'Meet at the northern crossing',
+      slots: [[-110, -81, 0.8], [-109.25, -80.5, -1.6]],
+    },
+    'raffles-battery': {
+      label: 'Battery Road',
+      blurb: 'Walk north from the park towards Battery Road',
+      slots: [[-12, -69, 0.8], [-11.25, -68.5, -1.6]],
+    },
+    'raffles-bronze': {
+      label: 'North sculpture',
+      blurb: 'Meet beside the bronze sculpture',
+      slots: [[-5, -53, 0.8], [-4.25, -52.5, -1.6]],
+    },
+    'raffles-dalmeida': {
+      label: 'D’Almeida Street',
+      blurb: 'Wait at the southern street entrance',
+      slots: [[-29, 74, 0.8], [-28.25, 74.5, -1.6]],
+    },
+    'raffles-change': {
+      label: 'Change Alley',
+      blurb: 'Meet at the park entrance to Change Alley',
+      slots: [[18, -12, 0.8], [18.75, -11.5, -1.6]],
+    },
     'raffles-lawn': {
       label: 'Park lawn',
       blurb: 'Lunch on the lawn at Raffles Place',
