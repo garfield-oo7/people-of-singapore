@@ -1,12 +1,15 @@
 import { create } from 'zustand'
 import { activateDistrict } from './districts/active'
 import { START_DISTRICT, type DistrictId } from './districts/registry'
+import type { TravelTarget } from './travel/target'
+import type { Trip, TripStage } from './travel/trip'
 
 type Phase = 'intro' | 'create' | 'play'
 
-export type TrackStage = 'fly' | 'hold' | 'walk' | 'found' | null
+export type TrackStage = TripStage | null
 
-export type Travel = { to: DistrictId; stage: 'cover' | 'card' | 'reveal'; findId?: string } | null
+/** Portal travel; `then`: walk on to this target once you arrive. */
+export type Travel = { to: DistrictId; stage: 'cover' | 'card' | 'reveal'; then?: TravelTarget } | null
 
 type Toast = { msg: string; tone: 'good' | 'info' | 'bad'; id: number } | null
 
@@ -32,8 +35,8 @@ type GameState = {
   /** Pause menu (Esc while exploring). */
   paused: boolean
   pausedAt: number
-  /** Person being located / walked to. */
-  trackId: string | null
+  /** The walk-to trip under way (start one with goTo). */
+  trip: Trip | null
   trackStage: TrackStage
   trackT0: number
   toast: Toast
@@ -44,15 +47,12 @@ type GameState = {
   /** Close enough to the portal to be offered the travel menu (it never opens by itself). */
   nearPortal: boolean
   travel: Travel
-  /** Heading to the portal to reach someone in another district. */
-  portalFor: { id: string; district: DistrictId } | null
   setDistrict: (d: DistrictId) => void
   setPortalOpen: (open: boolean) => void
   setNearPortal: (near: boolean) => void
-  /** Start a trip. `findId`: track this person on arrival. */
-  startTravel: (to: DistrictId, findId?: string) => void
+  /** Travel through the portal. `then`: walk on to this target on arrival. */
+  startTravel: (to: DistrictId, then?: TravelTarget) => void
   setTravelStage: (stage: 'cover' | 'card' | 'reveal' | null) => void
-  setPortalFor: (v: { id: string; district: DistrictId } | null) => void
   setReady: () => void
   enter: () => void
   /** Open "become visible" (character creation + profile). */
@@ -69,7 +69,8 @@ type GameState = {
   setInvitesOpen: (open: boolean) => void
   setProfileOpen: (open: boolean) => void
   setPaused: (paused: boolean) => void
-  track: (id: string) => void
+  /** Use goTo, which works out the district and refuses places you can't walk to. */
+  startTrip: (trip: Trip) => void
   setTrackStage: (stage: TrackStage) => void
   stopTracking: () => void
   showToast: (msg: string, tone?: 'good' | 'info' | 'bad') => void
@@ -94,7 +95,7 @@ export const useGame = create<GameState>((set) => ({
   profileOpen: false,
   paused: false,
   pausedAt: 0,
-  trackId: null,
+  trip: null,
   trackStage: null,
   trackT0: 0,
   toast: null,
@@ -102,24 +103,22 @@ export const useGame = create<GameState>((set) => ({
   portalOpen: false,
   nearPortal: false,
   travel: null,
-  portalFor: null,
   setDistrict: (district) => {
     activateDistrict(district)
-    set({ district, focusId: null, openId: null, nearPortal: false, trackId: null, trackStage: null })
+    set({ district, focusId: null, openId: null, nearPortal: false, trip: null, trackStage: null })
   },
   setPortalOpen: (portalOpen) => {
     if (portalOpen) releaseMouse()
     set({ portalOpen })
   },
   setNearPortal: (nearPortal) => set({ nearPortal }),
-  startTravel: (to, findId) => set({ travel: { to, stage: 'cover', findId }, portalOpen: false, nearPortal: false, searchOpen: false, openId: null, portalFor: null, trackId: null, trackStage: null }),
+  startTravel: (to, then) => set({ travel: { to, stage: 'cover', then }, portalOpen: false, nearPortal: false, searchOpen: false, openId: null, trip: null, trackStage: null }),
   setTravelStage: (stage) => set((s) => ({ travel: stage && s.travel ? { ...s.travel, stage } : null })),
-  setPortalFor: (portalFor) => set({ portalFor }),
   setReady: () => set({ ready: true }),
   enter: () => set({ phase: 'play', enteredAt: performance.now() }),
   startCreate: () => {
     releaseMouse()
-    set({ phase: 'create', openId: null, searchOpen: false, profileOpen: false, paused: false, focusId: null, trackId: null, trackStage: null })
+    set({ phase: 'create', openId: null, searchOpen: false, profileOpen: false, paused: false, focusId: null, trip: null, trackStage: null })
   },
   endCreate: () => set({ phase: 'play', enteredAt: performance.now() }),
   setLandmark: (landmark) => set({ landmark }),
@@ -154,9 +153,9 @@ export const useGame = create<GameState>((set) => ({
     if (paused) releaseMouse()
     set(paused ? { paused, pausedAt: performance.now() } : { paused })
   },
-  track: (trackId) => set({ trackId, trackStage: 'fly', trackT0: performance.now(), searchOpen: false, openId: null }),
+  startTrip: (trip) => set({ trip, trackStage: 'fly', trackT0: performance.now(), searchOpen: false, openId: null }),
   setTrackStage: (trackStage) => set({ trackStage, trackT0: performance.now() }),
-  stopTracking: () => set({ trackId: null, trackStage: null }),
+  stopTracking: () => set({ trip: null, trackStage: null }),
   showToast: (msg, tone = 'info') => set({ toast: { msg, tone, id: Date.now() } }),
 }))
 

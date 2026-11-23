@@ -16,6 +16,7 @@ import { Player } from './player/Player'
 import { People } from './people/People'
 import { requestLook } from './player/input'
 import { HUD } from './hud/HUD'
+import { CityMap } from './map/CityMap'
 import { Intro } from './hud/Intro'
 import { Create } from './hud/Create'
 import { Pause } from './hud/Pause'
@@ -94,6 +95,8 @@ export default function Game() {
         </Suspense>
       </Canvas>
       <HUD />
+      {/* before Pause and the other panels: its capture-phase keys must run first */}
+      <CityMap />
       {showQualityDebug && <QualityDebug />}
       <TouchControls />
       <Interaction />

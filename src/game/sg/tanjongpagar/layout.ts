@@ -358,9 +358,9 @@ const solid = new Uint8Array(NX * NZ)
 // Map the walking edge into the back of the Duxton terraces. The public route
 // around these blocks leaves the rectangle on Duxton Hill (OSM 739513985).
 // The three inner points lie inside the houses, behind the public elevations.
-raster(solid, [
-  [X0,Z0],[-65,Z0],[-58,-120],[-86,-106],[X0,-87],
-])
+const duxtonBacks: Pt[] = [[X0, Z0], [-65, Z0], [-58, -120], [-86, -106], [X0, -87]]
+raster(solid, duxtonBacks)
+export const behindDuxtonTerraces = (x: number, z: number) => insidePoly(x, z, duxtonBacks)
 const arcade = new Uint8Array(NX * NZ)
 const heroById = new Map(HEROES.map((f) => [f.b.id, f]))
 for (const b of TP_OSM.buildings) {

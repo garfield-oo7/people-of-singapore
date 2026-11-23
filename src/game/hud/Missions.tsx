@@ -8,6 +8,7 @@ import { bodies, player } from '../people/bodies'
 import { activeStatus } from '../status'
 import { isTyping } from '../player/input'
 import { useGame } from '../store'
+import { goTo } from '../travel/goTo'
 import { DISTRICTS } from '../districts/registry'
 
 // DAY ZERO — the mission tracker, top-left under the location badge (CLAUDE.md "Day Zero missions").
@@ -19,10 +20,7 @@ function go(id: MissionId) {
   if (PREVIEW) return useMissions.getState().complete(id)
   if (id === 'note') return g.setStatusOpen(true)
   if (id === 'invite') return g.setInvitesOpen(true)
-  if (id === 'cross') {
-    g.setPortalFor(null)
-    return g.track('portal')
-  }
+  if (id === 'cross') return goTo({ kind: 'portal' })
   // the nearest real member here with a note up; nobody → the finder
   const me = useDirectory.getState().me?.id
   const at = player.pos
@@ -34,7 +32,7 @@ function go(id: MissionId) {
     const d = at ? Math.hypot(b.x - at.x, b.z - at.z) : 0
     if (d < bestD) [best, bestD] = [p.id, d]
   }
-  if (best) g.track(best)
+  if (best) goTo({ kind: 'person', id: best })
   else g.setSearch(true)
 }
 

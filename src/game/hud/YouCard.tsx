@@ -28,7 +28,7 @@ const canSignIn = (s: keyof typeof GHOST_COPY) => s === 'ghost' || s === 'review
 export function YouCard() {
   const phase = useGame((s) => s.phase)
   const busy = useGame((s) => !!s.openId || s.searchOpen || s.statusOpen || s.connectOpen || s.invitesOpen || s.profileOpen || s.paused)
-  const tracking = useGame((s) => !!s.trackId)
+  const tracking = useGame((s) => !!s.trip)
   const netStatus = useNet((s) => s.status)
   const startCreate = useGame((s) => s.startCreate)
   const me = useDirectory((s) => s.me)

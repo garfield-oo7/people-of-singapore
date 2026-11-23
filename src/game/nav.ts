@@ -1,9 +1,18 @@
-import { active, walkRectOf, type DistrictDef } from './districts/active'
+import { inWalk } from '../../shared/net/config'
+import { active, getDistrict, walkRectOf, type DistrictDef } from './districts/active'
+import type { DistrictId } from './districts/registry'
 
 // Walkability grid + A* over the district, for "take me to them".
 
 export const NAV_CELL = 0.75
 const INFLATE = 0.45
+const APPROACH_RADIUS = 30
+
+// Keep enclosed open ground distinct from solid buildings with public front doors.
+const OPEN = 0
+const SOLID = 1
+const ISOLATED = 2
+const VISITED = 3
 
 type Grid = { cells: Uint8Array; x: number; z: number; cols: number; rows: number; maxX: number; maxZ: number }
 const grids = new Map<string, Grid>()
@@ -21,17 +30,25 @@ export function buildWalkGrid(district: DistrictDef): Grid {
     const i1 = Math.min(cols - 1, cellX(g, b.max[0] + INFLATE))
     const j0 = Math.max(0, cellZ(g, b.min[2] - INFLATE))
     const j1 = Math.min(rows - 1, cellZ(g, b.max[2] + INFLATE))
-    for (let j = j0; j <= j1; j++) for (let i = i0; i <= i1; i++) g.cells[j * cols + i] = 1
+    for (let j = j0; j <= j1; j++) for (let i = i0; i <= i1; i++) g.cells[j * cols + i] = SOLID
+  }
+  if (district.closedToTravel) {
+    for (let j = 0; j < rows; j++) {
+      for (let i = 0; i < cols; i++) {
+        if (district.closedToTravel(...center(g, i, j))) g.cells[j * cols + i] = ISOLATED
+      }
+    }
   }
   // A map destination must belong to the public streets reached from spawn.
   // Furniture and angled footprints can enclose a handful of otherwise empty cells.
-  const spawn = nearestFree(g,cellX(g,district.spawn.x),cellZ(g,district.spawn.z))
-  if (spawn) keepConnected(g,spawn[1]*cols+spawn[0])
+  const spawn = nearestFree(g, cellX(g, district.spawn.x), cellZ(g, district.spawn.z))
+  keepConnected(g, spawn && spawn[1] * cols + spawn[0])
   return g
 }
-const free = (g: Grid, i: number, j: number) => i >= 0 && j >= 0 && i < g.cols && j < g.rows && g.cells[j * g.cols + i] === 0
+const free = (g: Grid, i: number, j: number) => i >= 0 && j >= 0 && i < g.cols && j < g.rows && g.cells[j * g.cols + i] === OPEN
 
 function nearestFree(g: Grid, i: number, j: number): [number, number] | null {
+  if (i >= 0 && j >= 0 && i < g.cols && j < g.rows && g.cells[j * g.cols + i] === ISOLATED) return null
   if (free(g, i, j)) return [i, j]
   for (let r = 1; r < 8; r++)
     for (let dj = -r; dj <= r; dj++)
@@ -42,24 +59,26 @@ function nearestFree(g: Grid, i: number, j: number): [number, number] | null {
   return null
 }
 
-function keepConnected(g: Grid, start: number) {
+function keepConnected(g: Grid, start: number | null) {
   const queue = new Int32Array(g.cells.length)
-  queue[0] = start
-  g.cells[start] = 2
-  let tail = 1
+  let tail = 0
   const visit = (i: number) => {
-    if (g.cells[i] !== 0) return
-    g.cells[i] = 2
+    if (g.cells[i] !== OPEN) return
+    g.cells[i] = VISITED
     queue[tail++] = i
   }
-  for (let head=0; head<tail; head++) {
-    const i=queue[head]
-    if (i%g.cols) visit(i-1)
-    if (i%g.cols<g.cols-1) visit(i+1)
-    if (i>=g.cols) visit(i-g.cols)
-    if (i+g.cols<g.cells.length) visit(i+g.cols)
+  if (start !== null) visit(start)
+  for (let head = 0; head < tail; head++) {
+    const i = queue[head]
+    if (i % g.cols) visit(i - 1)
+    if (i % g.cols < g.cols - 1) visit(i + 1)
+    if (i >= g.cols) visit(i - g.cols)
+    if (i + g.cols < g.cells.length) visit(i + g.cols)
   }
-  for (let i=0; i<g.cells.length; i++) g.cells[i]=g.cells[i]===2 ? 0 : 1
+  for (let i = 0; i < g.cells.length; i++) {
+    if (g.cells[i] === VISITED) g.cells[i] = OPEN
+    else if (g.cells[i] === OPEN) g.cells[i] = ISOLATED
+  }
 }
 
 function lineOfSight(g: Grid, ax: number, az: number, bx: number, bz: number) {
@@ -72,10 +91,59 @@ function lineOfSight(g: Grid, ax: number, az: number, bx: number, bz: number) {
   return true
 }
 
+function gridOf(district: DistrictDef): Grid {
+  let grid = grids.get(district.id)
+  if (!grid) grids.set(district.id, (grid = buildWalkGrid(district)))
+  return grid
+}
+
+const center = (g: Grid, i: number, j: number): [number, number] => [
+  Math.min(g.maxX, g.x + (i + 0.5) * NAV_CELL),
+  Math.min(g.maxZ, g.z + (j + 0.5) * NAV_CELL),
+]
+
+const approaches = new Map<string, readonly [number, number] | null>()
+
+/** A pin in a building can lead to its public pavement. Enclosed ground has no such approach. */
+export function approach(district: DistrictId, x: number, z: number): readonly [number, number] | null {
+  const def = getDistrict(district)
+  if (!def || !inWalk(def.id, x, z)) return null
+  const key = `${district}:${x}:${z}`
+  if (approaches.has(key)) return approaches.get(key)!
+  const g = gridOf(def)
+  const ci = Math.min(g.cols - 1, cellX(g, x))
+  const cj = Math.min(g.rows - 1, cellZ(g, z))
+  const cell = g.cells[cj * g.cols + ci]
+  let out: readonly [number, number] | null = null
+  if (cell === OPEN) out = [x, z]
+  if (cell === SOLID) {
+    // An indoor pin can be up to 30 metres from its entrance. Only spawn-connected
+    // pavement can be the endpoint. Keep the closest candidate in the first ring.
+    let best = Infinity
+    for (let r = 1; r * NAV_CELL <= APPROACH_RADIUS && !out; r++) {
+      for (let j = cj - r; j <= cj + r; j++) {
+        for (let i = ci - r; i <= ci + r; i++) {
+          if (Math.max(Math.abs(i - ci), Math.abs(j - cj)) !== r || !free(g, i, j)) continue
+          const p = center(g, i, j)
+          const distance = Math.hypot(p[0] - x, p[1] - z)
+          if (distance < best && distance <= APPROACH_RADIUS) {
+            best = distance
+            out = p
+          }
+        }
+      }
+    }
+  }
+  approaches.set(key, out)
+  return out
+}
+
+/** The map and walk-to controls offer a destination exactly when it has a public approach. */
+export const reachable = (district: DistrictId, x: number, z: number) => approach(district, x, z) !== null
+
 /** Grid A* (8-way, no corner cutting) + line-of-sight smoothing. Returns world XZ waypoints. */
 export function findPath(fx: number, fz: number, tx: number, tz: number): [number, number][] | null {
-  let g = grids.get(active.def.id)
-  if (!g) grids.set(active.def.id, (g = buildWalkGrid(active.def)))
+  const g = gridOf(active.def)
   const N = g.cols
   const s = nearestFree(g, cellX(g, fx), cellZ(g, fz))
   const e = nearestFree(g, cellX(g, tx), cellZ(g, tz))
@@ -151,7 +219,7 @@ export function findPath(fx: number, fz: number, tx: number, tz: number): [numbe
 
   const raw: [number, number][] = []
   for (let c = goal; c !== -1; c = came[c])
-    raw.push([Math.min(g.maxX, g.x + ((c % N) + 0.5) * NAV_CELL), Math.min(g.maxZ, g.z + (Math.floor(c / N) + 0.5) * NAV_CELL)])
+    raw.push(center(g, c % N, Math.floor(c / N)))
   raw.reverse()
   raw[0] = [fx, fz]
 
@@ -165,4 +233,16 @@ export function findPath(fx: number, fz: number, tx: number, tz: number): [numbe
     a = b
   }
   return out
+}
+
+/**
+ * The walk from (fx, fz) to (tx, tz): the grid path, which ends on the open cell nearest the target,
+ * then a last straight step to the target itself (someone against a wall can be out of reach of that
+ * cell; collisions slide you along). Walled off: straight there.
+ */
+export function routeTo(fx: number, fz: number, tx: number, tz: number): [number, number][] {
+  const path = findPath(fx, fz, tx, tz) ?? [[fx, fz]]
+  const [ex, ez] = path[path.length - 1]
+  if (Math.hypot(ex - tx, ez - tz) > 0.5) path.push([tx, tz])
+  return path
 }

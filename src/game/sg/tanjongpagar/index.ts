@@ -3,7 +3,7 @@ import type { DistrictId } from '../../districts/registry'
 import { portalColliders } from '../../layout'
 import { seatBlocks } from '../../sit/places'
 import type { Pt } from '../osm'
-import { curb, lawns, lawnMargin, HEROES, KOPI_TABLES, KOPITIAM, kerbsAt, MRT_SIGN, nearestRoad, onArcade, STONE_TABLES, STOPS, stopPose, tpColliders, tpGround, TP_PORTAL, TP_SEATS, TP_TABLES, VOID_CORE } from './layout'
+import { behindDuxtonTerraces, curb, lawns, lawnMargin, HEROES, KOPI_TABLES, KOPITIAM, kerbsAt, MRT_SIGN, nearestRoad, onArcade, STONE_TABLES, STOPS, stopPose, tpColliders, tpGround, TP_PORTAL, TP_SEATS, TP_TABLES, VOID_CORE } from './layout'
 
 // Tanjong Pagar — the first Singapore district, built from OpenStreetMap.
 
@@ -55,6 +55,7 @@ const streetSpots: Record<string, Spot> = {
 
 registerDistrict({
   id: TP_ID,
+  closedToTravel: behindDuxtonTerraces,
   colliders: [...tpColliders, ...portalColliders(TP_PORTAL.x, TP_PORTAL.z, TP_PORTAL.face), ...seatBlocks(TP_SEATS, ground), ...TP_TABLES],
   ground,
   seats: TP_SEATS,
