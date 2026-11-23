@@ -25,12 +25,16 @@ const TITLE = 'SINGAPORE'
 /** --district <id> opens /?district=<id>; the HUD must then name it. */
 const DISTRICT_HUD = { tanjongpagar: 'TANJONG PAGAR', raffles: 'RAFFLES PLACE' }
 const VIEWPORT = { width: 1280, height: 800 }
-/** Settled: the counters are identical, and the camera moved under CAM_EPS m, for this many samples in a row. */
-const SETTLE_SAMPLES = 6
+/**
+ * Settled: the counters are identical, and the camera moved under CAM_EPS m, over this many newly drawn
+ * frames in a row. Counted in frames, not samples: SwiftShader on a busy machine can take seconds per
+ * frame, and a scene that has not drawn since the last sample only looks still.
+ */
+const SETTLE_FRAMES = 6
 const SAMPLE_MS = 500
 const CAM_EPS = 0.01
 const LOAD_TIMEOUT_MS = 180_000
-const SETTLE_TIMEOUT_MS = 90_000
+const SETTLE_TIMEOUT_MS = 300_000
 /** SwiftShader on a busy machine can take a long time to produce one frame (or finish a fade). */
 const SHOT_TIMEOUT_MS = 180_000
 
@@ -113,21 +117,24 @@ async function shoot(browser, base, out, district, time, query) {
     let last = null
     let lastCam = null
     let same = 0
+    let lastFrame = -1
     let stats = null
     while (Date.now() - t0 < SETTLE_TIMEOUT_MS) {
       await page.waitForTimeout(SAMPLE_MS)
       stats = await page.evaluate(() => {
         const s = window.__renderStats
-        return s ? { calls: s.calls, tris: s.tris, geos: s.geos, textures: s.textures, progs: s.progs, cam: [...s.cam] } : null
+        return s ? { calls: s.calls, tris: s.tris, geos: s.geos, textures: s.textures, progs: s.progs, cam: [...s.cam], frames: s.frames } : null
       })
-      const key = stats && JSON.stringify([stats.calls, stats.tris, stats.geos, stats.textures, stats.progs])
-      const still = stats && lastCam && Math.hypot(...stats.cam.map((v, i) => v - lastCam[i])) < CAM_EPS
-      same = stats && stats.calls > 0 && key === last && still ? same + 1 : 0
+      if (!stats || stats.frames === lastFrame) continue // nothing new drawn since the last sample
+      lastFrame = stats.frames
+      const key = JSON.stringify([stats.calls, stats.tris, stats.geos, stats.textures, stats.progs])
+      const still = lastCam && Math.hypot(...stats.cam.map((v, i) => v - lastCam[i])) < CAM_EPS
+      same = stats.calls > 0 && key === last && still ? same + 1 : 0
       last = key
-      lastCam = stats?.cam ?? null
-      if (same >= SETTLE_SAMPLES - 1) break
+      lastCam = stats.cam
+      if (same >= SETTLE_FRAMES - 1) break
     }
-    const settled = same >= SETTLE_SAMPLES - 1
+    const settled = same >= SETTLE_FRAMES - 1
     if (!stats) fail('window.__renderStats never appeared: is ?debug handled (src/game/hud/FrameGraph.tsx)?')
     if (stats.calls === 0) fail('the renderer drew nothing (0 draw calls)')
     if (!settled) fail(`the scene never settled in ${SETTLE_TIMEOUT_MS / 1000} s (last: ${JSON.stringify(stats)})`)

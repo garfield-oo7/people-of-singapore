@@ -5,9 +5,10 @@ import { useFrame, useThree } from '@react-three/fiber'
 
 /**
  * Renderer counters from the last frame (?debug). Shadow passes included. Also window.__renderStats, with
- * the camera position, so scripts/shot.mjs can tell when the scene and the camera have settled.
+ * the camera position and a frame count, so scripts/shot.mjs can tell when the scene and the camera have
+ * settled over frames that were actually drawn.
  */
-export const renderStats = { calls: 0, tris: 0, geos: 0, textures: 0, progs: 0, cam: [0, 0, 0] }
+export const renderStats = { calls: 0, tris: 0, geos: 0, textures: 0, progs: 0, cam: [0, 0, 0], frames: 0 }
 
 /** Mount inside <Canvas>: copies gl.info into renderStats every frame. */
 export function RenderStats() {
@@ -26,6 +27,7 @@ export function RenderStats() {
     renderStats.textures = i.memory.textures
     renderStats.progs = i.programs?.length ?? 0
     camera.position.toArray(renderStats.cam)
+    renderStats.frames++
     i.reset()
   })
   return null
