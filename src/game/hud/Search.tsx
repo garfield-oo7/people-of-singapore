@@ -11,7 +11,7 @@ import { activeStatus } from '../status'
 import { isTouch } from '../device'
 import { districtInfo, homeDistrict } from '../districts/registry'
 
-const EXAMPLES = ['design engineer', 'open to work', 'Indiranagar', 'design systems', 'founder']
+const EXAMPLES = ['design engineer', 'open to work', 'Tanjong Pagar', 'design systems', 'founder']
 
 /** Plain-language direction from you, relative to where the camera faces. */
 function direction(x: number, z: number, dist: number) {

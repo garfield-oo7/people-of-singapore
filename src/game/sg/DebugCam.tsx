@@ -5,7 +5,7 @@ import { useThree } from '@react-three/fiber'
 
 /**
  * Dev aid for screenshots: `?cam=x,y,z,tx,ty,tz` pins the camera (applied just before each render,
- * after the follow camera has moved). Does nothing without the parameter.
+ * after the follow camera has moved). Does nothing without the parameter; rendered only in development.
  */
 export function DebugCam() {
   const scene = useThree((s) => s.scene)

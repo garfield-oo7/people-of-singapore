@@ -1,5 +1,5 @@
 import type { Metadata, Viewport } from 'next'
-import { Barlow, Barlow_Condensed, Noto_Sans_SC } from 'next/font/google'
+import { Barlow, Barlow_Condensed, Noto_Sans_KR, Noto_Sans_SC, Noto_Sans_Tamil } from 'next/font/google'
 import { GoogleAnalytics } from '@next/third-parties/google'
 import { ANALYTICS_ON, GA_ID, IS_PRODUCTION, SITE_DESCRIPTION, SITE_NAME, SITE_TITLE, SITE_URL } from '@/lib/site'
 import './globals.css'
@@ -22,6 +22,20 @@ const body = Barlow({
 const zh = Noto_Sans_SC({
   weight: ['600', '700'],
   variable: '--font-zh',
+  preload: false,
+})
+
+// Korean and Tamil shop signs (Tanjong Pagar Road is the city's Koreatown). Same rule: only the slices the signs
+// use are fetched, when the city warms its sign glyphs up (src/game/glyphs.ts).
+const ko = Noto_Sans_KR({
+  weight: ['700'],
+  variable: '--font-ko',
+  preload: false,
+})
+
+const ta = Noto_Sans_Tamil({
+  weight: ['700'],
+  variable: '--font-ta',
   preload: false,
 })
 
@@ -68,7 +82,7 @@ export const viewport: Viewport = {
 
 export default function RootLayout({ children }: { children: React.ReactNode }) {
   return (
-    <html lang="en-SG" className={`${display.variable} ${body.variable} ${zh.variable}`}>
+    <html lang="en-SG" className={`${display.variable} ${body.variable} ${zh.variable} ${ko.variable} ${ta.variable}`}>
       <body>
         {IS_PRODUCTION && <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: JSON.stringify(jsonLd) }} />}
         {children}

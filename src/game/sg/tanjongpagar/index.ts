@@ -4,7 +4,7 @@ import { portalColliders } from '../../layout'
 import { insidePoly } from '../field'
 import type { Pt } from '../osm'
 import { TP_OSM } from './osm.generated'
-import { curb, HEROES, KOPI_TABLES, KOPITIAM, kerbsAt, MRT, nearestRoad, onArcade, STOPS, stopPose, tpColliders, tpGround, TP_BOUNDS, TP_PORTAL, VOID_CORE } from './layout'
+import { curb, HEROES, KOPI_TABLES, KOPITIAM, kerbsAt, MRT_SIGN, nearestRoad, onArcade, STOPS, stopPose, tpColliders, tpGround, TP_BOUNDS, TP_PORTAL, VOID_CORE } from './layout'
 
 // Tanjong Pagar — the first Singapore district, built from OpenStreetMap.
 
@@ -46,10 +46,10 @@ registerDistrict({
   surface,
   landmarks: [
     { x: TP_PORTAL.x, z: TP_PORTAL.z, r: 6, label: 'PORTAL PLAZA' },
-    { x: KOPI_TABLES[2][0], z: KOPI_TABLES[2][1], r: 8, label: 'HONG HENG KOPITIAM' },
+    { x: KOPI_TABLES[2][0], z: KOPI_TABLES[2][1], r: 8, label: 'SEVEN STOOLS KOPITIAM' },
     { x: STOPS[0].x, z: STOPS[0].z, r: 6, label: `BUS STOP ${STOPS[0].ref}` },
     { x: STOPS[1].x, z: STOPS[1].z, r: 6, label: `BUS STOP ${STOPS[1].ref}` },
-    { x: MRT.x, z: MRT.z, r: 7, label: 'TANJONG PAGAR MRT' },
+    { x: MRT_SIGN.x, z: MRT_SIGN.z, r: 4, label: `TO TANJONG PAGAR MRT · EXIT ${MRT_SIGN.exit.ref}` },
     { x: VOID_CORE[0], z: VOID_CORE[1], r: 12, label: 'VOID DECK · TG PAGAR PLAZA' },
     { x: -30, z: 18, r: 10, label: 'CRAIG ROAD' },
     { x: 0, z: 0, r: 80, label: 'TANJONG PAGAR ROAD' },
@@ -86,7 +86,7 @@ registerDistrict({
     },
     'tp-plaza': {
       label: 'CRAIG ROAD PLAZA',
-      blurb: 'Under the angsana by the MRT',
+      blurb: 'Under the angsana on Craig Road',
       slots: [
         [-27, 29, -0.8],
         [-24, 31, -2.2],

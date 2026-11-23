@@ -3,7 +3,7 @@
 import * as THREE from 'three'
 import { useMemo } from 'react'
 import { useFrame } from '@react-three/fiber'
-import { C } from '@/lib/palette'
+import { C, UI } from '@/lib/palette'
 import { BASE } from '../../layout'
 import { applyGroundGrade, lights } from '../../materials'
 import { asphaltTex, grassTex, paverTex, repeated, roofTileTex } from '../../textures'
@@ -12,42 +12,43 @@ import { Portal } from '../../world/Portal'
 import { RainTree } from '../../world/Trees'
 import { StaticMerge } from '../../world/StaticMerge'
 import { insidePoly } from '../field'
-import { Angsana, Beacon, Bollard, BusShelter, CityBus, KopiTable, LampPools, Linkway, MrtEntrance, NightLights, ShophouseFacade, SignBoard, SignGlow, StoneTable, StreetLamp, StreetName, type FacadeSpec, type ShopFront } from '../kit'
+import { Angsana, Beacon, Bollard, BusShelter, CityBus, KopiTable, LampPools, Linkway, NightLights, ShophouseFacade, SignBoard, SignGlow, StoneTable, StreetLamp, StreetName, WaySign, type FacadeSpec, type ShopFront } from '../kit'
 import type { Pt } from '../osm'
 import { facadeTex, grateTex, towerTex, type SgSign } from '../textures'
 import { buildCity } from './city'
 import { Mural } from './Mural'
 import { TP_OSM } from './osm.generated'
-import { ARC, BUS, FIELD_HALF, GF, HEROES, KOPI_OPEN, KOPI_TABLES, KOPITIAM, MRT, STOPS, stopPose, TP_BOUNDS, TP_PORTAL, UF, VOID_COLUMNS, VOID_CORE, VOID_H, ZEBRA, curb, kerbsAt, type Frontage } from './layout'
+import { ARC, BUS, FIELD_HALF, GF, HEROES, KOPI_OPEN, KOPI_TABLES, KOPITIAM, MRT_SIGN, STOPS, stopPose, TP_BOUNDS, TP_PORTAL, UF, VOID_COLUMNS, VOID_CORE, VOID_H, ZEBRA, curb, kerbsAt, type Frontage } from './layout'
 import { DebugCam } from '../DebugCam'
-
-const INK = '#2B2F45'
+import { SG } from '../palette'
 
 // Invented shops: Chinese, Korean (Tanjong Pagar is the city's Koreatown), Tamil and Malay where natural.
 const SHOP_SIGNS: SgSign[] = [
   { en: 'HUP SENG CLAYPOT', zh: '合成瓦煲饭', bg: C.SIGN_RED, fg: C.WALL_BUTTER },
-  { en: 'HAN RIVER BBQ', zh: '한강 숯불구이', bg: '#1F3E73', fg: '#FFF6E5' },
-  { en: 'KIM HOCK TAILOR', zh: '金福裁缝', bg: C.WALL_BUTTER, fg: INK },
-  { en: 'FIVE FOOT STUDIO', sub: 'DESIGN · PRINT · RISO', bg: INK, fg: C.KERB_YELLOW },
-  { en: 'NAM SENG PROVISION', zh: '南成杂货', bg: C.RAIL_GREEN, fg: '#FFF6E5' },
-  { en: 'SINAR CLINIC', zh: '星光诊所', sub: 'GP · FAMILY MEDICINE', bg: '#FFFFFF', fg: '#2F6F84' },
-  { en: 'SOJU HOUSE', zh: '소주 하우스', bg: C.FLAME, fg: '#FFF6E5' },
-  { en: 'CHOP TECK HIN', zh: '德兴号', sub: 'HARDWARE SINCE 1952', bg: C.TERRACOTTA, fg: '#FFF6E5' },
-  { en: 'PAGAR HERBAL TEA', zh: '巴葛凉茶', bg: '#2F4A3A', fg: C.WALL_BUTTER },
-  { en: 'SRI MURUGAN FLOWERS', zh: 'ஸ்ரீ முருகன் பூக்கடை', bg: C.KERB_YELLOW, fg: C.SIGN_RED },
-  { en: 'WAN LI ARCHITECTS', bg: '#F3EDE1', fg: INK },
-  { en: 'YONG HUAT TRAVEL', zh: '永发旅行社', bg: '#2F6F84', fg: '#FFF6E5' },
+  { en: 'HAN RIVER BBQ', native: '한강 숯불구이', bg: SG.SIGN_NAVY, fg: UI.CREAM },
+  { en: 'KIM HOCK TAILOR', zh: '金福裁缝', bg: C.WALL_BUTTER, fg: UI.INK_SOFT },
+  { en: 'FIVE FOOT STUDIO', sub: 'DESIGN · PRINT · RISO', bg: UI.INK_SOFT, fg: C.KERB_YELLOW },
+  { en: 'NAM SENG PROVISION', zh: '南成杂货', bg: C.RAIL_GREEN, fg: UI.CREAM },
+  { en: 'SINAR CLINIC', zh: '星光诊所', sub: 'GP · FAMILY MEDICINE', bg: C.WALL_WHITE, fg: SG.PERANAKAN_TEAL },
+  { en: 'SOJU HOUSE', native: '소주 하우스', bg: C.FLAME, fg: UI.CREAM },
+  { en: 'CHOP HOCK LAI', zh: '福来号', sub: 'HARDWARE SINCE 1952', bg: C.TERRACOTTA, fg: UI.CREAM },
+  { en: 'PAGAR HERBAL TEA', zh: '巴葛凉茶', bg: SG.SIGN_HERBAL_GREEN, fg: C.WALL_BUTTER },
+  { en: 'SRI MURUGAN FLOWERS', native: 'ஸ்ரீ முருகன் பூக்கடை', bg: C.KERB_YELLOW, fg: C.SIGN_RED },
+  { en: 'WAN LI ARCHITECTS', bg: C.WALL_WHITE, fg: UI.INK_SOFT },
+  { en: 'YONG HUAT TRAVEL', zh: '永发旅行社', bg: SG.PERANAKAN_TEAL, fg: UI.CREAM },
   { en: 'KAYA & KOPI BAKERY', zh: '咖椰面包', bg: C.WALL_BUTTER, fg: C.SIGN_RED },
-  { en: 'MAKAN CORNER', sub: 'NASI PADANG · MEE REBUS', bg: C.AUTO_GREEN, fg: '#FFF6E5' },
-  { en: 'GOLDEN LOTUS KARAOKE', zh: '金莲卡拉OK', bg: '#8A3B2E', fg: C.KERB_YELLOW },
-  { en: 'TIONG BAHRU PRESS', sub: 'BOOKS · ZINES', bg: '#F3EDE1', fg: C.SIGN_RED },
+  { en: 'MAKAN CORNER', sub: 'NASI PADANG · MEE REBUS', bg: C.AUTO_GREEN, fg: UI.CREAM },
+  { en: 'GOLDEN LOTUS KARAOKE', zh: '金莲卡拉OK', bg: SG.OXBLOOD, fg: C.KERB_YELLOW },
+  { en: 'LITTLE KERB PRESS', sub: 'BOOKS · ZINES', bg: C.WALL_WHITE, fg: C.SIGN_RED },
 ]
-const KOPI_SIGN: SgSign = { en: 'HONG HENG KOPITIAM', zh: '鸿兴咖啡店', bg: '#FFF6E5', fg: C.SIGN_RED }
+const KOPI_SIGN: SgSign = { en: 'SEVEN STOOLS KOPITIAM', zh: '七凳咖啡店', bg: UI.CREAM, fg: C.SIGN_RED }
+const MRT_WAY: SgSign = { en: 'Tanjong Pagar MRT →', zh: '丹戎巴葛地铁站', bg: C.RAIL_GREEN, fg: C.WALL_WHITE, style: 'plate' }
+const MRT_WAY_BACK: SgSign = { ...MRT_WAY, en: '← Tanjong Pagar MRT' }
 const STALLS: SgSign[] = [
-  { en: 'CHICKEN RICE', zh: '海南鸡饭', bg: '#FFF6E5', fg: C.SIGN_RED, style: 'light' },
-  { en: 'DRINKS', zh: '饮料 · KOPI · TEH', bg: C.KERB_YELLOW, fg: INK, style: 'light' },
-  { en: 'CHAR KWAY TEOW', zh: '炒粿条', bg: '#FFF6E5', fg: '#1F3E73', style: 'light' },
-  { en: 'NASI LEMAK', sub: 'SAMBAL · OTAH · IKAN BILIS', bg: C.AUTO_GREEN, fg: '#FFF6E5', style: 'light' },
+  { en: 'CHICKEN RICE', zh: '海南鸡饭', bg: UI.CREAM, fg: C.SIGN_RED, style: 'light' },
+  { en: 'DRINKS', zh: '饮料 · KOPI · TEH', bg: C.KERB_YELLOW, fg: UI.INK_SOFT, style: 'light' },
+  { en: 'CHAR KWAY TEOW', zh: '炒粿条', bg: UI.CREAM, fg: SG.SIGN_NAVY, style: 'light' },
+  { en: 'NASI LEMAK', sub: 'SAMBAL · OTAH · IKAN BILIS', bg: C.AUTO_GREEN, fg: UI.CREAM, style: 'light' },
 ]
 
 const FRONTS: ShopFront[] = ['glass', 'pintu', 'shutter', 'glass', 'pintu']
@@ -82,15 +83,15 @@ function useCityMaterials() {
   return useMemo(() => {
     const painted = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.85 })
     applyGroundGrade(painted)
-    const towers = new THREE.MeshStandardMaterial({ vertexColors: true, map: towerTex(false), emissive: '#FFFFFF', emissiveMap: towerTex(true), emissiveIntensity: 0, roughness: 0.8 })
+    const towers = new THREE.MeshStandardMaterial({ vertexColors: true, map: towerTex(false), emissive: SG.EMISSIVE_BASE, emissiveMap: towerTex(true), emissiveIntensity: 0, roughness: 0.8 })
     const fronts = new THREE.MeshStandardMaterial({ vertexColors: true, map: facadeTex(), roughness: 0.85 })
-    const roofs = new THREE.MeshStandardMaterial({ map: roofTileTex(), color: '#D9B8A6', roughness: 0.8 })
+    const roofs = new THREE.MeshStandardMaterial({ map: roofTileTex(), color: SG.ROOF_TINT, roughness: 0.8 })
     const flats = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.9 })
     const plain = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.8 })
     const paint = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.85, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 })
     const pavers = new THREE.MeshStandardMaterial({ map: paverTex(), roughness: 0.9 })
     const asphalt = new THREE.MeshStandardMaterial({ map: repeated(asphaltTex(), (FIELD_HALF * 2) / 10, (FIELD_HALF * 2) / 10), roughness: 0.92 })
-    const outer = new THREE.MeshStandardMaterial({ color: '#B4A98F', roughness: 0.95 })
+    const outer = new THREE.MeshStandardMaterial({ color: SG.OUTER_GROUND, roughness: 0.95 })
     const grass = new THREE.MeshStandardMaterial({ map: grassTex(), roughness: 0.95 })
     return { grass, painted, towers, fronts, roofs, flats, plain, paint, pavers, asphalt, outer }
   }, [])
@@ -110,7 +111,7 @@ function lampPoses(loops: Pt[][]) {
     TP_OSM.buildings.some((b) => insidePoly(x, z, b.poly)) ||
     STOPS.some((s) => Math.hypot(s.x - x, s.z - z) < 6) ||
     Math.hypot(ZEBRA.x - x, ZEBRA.z - z) < 6 ||
-    Math.hypot(MRT.x - x, MRT.z - z) < 7
+    Math.hypot(MRT_SIGN.x - x, MRT_SIGN.z - z) < 3
   for (const l of loops) {
     let acc = 12
     for (let i = 0; i < l.length; i++) {
@@ -145,13 +146,13 @@ function Kopitiam() {
         const x = (W * (i + 0.5)) / n
         return (
           <group key={i} position={[x, 0, -KOPI_OPEN - 0.2]}>
-            <Box s={[W / n - 0.2, 1.05, 0.9]} p={[0, 0.68, 0.45]} c="#DCD6CA" rough={0.4} grade={false} />
+            <Box s={[W / n - 0.2, 1.05, 0.9]} p={[0, 0.68, 0.45]} c={SG.STALL_COUNTER} rough={0.4} grade={false} />
             <Box s={[W / n - 0.2, 0.06, 1.0]} p={[0, 1.22, 0.5]} c={C.STEEL} metal={0.5} rough={0.35} grade={false} />
             <SignBoard spec={STALLS[i % STALLS.length]} w={W / n - 0.4} h={0.55} p={[0, 2.85, 0.12]} frame={C.STEEL} depth={0.06} />
           </group>
         )
       })}
-      <Box s={[W - 0.4, 0.04, KOPI_OPEN - ARC]} p={[W / 2, 0.165, -(ARC + KOPI_OPEN) / 2]} c="#D9D2C3" rough={0.5} grade={false} shadow={false} />
+      <Box s={[W - 0.4, 0.04, KOPI_OPEN - ARC]} p={[W / 2, 0.165, -(ARC + KOPI_OPEN) / 2]} c={C.KOTA} rough={0.5} grade={false} shadow={false} />
       {/* ceiling fans */}
       {[0.3, 0.7].map((u) => (
         <group key={u} position={[W * u, GF - 0.5, -5.5]}>
@@ -174,8 +175,8 @@ function VoidDeck() {
       {/* lift lobby core with the letterbox wall and notice board */}
       <Box s={[5.2, VOID_H, 4.4]} p={[cx, VOID_H / 2, cz]} c={C.WALL_BUTTER} />
       <Box s={[3.4, 1.4, 0.12]} p={[cx, 1.25, cz - 2.24]} c={C.STEEL} metal={0.4} rough={0.45} grade={false} />
-      <SignBoard spec={{ en: 'BLK 2 · LIFT LOBBY', zh: '第二座 电梯', bg: '#1F3E73', fg: '#FFFFFF', style: 'plate' }} w={2.2} h={0.5} p={[cx, 2.6, cz - 2.26]} frame={null} depth={0.02} />
-      <SignBoard spec={{ en: 'NOTICE BOARD', zh: '布告栏', sub: 'RESIDENTS’ COMMITTEE', bg: C.RAIL_GREEN, fg: '#FFF6E5' }} w={1.4} h={0.6} p={[cx + 2.64, 1.6, cz]} r={[0, Math.PI / 2, 0]} frame={C.WOOD} depth={0.04} />
+      <SignBoard spec={{ en: 'BLK 2 · LIFT LOBBY', zh: '第二座 电梯', bg: SG.SIGN_NAVY, fg: C.WALL_WHITE, style: 'plate' }} w={2.2} h={0.5} p={[cx, 2.6, cz - 2.26]} frame={null} depth={0.02} />
+      <SignBoard spec={{ en: 'NOTICE BOARD', zh: '布告栏', sub: 'RESIDENTS’ COMMITTEE', bg: C.RAIL_GREEN, fg: UI.CREAM }} w={1.4} h={0.6} p={[cx + 2.64, 1.6, cz]} r={[0, Math.PI / 2, 0]} frame={C.WOOD} depth={0.04} />
       <StoneTable p={[cx - 4, 0.15, cz - 4]} />
       <StoneTable p={[cx + 4, 0.15, cz - 4.5]} />
     </>
@@ -186,10 +187,10 @@ function Plaza() {
   const [, eastK] = kerbsAt(28, -8)
   return (
     <>
-      <group position={[MRT.x, BASE, MRT.z]} rotation={[0, MRT.rot, 0]}>
-        <MrtEntrance />
+      <group position={[MRT_SIGN.x, BASE, MRT_SIGN.z]} rotation={[0, MRT_SIGN.yaw, 0]}>
+        <WaySign front={MRT_WAY} back={MRT_WAY_BACK} />
       </group>
-      <Linkway a={[MRT.x + 1, MRT.z - 5.5]} b={[MRT.x + 1, 21.5]} />
+      <Linkway a={[MRT_SIGN.x, MRT_SIGN.z - 1.5]} b={[MRT_SIGN.x, 21.5]} />
       <Angsana p={[-30, BASE, 26]} s={1.05} seed={901} />
       <Angsana p={[-21, BASE, 41]} s={0.9} seed={902} />
       <RainTree p={[-52, BASE, 20]} s={1.1} seed={903} />
@@ -288,7 +289,7 @@ export function TanjongPagarWorld() {
       <SignGlow />
       <TowerNight m={m.towers} />
       <Portal pose={TP_PORTAL} />
-      <DebugCam />
+      {process.env.NODE_ENV !== 'production' && <DebugCam />}
     </>
   )
 }

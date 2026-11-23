@@ -6,6 +6,7 @@ import { lights } from '../../materials'
 import type { OsmBuilding, Pt } from '../osm'
 import { RAFFLES_OSM } from './osm.generated'
 import { foot, pavilionIds, visualHeight } from './layout'
+import { R } from './palette'
 
 const { areas, buildings, roads } = RAFFLES_OSM
 /** Boat Quay's shophouse row on the river */
@@ -74,8 +75,8 @@ class Faces {
     return g
   }
 }
-const stone = ['#B5CAC9', '#829FAE', '#ABB3AE', '#A8BFCE', '#CEC5B3', '#8DADAD']
-const pastel = ['#D9B685', '#A7BBAC', '#D2A092', '#D9C8A6']
+const stone = R.OFFICE_STONE
+const pastel = R.QUAY_PASTEL
 function makeCity() {
   const batches = new Map<string, Faces>()
   const terrain = new Faces()
@@ -153,14 +154,14 @@ function makeCity() {
       }
     }
     const cap = inset(quay ? 0.76 : 0.985)
-    band(ring, cap, wallTop, top, quay ? new THREE.Color('#AB694F') : trim)
-    batch.roof(cap, top, quay ? new THREE.Color('#AE7058') : trim)
+    band(ring, cap, wallTop, top, quay ? new THREE.Color(R.QUAY_ROOF) : trim)
+    batch.roof(cap, top, quay ? new THREE.Color(R.QUAY_ROOF_TOP) : trim)
   }
-  for (const a of areas) terrain.roof(a.poly, a.kind === 'water' ? 0.08 : 0.015, new THREE.Color(a.kind === 'water' ? '#609C9C' : '#A8B69A'))
+  for (const a of areas) terrain.roof(a.poly, a.kind === 'water' ? 0.08 : 0.015, new THREE.Color(a.kind === 'water' ? R.RIVER : R.LAWN))
   for (const r of roads) {
     const pedestrian = foot(r.kind),
       y = pedestrian ? 0.055 : 0.045
-    const c = new THREE.Color(pedestrian ? '#CABDA9' : '#62676C')
+    const c = new THREE.Color(pedestrian ? R.FOOTPATH : R.ROAD)
     for (let i = 1; i < r.pts.length; i++) {
       const [x, z] = r.pts[i - 1],
         [ex, ez] = r.pts[i],

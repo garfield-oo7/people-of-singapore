@@ -11,16 +11,19 @@ type MatOpts = {
   grade?: boolean
   emissive?: string
   emissiveIntensity?: number
+  /** A wide base surface that thin layers (water, roads, lawns) sit just above: pushed back in depth so they win from far off. */
+  under?: boolean
 }
 
 const cache = new Map<string, THREE.Material>()
 
 export function mat(color: string, o: MatOpts = {}): THREE.MeshStandardMaterial {
   const { rough = 0.85, metal = 0, grade = true } = o
-  const key = `${color}|${rough}|${metal}|${grade}|${o.emissive ?? ''}|${o.emissiveIntensity ?? ''}`
+  const key = `${color}|${rough}|${metal}|${grade}|${o.emissive ?? ''}|${o.emissiveIntensity ?? ''}|${o.under ?? ''}`
   let m = cache.get(key) as THREE.MeshStandardMaterial | undefined
   if (m) return m
   m = new THREE.MeshStandardMaterial({ color, roughness: rough, metalness: metal })
+  if (o.under) Object.assign(m, { polygonOffset: true, polygonOffsetFactor: 4, polygonOffsetUnits: 4 })
   if (o.emissive) {
     m.emissive.set(o.emissive)
     m.emissiveIntensity = o.emissiveIntensity ?? 1

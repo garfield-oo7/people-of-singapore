@@ -1,8 +1,15 @@
 import { BOUNDS } from '@shared/net/config'
 import { registerDistrict } from '../../districts/active'
-import { colliders, plantedTrees, portal, surface } from './layout'
+import { colliders, inPark, pavilions, plantedTrees, portal, surface } from './layout'
 
 // Raffles Place: the park between MRT exits A and B, ringed by towers, with Boat Quay on the river.
+
+/** The spawn: on the centre path between the lawns, looking down the park at the Exit B pavilion. */
+const spawn = (() => {
+  const [x, z] = inPark(0, 13)
+  const b = pavilions.find((p) => p.ref === 'B')!
+  return { x, z, face: Math.atan2(b.x - x, b.z - z) }
+})()
 
 registerDistrict({
   id: 'raffles',
@@ -11,10 +18,12 @@ registerDistrict({
   colliders,
   surface,
   ground: (x, z) => (Math.hypot(x - portal.x, z - portal.z) < 3.4 ? 0.28 : surface(x, z) === 'grass' ? 0.19 : 0.1),
-  spawn: { x: 8, z: 12, face: Math.PI + 0.25 },
+  spawn,
   portal,
   arrival: { x: -14, z: 38, face: 1.6 },
   orbit: [-2, 3, -12],
+  // close enough that the title orbit flies over the park, not through the towers around it (clear to 28 m)
+  orbitR: 18,
   // look up at the towers
   pitchMin: -1.42,
   landmarks: [

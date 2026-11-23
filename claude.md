@@ -9,13 +9,14 @@ equivalent": Koramangala/HSR become Singapore districts, Kannada becomes Chinese
 signs call for them), darshini becomes kopitiam/hawker centre, BMTC/autos become buses and the MRT, IST
 (UTC+5:30) becomes SGT (UTC+8, no DST). Never invent real brands, logos or real businesses on signs.
 
+Accuracy to real life is the bar for every street and landmark: positions, heights, roof forms, facade colours, window rhythm, signage placement and street furniture match the real place. Build from OpenStreetMap and open data, check against open reference photos (Wikimedia Commons, Mapillary, CC Flickr), never from Google Maps/Street View/satellite imagery. The rendering stays design.md's clean, soft-shaded stylised look (no photo textures): accurate form, house style (owner, 2026-11-23).
+
 ## Agent roles for this project (owner, 2026-11-23)
 
 Work in pstack poteto-mode (see ~/.claude/AGENTS.md). For this project these roles override
 ~/.claude/rules/pstack-models.md:
 
-- **Build (features, fixes, refactors):** Claude Opus 5.5, effort high. For 3D building work, also try Astra
-  (`gpt-6.2-astra`, Codex, reasoningEffort xhigh) as a runner.
+- **Build (features, fixes, refactors):** Claude Opus 5.5, effort high. **3D scenes (districts, landmarks, scene passes):** one builder, GPT-6.2 Astra (`gpt-6.2-astra`, Codex, reasoningEffort high), no Opus build and no bake-off to combine (owner, 2026-11-23). Opus 5.5 high reviews as a council seat.
 - **Council (judging, interrogate reviews and code reviews):** three seats, Claude Opus 5.5 (effort high),
   GPT-6.2 Sol (`gpt-6.2-sol`, Codex, reasoningEffort xhigh) and Gemini 4 Neon (`gemini-4-neon`, Antigravity,
   thought_level high). Run them through T3 `delegate_task` with `target.projectId` set to this project.

@@ -4,6 +4,7 @@ import { BASE, type AABB } from '../../layout'
 import { fillSlivers, insidePoly, isCarriageway, roadField, sample } from '../field'
 import type { OsmBuilding, OsmRoad, Pt } from '../osm'
 import { TP_OSM } from './osm.generated'
+import { SG } from '../palette'
 
 // Tanjong Pagar Road between bus stops 05421 and 05429, from the Duxton Road back lane to the
 // Tanjong Pagar Plaza void deck. Every footprint, kerb and stop position comes from OpenStreetMap
@@ -14,7 +15,10 @@ export const TP_BOUNDS = BOUNDS.tanjongpagar
 /** The street field covers this half-size; beyond it the city is skyline. */
 export const FIELD_HALF = 100
 
-export const field = fillSlivers(roadField(TP_OSM.roads, FIELD_HALF), 12)
+// Pavement islands up to 80 m² go back to road. That covers the two thin islands left between Tanjong Pagar Road's
+// one-way ways: OSM maps no divider there and the crossing south of them has no refuge island
+// (n2601329608 crossing:island=no).
+export const field = fillSlivers(roadField(TP_OSM.roads, FIELD_HALF), 80)
 export const curb = (x: number, z: number) => sample(field, x, z)
 
 /** Five-foot way depth, ground-floor height and upper-floor height of a shophouse (m). */
@@ -80,7 +84,7 @@ export type Frontage = {
 
 const WALLS = [C.WALL_WHITE, C.WALL_BUTTER, C.WALL_MINT, C.WALL_POWDER, C.WALL_SALMON, C.WALL_PINK, C.WALL_BUTTER, C.WALL_WHITE, C.WALL_MINT]
 /** Timber louvres: deep green, teal-blue, oxblood, natural wood. */
-export const SHUTTERS = [C.RAIL_GREEN, '#2F6F84', '#8A3B2E', C.WOOD]
+export const SHUTTERS = [C.RAIL_GREEN, SG.PERANAKAN_TEAL, SG.OXBLOOD, C.WOOD]
 
 const hash = (n: number) => {
   let h = n | 0
@@ -240,8 +244,22 @@ export function stopPose(s: { x: number; z: number }) {
   const kz = s.z - nz * k
   return { x: kx + nx * 1.55, z: kz + nz * 1.55, yaw: Math.atan2(-nx, -nz), nx, nz }
 }
-/** MRT entrance canopy, on the plaza side facing Tanjong Pagar station (its real exits are ~180 m east-south-east). */
-export const MRT = { x: -14, z: 37, rot: Math.PI / 2 }
+/**
+ * No mapped Tanjong Pagar MRT exit lies inside the window, so the plaza gets a direction sign at the end of the
+ * linkway instead of a canopy. `yaw` turns the sign so its front arrow points at the nearest mapped exit
+ * (`TP_OSM.entrances`, exit A ~190 m east-north-east); `exit` is that exit.
+ */
+export const MRT_SIGN = (() => {
+  const x = -13
+  const z = 33
+  const exit = TP_OSM.entrances
+    .filter((e) => e.station === 'Tanjong Pagar')
+    .reduce((a, b) => (Math.hypot(b.x - x, b.z - z) < Math.hypot(a.x - x, a.z - z) ? b : a))
+  const dx = exit.x - x
+  const dz = exit.z - z
+  // a board facing local +Z reads its right-hand side along local +X; turn local +X onto the exit
+  return { x, z, yaw: Math.atan2(-dz, dx), exit }
+})()
 
 // --- colliders ---------------------------------------------------------------------------------
 
@@ -351,7 +369,7 @@ export const VOID_COLUMNS: Pt[] = []
   box(cx, cz, 2.6, 2.2, VOID_H)
 }
 
-// bus shelters (back panel and bench), the MRT canopy's walls, kopitiam tables
+// bus shelters (back panel and bench), the MRT direction sign's post, kopitiam tables
 for (const st of STOPS) {
   const p = stopPose(st)
   const hx = Math.abs(Math.cos(p.yaw)) * 4.2 + Math.abs(Math.sin(p.yaw)) * 0.3
@@ -365,10 +383,8 @@ export const BUS = (() => {
 })()
 box(BUS.x, BUS.z, Math.abs(Math.sin(BUS.yaw)) * 5 + Math.abs(Math.cos(BUS.yaw)) * 1.2, Math.abs(Math.cos(BUS.yaw)) * 5 + Math.abs(Math.sin(BUS.yaw)) * 1.2, 3.2)
 {
-  const { x, z } = MRT
-  box(x, z - 2.3, 4.5, 0.25, 3.6)
-  box(x, z + 2.3, 4.5, 0.25, 3.6)
-  box(x - 4.5, z, 0.25, 2.5, 3.6)
+  const { x, z, yaw } = MRT_SIGN
+  box(x - Math.cos(yaw) * 1.04, z + Math.sin(yaw) * 1.04, 0.12, 0.12, 3.1)
 }
 export const KOPI_TABLES: Pt[] = []
 {

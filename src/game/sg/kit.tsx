@@ -3,17 +3,16 @@
 import * as THREE from 'three'
 import { useEffect, useMemo } from 'react'
 import { useFrame } from '@react-three/fiber'
-import { C } from '@/lib/palette'
+import { C, UI } from '@/lib/palette'
 import { canopyGeo, plane } from '../geometry'
 import { lampMat, leafMat, lights, mat, roomGlassMat } from '../materials'
 import { rng, useFontsReady } from '../textures'
 import { Box, Cyl, Door, Shutter, type V3 } from '../world/kit'
 import type { Pt } from './osm'
 import { louvreTex, signAtlas, signCell, tileTex, type SgSign } from './textures'
+import { SG } from './palette'
 
 // Singapore street forms, built from the kit's bevelled pieces (design.md §6.1).
-
-const INK = '#2B2F45'
 
 // --- signs ---------------------------------------------------------------------------------------
 
@@ -21,7 +20,7 @@ let signMaterial: THREE.MeshStandardMaterial | null = null
 /** Every sign shares one material over one atlas; at night the boards glow a little (lightboxes, lit fascias). */
 function signMat() {
   const map = signAtlas()
-  return (signMaterial ??= new THREE.MeshStandardMaterial({ map, roughness: 0.7, emissive: '#FFFFFF', emissiveMap: map, emissiveIntensity: 0 }))
+  return (signMaterial ??= new THREE.MeshStandardMaterial({ map, roughness: 0.7, emissive: SG.EMISSIVE_BASE, emissiveMap: map, emissiveIntensity: 0 }))
 }
 export function SignGlow() {
   useFrame(() => {
@@ -44,7 +43,7 @@ function signGeo(w: number, h: number, uv: [number, number, number, number]) {
 }
 
 /** A painted board facing local +Z. */
-export function SignBoard({ spec, w, h, p, r, frame = INK, depth = 0.1 }: { spec: SgSign; w: number; h: number; p: V3; r?: V3; frame?: string | null; depth?: number }) {
+export function SignBoard({ spec, w, h, p, r, frame = UI.INK_SOFT, depth = 0.1 }: { spec: SgSign; w: number; h: number; p: V3; r?: V3; frame?: string | null; depth?: number }) {
   useFontsReady()
   const uv = useMemo(() => signCell(spec), [spec])
   const material = signMat()
@@ -185,17 +184,17 @@ export function ShophouseFacade({ s }: { s: FacadeSpec }) {
   }
   els.push(<TileFloor key={k++} w={W - 0.2} d={arc - 0.05} p={[W / 2, 0.165, -arc / 2]} />)
   els.push(<Box key={k++} s={[W, 0.7, 0.3]} p={[W / 2, gf - 0.2, -0.1]} c={trim} />)
-  if (s.sign) els.push(<SignBoard key={k++} spec={s.sign} w={Math.min(W - 0.9, 5.6)} h={0.62} p={[W / 2, gf - 0.92, 0.04]} frame={INK} depth={0.08} />)
+  if (s.sign) els.push(<SignBoard key={k++} spec={s.sign} w={Math.min(W - 0.9, 5.6)} h={0.62} p={[W / 2, gf - 0.92, 0.04]} frame={UI.INK_SOFT} depth={0.08} />)
   // shopfront at the back of the five-foot way
   const sf = -arc
   if (s.front === 'glass') {
-    els.push(<Box key={k++} s={[W - 0.6, 0.35, 0.12]} p={[W / 2, 3.0, sf + 0.06]} c={INK} />)
+    els.push(<Box key={k++} s={[W - 0.6, 0.35, 0.12]} p={[W / 2, 3.0, sf + 0.06]} c={UI.INK_SOFT} />)
     const panes = Math.max(2, Math.round((W - 0.8) / 1.4))
     const pw = (W - 0.8) / panes
     for (let i = 0; i < panes; i++) {
       const cx = 0.4 + (i + 0.5) * pw
       els.push(<GlassPane key={k++} p={[cx, 1.55, sf + 0.02]} w={pw - 0.12} h={2.6} warm={i % 2 === 0} />)
-      els.push(<Box key={k++} s={[0.08, 2.75, 0.12]} p={[0.4 + i * pw, 1.55, sf + 0.06]} c={INK} />)
+      els.push(<Box key={k++} s={[0.08, 2.75, 0.12]} p={[0.4 + i * pw, 1.55, sf + 0.06]} c={UI.INK_SOFT} />)
     }
   } else if (s.front === 'pintu') {
     // centre doorway with pintu pagar half-doors, barred windows either side
@@ -231,7 +230,7 @@ export function ShophouseFacade({ s }: { s: FacadeSpec }) {
       const w = nWin === 3 ? Math.min(0.85, W / 7.2) : 1.0
       els.push(<ShutterWindow key={k++} p={[x, y0 + (arched ? 1.5 : 1.65), 0]} w={w} h={arched ? 1.8 : 2.0} color={s.shutter} frame={trim} closed={closed && i !== 1} arched={arched} />)
     }
-    if (r() < 0.25) els.push(<Box key={k++} s={[0.8, 0.5, 0.32]} p={[W * 0.5, y0 + 0.55, 0.18]} c="#ECE8E0" rough={0.55} grade={false} />)
+    if (r() < 0.25) els.push(<Box key={k++} s={[0.8, 0.5, 0.32]} p={[W * 0.5, y0 + 0.55, 0.18]} c={SG.AC_COMPRESSOR} rough={0.55} grade={false} />)
   }
   // pilasters and the eave cornice
   if (levels > 1) {
@@ -266,7 +265,7 @@ export function BusShelter({ code, name }: { code: string; name: string }) {
   return (
     <group>
       <Box s={[L, 0.18, D + 0.5]} p={[0, 2.85, 0.15]} c={C.STEEL} metal={0.3} rough={0.45} />
-      <Box s={[L + 0.05, 0.42, 0.14]} p={[0, 2.7, D / 2 + 0.42]} c={INK} rough={0.5} />
+      <Box s={[L + 0.05, 0.42, 0.14]} p={[0, 2.7, D / 2 + 0.42]} c={UI.INK_SOFT} rough={0.5} />
       {[-L / 2 + 0.4, -L / 6, L / 6, L / 2 - 0.4].map((x) => (
         <Box key={x} s={[0.14, 2.8, 0.14]} p={[x, 1.4, -D / 2 + 0.15]} c={C.GRILLE} metal={0.4} rough={0.5} grade={false} />
       ))}
@@ -280,59 +279,29 @@ export function BusShelter({ code, name }: { code: string; name: string }) {
         <Box key={x} s={[0.08, 0.6, 0.45]} p={[x, 0.32, -D / 2 + 0.55]} c={C.GRILLE} grade={false} />
       ))}
       {/* route board */}
-      <Box s={[1.4, 1.9, 0.12]} p={[2.9, 1.25, -D / 2 + 0.25]} c="#ECE8E0" rough={0.5} grade={false} />
-      <SignBoard spec={{ en: name, sub: 'BUS STOP', bg: INK, fg: '#FFF6E5' }} w={3.6} h={0.36} p={[-1.6, 2.7, D / 2 + 0.5]} frame={null} depth={0.02} />
+      <Box s={[1.4, 1.9, 0.12]} p={[2.9, 1.25, -D / 2 + 0.25]} c={SG.ROUTE_BOARD} rough={0.5} grade={false} />
+      <SignBoard spec={{ en: name, sub: 'BUS STOP', bg: UI.INK_SOFT, fg: UI.CREAM }} w={3.6} h={0.36} p={[-1.6, 2.7, D / 2 + 0.5]} frame={null} depth={0.02} />
       {/* the stop pole at the kerb with its number plate */}
       <group position={[L / 2 + 0.6, 0, D / 2 + 0.2]}>
         <Cyl rt={0.06} h={3.2} p={[0, 1.6, 0]} c={C.STEEL} metal={0.5} rough={0.4} grade={false} />
-        <SignBoard spec={{ en: code, zh: 'BUS STOP', bg: '#FFFFFF', fg: INK, style: 'plate' }} w={0.9} h={0.6} p={[0, 2.85, 0.08]} frame={C.STEEL} depth={0.04} />
+        <SignBoard spec={{ en: code, zh: 'BUS STOP', bg: C.WALL_WHITE, fg: UI.INK_SOFT, style: 'plate' }} w={0.9} h={0.6} p={[0, 2.85, 0.08]} frame={C.STEEL} depth={0.04} />
       </group>
     </group>
   )
 }
 
-/** An MRT entrance canopy over a stair: glass sides, a curved metal roof, a pylon with generic "MRT" lettering. Local +Z = the open end. */
-export function MrtEntrance() {
-  const W = 4.6
-  const L = 9
-  const H = 3.4
-  const glass = mat('#7FA3BE', { rough: 0.1, metal: 0.4, grade: false })
-  const steps = Array.from({ length: 12 }, (_, i) => i)
+/**
+ * A wayfinding blade on a post at its left end. The plate keeps the atlas cell's 3.2:1 shape so the lettering is
+ * never squeezed; `front` faces local +Z and `back` the other way, each with its own arrow.
+ */
+export function WaySign({ front, back }: { front: SgSign; back: SgSign }) {
+  const w = 1.92
+  const h = 0.6
   return (
     <group>
-      {/* the stair going down, seen through the opening */}
-      <Box s={[W - 0.6, 0.2, L - 1]} p={[0, 0.06, -0.5]} c={C.CONCRETE_AGED} shadow={false} />
-      {steps.map((i) => (
-        <Box key={i} s={[W - 0.8, 0.12, 0.34]} p={[0, 0.17 - i * 0.012, L / 2 - 1.6 - i * 0.6]} c={i % 2 ? '#C9C2B4' : '#B8B0A0'} grade={false} shadow={false} />
-      ))}
-      <Box s={[W - 0.7, 0.05, L - 2.2]} p={[0, 0.17, -1.2]} c="#3A3D46" grade={false} shadow={false} />
-      {/* side walls: glass on a stone plinth */}
-      {[-1, 1].map((sd) => (
-        <group key={sd} position={[(sd * W) / 2, 0, 0]}>
-          <Box s={[0.3, 1.0, L]} p={[0, 0.5, 0]} c={C.CONCRETE_WARM} />
-          <mesh position={[sd * 0.02, 2.2, 0]} rotation={[0, (sd * Math.PI) / 2, 0]} material={glass}>
-            <planeGeometry args={[L, 2.4]} />
-          </mesh>
-          {[-L / 2 + 0.2, 0, L / 2 - 0.2].map((z) => (
-            <Box key={z} s={[0.16, H, 0.16]} p={[0, H / 2, z]} c={C.STEEL} metal={0.4} rough={0.4} grade={false} />
-          ))}
-        </group>
-      ))}
-      <Box s={[W, 2.4, 0.3]} p={[0, 2.2, -L / 2]} c={C.CONCRETE_WARM} />
-      {/* curved roof: a shallow vault of slats */}
-      {Array.from({ length: 7 }, (_, i) => {
-        const a = (i - 3) * 0.16
-        return <Box key={i} s={[W / 6.2, 0.14, L + 0.8]} p={[Math.sin(a) * 4.6, H + Math.cos(a) * 0.6 - 0.6 + 0.12, 0]} r={[0, 0, -a]} c={C.STEEL} metal={0.35} rough={0.4} />
-      })}
-      <Box s={[W + 0.4, 0.3, 0.3]} p={[0, H + 0.05, L / 2 + 0.35]} c={INK} />
-      <SignBoard spec={{ en: 'TANJONG PAGAR', zh: '丹戎巴葛', bg: INK, fg: '#FFF6E5' }} w={3.6} h={0.5} p={[0, H - 0.35, L / 2 + 0.2]} frame={null} depth={0.03} />
-      {/* pylon */}
-      <group position={[W / 2 + 1.2, 0, L / 2 - 0.5]}>
-        <Box s={[0.9, 4.6, 0.5]} p={[0, 2.3, 0]} c={INK} rough={0.5} />
-        <SignBoard spec={{ en: 'MRT', bg: C.SIGN_RED, fg: '#FFF6E5', style: 'light' }} w={0.76} h={0.6} p={[0, 4.0, 0.27]} frame={null} depth={0.02} />
-        <SignBoard spec={{ en: 'MRT', bg: C.SIGN_RED, fg: '#FFF6E5', style: 'light' }} w={0.76} h={0.6} p={[0, 4.0, -0.27]} r={[0, Math.PI, 0]} frame={null} depth={0.02} />
-        <SignBoard spec={{ en: 'TANJONG PAGAR', zh: '丹戎巴葛', bg: '#FFFFFF', fg: INK, style: 'plate' }} w={0.8} h={1.0} p={[0, 2.9, 0.27]} frame={null} depth={0.02} />
-      </group>
+      <Cyl rt={0.05} h={3.1} p={[-w / 2 - 0.08, 1.55, 0]} c={C.STEEL} metal={0.5} rough={0.4} grade={false} />
+      <SignBoard spec={front} w={w} h={h} p={[0, 2.7, 0]} frame={C.STEEL} depth={0.08} />
+      <SignBoard spec={back} w={w} h={h} p={[0, 2.7, 0]} r={[0, Math.PI, 0]} frame={null} depth={0.08} />
     </group>
   )
 }
@@ -342,7 +311,7 @@ export function Beacon() {
   return (
     <group>
       {Array.from({ length: 6 }, (_, i) => (
-        <Cyl key={i} rt={0.07} h={0.45} p={[0, 0.25 + i * 0.45, 0]} c={i % 2 ? '#F3EDE1' : C.KERB_BLACK} rough={0.5} grade={false} />
+        <Cyl key={i} rt={0.07} h={0.45} p={[0, 0.25 + i * 0.45, 0]} c={i % 2 ? C.WALL_WHITE : C.KERB_BLACK} rough={0.5} grade={false} />
       ))}
       <mesh position={[0, 2.95, 0]} material={beaconMat()}>
         <sphereGeometry args={[0.22, 16, 12]} />
@@ -351,7 +320,7 @@ export function Beacon() {
   )
 }
 let beacon: THREE.MeshStandardMaterial | null = null
-const beaconMat = () => (beacon ??= new THREE.MeshStandardMaterial({ color: '#F2B230', roughness: 0.35, emissive: '#FFB020', emissiveIntensity: 0.25 }))
+const beaconMat = () => (beacon ??= new THREE.MeshStandardMaterial({ color: SG.BEACON_AMBER, roughness: 0.35, emissive: UI.SAFFRON, emissiveIntensity: 0.25 }))
 
 /** Concrete bollard with a reflective band. */
 export function Bollard({ p }: { p: V3 }) {
@@ -367,8 +336,8 @@ export function Bollard({ p }: { p: V3 }) {
 export function StreetLamp() {
   return (
     <group>
-      <Cyl rt={0.09} rb={0.14} h={8.6} p={[0, 4.3, 0]} c="#9CA3AB" metal={0.45} rough={0.45} grade={false} />
-      <Box s={[0.1, 0.1, 1.9]} p={[0, 8.45, 0.9]} r={[0.12, 0, 0]} c="#9CA3AB" metal={0.45} rough={0.45} grade={false} />
+      <Cyl rt={0.09} rb={0.14} h={8.6} p={[0, 4.3, 0]} c={SG.LAMP_POLE} metal={0.45} rough={0.45} grade={false} />
+      <Box s={[0.1, 0.1, 1.9]} p={[0, 8.45, 0.9]} r={[0.12, 0, 0]} c={SG.LAMP_POLE} metal={0.45} rough={0.45} grade={false} />
       <Box s={[0.4, 0.13, 0.8]} p={[0, 8.3, 1.85]} material={lampMat()} />
     </group>
   )
@@ -480,7 +449,7 @@ export function Linkway({ a, b, y = 0.15 }: { a: [number, number]; b: [number, n
   const n = Math.max(1, Math.round(len / 4.5))
   return (
     <group position={[a[0], y, a[1]]} rotation={[0, yaw, 0]}>
-      <Box s={[2.6, 0.14, len + 0.4]} p={[0, 2.95, len / 2]} r={[0, 0, 0.06]} c="#5E6E7A" metal={0.3} rough={0.5} />
+      <Box s={[2.6, 0.14, len + 0.4]} p={[0, 2.95, len / 2]} r={[0, 0, 0.06]} c={SG.LINKWAY_ROOF} metal={0.3} rough={0.5} />
       <Box s={[0.16, 0.3, len + 0.4]} p={[1.3, 2.86, len / 2]} c={C.WALL_WHITE} />
       {Array.from({ length: n + 1 }, (_, i) => (
         <Cyl key={i} rt={0.07} h={2.9} p={[-0.95, 1.45, (i * len) / n]} c={C.WALL_WHITE} metal={0.2} rough={0.5} grade={false} />
@@ -494,7 +463,7 @@ export function StoneTable({ p }: { p: V3 }) {
   return (
     <group position={p}>
       <Cyl rt={0.18} rb={0.26} h={0.72} p={[0, 0.36, 0]} c={C.CONCRETE_WARM} />
-      <Cyl rt={0.62} h={0.08} p={[0, 0.76, 0]} c="#D9D2C3" rough={0.6} />
+      <Cyl rt={0.62} h={0.08} p={[0, 0.76, 0]} c={C.KOTA} rough={0.6} />
       {[0.7, 2.27, 3.84, 5.41].map((a) => (
         <Cyl key={a} rt={0.18} rb={0.22} h={0.45} p={[Math.sin(a) * 1.0, 0.225, Math.cos(a) * 1.0]} c={C.CONCRETE_WARM} />
       ))}
@@ -507,9 +476,9 @@ export function KopiTable({ p }: { p: V3 }) {
   return (
     <group position={p}>
       <Cyl rt={0.04} h={0.74} p={[0, 0.37, 0]} c={C.GRILLE} metal={0.5} rough={0.4} grade={false} />
-      <Cyl rt={0.45} h={0.05} p={[0, 0.76, 0]} c="#F3EDE1" rough={0.35} grade={false} />
+      <Cyl rt={0.45} h={0.05} p={[0, 0.76, 0]} c={C.WALL_WHITE} rough={0.35} grade={false} />
       {[0, 1.57, 3.14, 4.71].map((a) => (
-        <Cyl key={a} rt={0.17} h={0.46} p={[Math.sin(a) * 0.7, 0.23, Math.cos(a) * 0.7]} c={a < 2 ? C.SIGN_RED : '#2F6F84'} rough={0.5} grade={false} />
+        <Cyl key={a} rt={0.17} h={0.46} p={[Math.sin(a) * 0.7, 0.23, Math.cos(a) * 0.7]} c={a < 2 ? C.SIGN_RED : SG.PERANAKAN_TEAL} rough={0.5} grade={false} />
       ))}
     </group>
   )

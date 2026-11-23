@@ -205,7 +205,7 @@ export function ConnectFlow({ p, onExit }: { p: Profile; onExit: () => void }) {
               value={note}
               maxLength={NOTE_MAX}
               autoFocus={!isTouch}
-              placeholder={`Loved your work on ${p.building || 'your last project'} — free for a chai this week?`}
+              placeholder={`Loved your work on ${p.building || 'your last project'} — free for a kopi this week?`}
               onChange={(e) => setNote(e.target.value.replace(/\n/g, ' '))}
               onKeyDown={(e) => {
                 if (e.key === 'Enter') {

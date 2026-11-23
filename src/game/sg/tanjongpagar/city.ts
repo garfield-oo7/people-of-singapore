@@ -6,7 +6,8 @@ import { contours, islands, isCarriageway, ringArea } from '../field'
 import type { OsmBuilding, Pt } from '../osm'
 import { FACADE_BAY, TOWER_TILE } from '../textures'
 import { TP_OSM } from './osm.generated'
-import { ARC, behind, curb, FIELD_HALF, field, GF, KOPITIAM, nearestRoad, SHOPHOUSES, STOPS, UF, VOID_DECK, VOID_H, ZEBRA, type Frontage } from './layout'
+import { ARC, behind, curb, FIELD_HALF, field, GF, KOPI_OPEN, KOPITIAM, nearestRoad, SHOPHOUSES, STOPS, UF, VOID_DECK, VOID_H, ZEBRA, type Frontage } from './layout'
+import { SG } from '../palette'
 
 // Everything that is built straight from the map, as a handful of big geometries:
 // footprint bodies with pitched clay-tile roofs, towers, the pavement islands and their kerbs, road paint.
@@ -33,7 +34,7 @@ export type CityGeo = {
   kerbLoops: Pt[][]
 }
 
-const TOWER_WALLS = [C.WALL_WHITE, C.CONCRETE_WARM, C.WALL_BUTTER, '#E7E1D6', C.WALL_POWDER]
+const TOWER_WALLS = [C.WALL_WHITE, C.CONCRETE_WARM, C.WALL_BUTTER, SG.TOWER_WALL_PALE, C.WALL_POWDER]
 
 function shophouse(f: Frontage, g: { walls: Geo; roofs: Geo; fronts: Geo; flats: Geo }) {
   const { b, depth: D } = f
@@ -60,11 +61,12 @@ function shophouse(f: Frontage, g: { walls: Geo; roofs: Geo; fronts: Geo; flats:
     g.walls.color(f.wall)
     if (si === 0 && f.hero) {
       walls(g.walls, ring, GF, roofY)
-      const ground = clipRing(poly, (p) => t(p) - ARC)
-      // the kopitiam's shopfront stays open to the five-foot way
-      walls(g.walls, ground, 0, () => GF, { skip: (a, c) => f === KOPITIAM && at(a, ARC) && at(c, ARC) })
+      // the kopitiam's dining room runs back to KOPI_OPEN, open to the five-foot way and the side street
+      const open = f === KOPITIAM ? KOPI_OPEN : ARC
+      const ground = clipRing(poly, (p) => t(p) - open)
+      walls(g.walls, ground, 0, () => GF, { skip: (a, c) => f === KOPITIAM && at(a, open) && at(c, open) })
       g.flats.color(f.trim)
-      cap(g.flats, clipRing(poly, (p) => ARC - t(p)), GF, false)
+      cap(g.flats, clipRing(poly, (p) => open - t(p)), GF, false)
       if (f === KOPITIAM) {
         // its inside: walls facing in, and a ceiling
         g.walls.color(C.WALL_WHITE)
@@ -109,7 +111,7 @@ function shophouse(f: Frontage, g: { walls: Geo; roofs: Geo; fronts: Geo; flats:
 function tower(b: OsmBuilding, g: { towers: Geo; flats: Geo }) {
   const h = (b.id * 2654435761) >>> 0
   const y0 = b === VOID_DECK ? VOID_H : b.minHeight
-  g.towers.color(b.height > 140 && b.levels > 55 ? '#AFC3D2' : TOWER_WALLS[h % TOWER_WALLS.length])
+  g.towers.color(b.height > 140 && b.levels > 55 ? SG.SUPERTALL_GLASS : TOWER_WALLS[h % TOWER_WALLS.length])
   const [tw, th] = TOWER_TILE
   for (const ring of [b.poly, ...(b.holes ?? [])]) walls(g.towers, ring, y0, () => b.height, { uv: (along, y) => [along / tw, y / th] })
   g.flats.color(C.CONCRETE_AGED)
@@ -153,7 +155,7 @@ export function buildCity(): CityGeo {
 
   // road paint
   const paint = new Geo()
-  const WHITE = '#E9E2CF'
+  const WHITE = C.ROAD_PAINT
   const YELLOW = C.KERB_YELLOW
   const nearStop = (p: Pt) => STOPS.some((s) => Math.hypot(s.x - p[0], s.z - p[1]) < 7)
   const nearZebra = (p: Pt) => Math.hypot(ZEBRA.x - p[0], ZEBRA.z - p[1]) < 8.5

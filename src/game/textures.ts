@@ -1,5 +1,6 @@
 import * as THREE from 'three'
 import { C } from '@/lib/palette'
+import { SIGN_GLYPHS } from './glyphs'
 
 // Painted canvas textures. Flat color fields with soft, hand-made variation —
 // never photo textures (design.md §5).
@@ -200,13 +201,24 @@ export function fontVar(name: string) {
 let fontPromise: Promise<void> | null = null
 let fontsReady = false
 
-/** Suspends until the sign fonts are loaded, so canvas text never falls back. */
+/** The font stack for a sign's second line: Chinese, then Korean and Tamil; each glyph comes from the first face that has it. */
+export function scriptFonts() {
+  return `${fontVar('--font-zh')}, ${fontVar('--font-ko')}, ${fontVar('--font-ta')}, sans-serif`
+}
+
+/**
+ * Suspends until the sign fonts are loaded, so canvas text never falls back. The script fonts arrive in
+ * unicode-range slices, so this loads the slices for every glyph a sign draws (SIGN_GLYPHS).
+ */
 export function useFontsReady() {
   if (fontsReady) return
   fontPromise ??= Promise.all([
     document.fonts.load(`italic 800 64px ${fontVar('--font-display')}`, 'ABC'),
     document.fonts.load(`600 64px ${fontVar('--font-body')}`, 'ABC'),
-    document.fonts.load(`700 64px ${fontVar('--font-zh')}`, '新加坡'),
+    document.fonts.load(`700 64px ${fontVar('--font-zh')}`, SIGN_GLYPHS.zh),
+    document.fonts.load(`600 64px ${fontVar('--font-zh')}`, SIGN_GLYPHS.zh),
+    document.fonts.load(`700 64px ${fontVar('--font-ko')}`, SIGN_GLYPHS.ko),
+    document.fonts.load(`700 64px ${fontVar('--font-ta')}`, SIGN_GLYPHS.ta),
   ]).then(
     () => {
       fontsReady = true
@@ -228,7 +240,7 @@ export function signTexture(spec: SignSpec, w: number, h: number) {
   const [c, ctx] = canvas(W, H)
   const display = fontVar('--font-display')
   const body = fontVar('--font-body')
-  const zh = fontVar('--font-zh')
+  const zh = scriptFonts()
 
   ctx.fillStyle = spec.bg
   ctx.fillRect(0, 0, W, H)
