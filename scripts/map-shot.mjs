@@ -1,7 +1,8 @@
 #!/usr/bin/env node
 // Drives the city map in the real app and screenshots each step: the minimap in the HUD, the map opened with
-// M (while it pulls out, then settled), zoomed in, a place and a person selected, WALK TO the portal, a trip's
-// route on the minimap and the map, and the phone layout.
+// M (while it pulls out, then settled), zoomed in and out, a place and a person selected, WALK TO the portal, a
+// trip's route on the minimap and the map, and the phone layout with a pinch. Between shots it checks the rules
+// in the page: names never overlap, wheel/drag/pinch move the map, the ways in and out, and the keys.
 //
 //   node scripts/map-shot.mjs <base-url> <out-dir> [--district raffles,tanjongpagar] [--chrome /path/to/chrome]
 //
@@ -85,6 +86,125 @@ const markLive = (page) =>
     return id
   })
 
+/** No two name pills on screen overlap, and none sits under the zoom buttons. */
+async function namesClear(page, where) {
+  const r = await page.evaluate(() => {
+    const tools = document.querySelector('.map-tools').getBoundingClientRect()
+    const rs = [...document.querySelectorAll('.map-place span')].map((s) => ({ t: s.textContent, r: s.getBoundingClientRect() }))
+    const hit = (a, b) => a.left < b.right - 0.5 && a.right > b.left + 0.5 && a.top < b.bottom - 0.5 && a.bottom > b.top + 0.5
+    const bad = []
+    rs.forEach((a, i) => rs.slice(i + 1).forEach((b) => hit(a.r, b.r) && bad.push(`${a.t} / ${b.t}`)))
+    rs.forEach((a) => hit(a.r, tools) && bad.push(`${a.t} / zoom buttons`))
+    return { names: rs.length, bad }
+  })
+  log({ where, names: r.names, overlaps: r.bad.length })
+  if (r.bad.length) throw new Error(`${where}: names overlap: ${r.bad.slice(0, 4).join('; ')}`)
+}
+
+/** Where your arrow is on the board (always drawn, even off the edge): it moves when the map pans or zooms. */
+const youAt = (page) => page.evaluate(() => { const s = document.querySelector('.map-you').style; return [parseFloat(s.left), parseFloat(s.top)] })
+const moved = (a, b) => Math.hypot(a[0] - b[0], a[1] - b[1]) > 5
+
+/** A point on the bare board (no pin, name or button under it). */
+const bareBoard = (page) =>
+  page.evaluate(() => {
+    const st = document.querySelector('.map-stage').getBoundingClientRect()
+    for (let y = st.top + 40; y < st.bottom - 40; y += 17)
+      for (let x = st.left + 40; x < st.right - 90; x += 17) if (document.elementFromPoint(x, y)?.classList.contains('map-canvas')) return [x, y]
+    return null
+  })
+
+const drag = async (page, [x, y], dx, dy) => {
+  await page.mouse.move(x, y)
+  await page.mouse.down()
+  for (let i = 1; i <= 4; i++) await page.mouse.move(x + (dx * i) / 4, y + (dy * i) / 4)
+  await page.mouse.up()
+}
+
+/** The rules round the map, each checked in the page: gestures, ways in and out, and the keys. */
+async function rules(browser, d) {
+  const page = await browser.newPage({ viewport: { width: 1280, height: 800 }, deviceScaleFactor: 1 })
+  const errors = await enter(page, d)
+  const ok = (rule, pass, extra = {}) => {
+    log({ district: d, rule, pass, ...extra })
+    if (!pass) throw new Error(`${d}: ${rule} failed`)
+  }
+  const open = () => page.locator('.map-card').count()
+  const quiet = () => page.waitForTimeout(1200)
+
+  await page.keyboard.press('KeyM')
+  await settled(page)
+  await page.waitForTimeout(ANIM_MS)
+  const cjk = await page.evaluate(() => {
+    const s = [...document.querySelectorAll('.map-place span')].find((e) => /[\u2e80-\u9fff\uac00-\ud7af]/.test(e.textContent))
+    const faces = [...document.fonts].filter((f) => /Noto/i.test(f.family) && f.status === 'loaded').map((f) => f.family)
+    return { name: s?.textContent ?? null, stack: s ? getComputedStyle(s).fontFamily : null, notoLoaded: [...new Set(faces)] }
+  })
+  log({ district: d, cjk })
+  await namesClear(page, `${d} ALL`)
+
+  let before = await youAt(page)
+  const [sx, sy] = await bareBoard(page)
+  await page.mouse.move(sx, sy)
+  await page.mouse.wheel(0, -300)
+  await quiet()
+  ok('wheel zooms', moved(before, await youAt(page)))
+  await namesClear(page, `${d} wheel-zoomed`)
+
+  before = await youAt(page)
+  await drag(page, (await bareBoard(page)) ?? [sx, sy], 80, 50)
+  await quiet()
+  ok('drag on the board pans', moved(before, await youAt(page)))
+
+  const pill = await page.evaluate(() => {
+    const s = document.querySelector('.map-place:not(.map-place--portal) span')
+    const r = s.getBoundingClientRect()
+    return [r.x + r.width / 2, r.y + r.height / 2]
+  })
+  before = await youAt(page)
+  await drag(page, pill, -70, 40)
+  await quiet()
+  ok('drag that starts on a name pans and selects nothing', moved(before, await youAt(page)) && !(await page.evaluate(() => window.__map.getState().sel)))
+
+  await page.mouse.click(6, 6)
+  await quiet()
+  ok('a click outside the card closes the map', !(await open()))
+
+  await page.keyboard.press('KeyM')
+  await settled(page)
+  await page.keyboard.press('Escape')
+  await page.waitForTimeout(1500)
+  ok('Esc with nothing selected closes the map and does not pause', !(await open()) && !(await page.evaluate(() => window.__game.getState().paused)))
+
+  await page.evaluate(() => window.__game.getState().setPaused(true))
+  await page.locator('.pause-row', { hasText: /^MAP/ }).click(NOW)
+  await settled(page)
+  ok("the pause menu's MAP opens the map", (await open()) > 0 && !(await page.evaluate(() => window.__game.getState().paused)))
+  await page.locator('.map-close').click(NOW)
+  await quiet()
+
+  const muted = () => page.evaluate(() => JSON.parse(localStorage.getItem('dob.audio') || '{}').muted ?? false)
+  const m0 = await muted()
+  await page.keyboard.press('Shift+KeyM')
+  await quiet()
+  ok('Shift+M mutes and leaves the map shut', (await muted()) !== m0 && !(await open()))
+  await page.keyboard.press('Shift+KeyM')
+  await page.keyboard.press('KeyM')
+  await quiet()
+  ok('plain M opens the map and leaves the sound alone', (await open()) > 0 && (await muted()) === m0)
+  await page.keyboard.press('KeyM')
+  await quiet()
+
+  await page.evaluate(() => window.__game.getState().track('portal'))
+  await page.keyboard.press('KeyM')
+  await quiet()
+  ok('M does nothing while the camera flies to a target', !(await open()))
+  await page.evaluate(() => window.__game.getState().stopTracking())
+
+  if (errors.length) throw new Error(`${d} rules: page errors: ${errors.join(' | ')}`)
+  await page.close()
+}
+
 async function desktop(browser, d) {
   const page = await browser.newPage({ viewport: { width: 1280, height: 800 }, deviceScaleFactor: 1 })
   const errors = await enter(page, d)
@@ -100,12 +220,22 @@ async function desktop(browser, d) {
   await settled(page)
   await page.waitForTimeout(ANIM_MS)
   await shot('03-map-all')
+  await namesClear(page, `${d} ALL`)
 
   const zoomIn = page.locator('.map-tool[aria-label="Zoom in"]')
   await zoomIn.click(NOW)
   await zoomIn.click(NOW)
   await page.waitForTimeout(1500)
   await shot('04-map-zoomed')
+  await namesClear(page, `${d} zoomed in`)
+  // and right out: every place OSM names round the window, the ones you can't walk to dimmed
+  const zoomOut = page.locator('.map-tool[aria-label="Zoom out"]')
+  for (let i = 0; i < 5; i++) await zoomOut.click(NOW)
+  await page.waitForTimeout(1500)
+  await shot('04b-map-zoomed-out')
+  await namesClear(page, `${d} zoomed out`)
+  await page.locator('.map-tool[aria-label="The whole district"]').click(NOW)
+  await page.waitForTimeout(1500)
 
   // a walkable place with its name showing
   const place = page.locator('.map-place:not(.map-place--portal):not(.map-place--away):not(.map-place--dot)').first()
@@ -193,6 +323,21 @@ async function phone(browser, d) {
   await settled(page)
   await page.waitForTimeout(ANIM_MS)
   await shot('02-map')
+  await namesClear(page, `${d} phone`)
+  // two fingers apart zoom in (CDP touch, as a phone sends it)
+  const before = await youAt(page)
+  const cdp = await ctx.newCDPSession(page)
+  const touch = (type, pts) => cdp.send('Input.dispatchTouchEvent', { type, touchPoints: pts.map(([x, y], id) => ({ x, y, id })) })
+  await touch('touchStart', [[170, 600], [220, 600]])
+  for (let i = 1; i <= 5; i++) await touch('touchMove', [[170 - i * 14, 600], [220 + i * 14, 600]])
+  await touch('touchEnd', [])
+  await page.waitForTimeout(1200)
+  const after = await youAt(page)
+  log({ district: d, rule: 'pinch zooms', pass: moved(before, after) })
+  if (!moved(before, after)) throw new Error(`${d}: pinch did not zoom`)
+  await shot('02b-pinched')
+  await page.locator('.map-tool[aria-label="The whole district"]').tap(NOW)
+  await page.waitForTimeout(1500)
   await page.locator('.map-place--portal').tap(NOW)
   await page.waitForSelector('.map-sel .map-go', { timeout: TIMEOUT })
   await page.waitForTimeout(ANIM_MS)
@@ -209,6 +354,7 @@ const browser = await chromium.launch({
 try {
   for (const d of opt.districts) {
     await desktop(browser, d)
+    await rules(browser, d)
     await trip(browser, d)
     await phone(browser, d)
   }
