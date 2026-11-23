@@ -4,7 +4,7 @@ import * as THREE from 'three'
 import { Suspense, useEffect, useMemo, useRef } from 'react'
 import { useFrame, useThree } from '@react-three/fiber'
 import { Html } from '@react-three/drei'
-import { RUN, WALK } from '@shared/net/config'
+import { RUN, WALK, WALK_RECT, type RoomDistrict } from '@shared/net/config'
 import { active } from '../districts/active'
 import { useGame } from '../store'
 import { Avatar, type AvatarState } from '../characters/Avatar'
@@ -12,7 +12,7 @@ import { camRef, installInput, keys, look, stick } from './input'
 import { rayDistance, resolveCircle } from './collision'
 import { bodies, player, resolveBodies } from '../people/bodies'
 import { findPath } from '../nav'
-import { FLY, REPATH, legEnd, nextStage } from '../travel/trip'
+import { FLY, REPATH, legEnd, nextStage, type Trip } from '../travel/trip'
 import { useRoute } from '../travel/route'
 import { useDirectory } from '../people/directory'
 import { stepsFor, useOnboarding } from '../onboarding'
@@ -70,13 +70,22 @@ export function Player() {
     repathT: 0,
     /** The walk's waypoints, world XZ; [0] follows you. Published to useRoute when they change. */
     path: [] as [number, number][],
-    trip: null as object | null,
+    trip: null as Trip | null,
     lookAt: new THREE.Vector3(6, 3, -4),
     landmarkT: 0,
     initialised: false,
   })
 
   useEffect(() => installInput(), [])
+
+  // a trip that ends (X, FOUND, travel, a new trip) leaves no route behind, even before the next frame
+  useEffect(
+    () =>
+      useGame.subscribe((g, prev) => {
+        if (prev.trip && g.trip !== prev.trip) useRoute.getState().set({ target: null, points: [], at: null })
+      }),
+    [],
+  )
 
   useEffect(() => {
     player.pos = st.current.pos
@@ -243,9 +252,9 @@ export function Player() {
     s.pos.addScaledVector(s.vel, dt)
     resolveBodies(s.pos, RADIUS)
     resolveCircle(s.pos, RADIUS)
-    const b = active.def.bounds
-    s.pos.x = THREE.MathUtils.clamp(s.pos.x, -b, b)
-    s.pos.z = THREE.MathUtils.clamp(s.pos.z, -b, b)
+    const w = WALK_RECT[active.def.id as RoomDistrict]
+    s.pos.x = THREE.MathUtils.clamp(s.pos.x, w.minX, w.maxX)
+    s.pos.z = THREE.MathUtils.clamp(s.pos.z, w.minZ, w.maxZ)
     s.pos.y = damp(s.pos.y, active.def.ground(s.pos.x, s.pos.z), 20, dt)
 
     const speed = Math.hypot(s.vel.x, s.vel.z)

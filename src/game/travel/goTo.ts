@@ -6,6 +6,7 @@ import { approach } from '../nav'
 import { bodies } from '../people/bodies'
 import { getPeople } from '../people/directory'
 import { useGame } from '../store'
+import { useRoute } from './route'
 import type { MapPlace, TravelTarget } from './target'
 
 /** Whether you can walk to a place: inside its built district and reachable on foot. The map greys out the rest. */
@@ -30,6 +31,6 @@ export function goTo(target: TravelTarget): void {
 }
 
 if (process.env.NODE_ENV !== 'production' && typeof window !== 'undefined') {
-  // dev-only: scripted proofs walk to stub places until placesOf() has real ones
-  ;(window as unknown as { __goTo?: typeof goTo }).__goTo = goTo
+  // dev-only: scripted proofs walk to stub places until placesOf() has real ones, and read the route
+  Object.assign(window, { __goTo: goTo, __route: useRoute })
 }

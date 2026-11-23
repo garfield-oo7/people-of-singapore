@@ -1,3 +1,4 @@
+import { WALK_RECT, inWalk, type RoomDistrict } from '@shared/net/config'
 import { active, getDistrict, type DistrictDef } from './districts/active'
 import type { DistrictId } from './districts/registry'
 
@@ -9,36 +10,37 @@ const INFLATE = 0.45
 const REACH = 30
 
 /**
- * One district's grid: `n` × `n` cells covering its ±`half` walkable square. `cells` is 1 where a
- * collider blocks; `reach` is 1 on the free cells you can walk to from the district's spawn.
+ * One district's grid: `nx` × `nz` cells from (`x0`, `z0`) over its walkable window (WALK_RECT).
+ * `cells` is 1 where a collider blocks; `reach` is 1 on the free cells you can walk to from the spawn.
  */
-type Grid = { cells: Uint8Array; reach: Uint8Array; half: number; n: number }
+type Grid = { cells: Uint8Array; reach: Uint8Array; x0: number; z0: number; nx: number; nz: number }
 const grids = new Map<DistrictId, Grid>()
 
 function build(def: DistrictDef): Grid {
-  const half = def.bounds
-  const n = Math.ceil((half * 2) / CELL)
-  const g: Grid = { cells: new Uint8Array(n * n), reach: new Uint8Array(n * n), half, n }
+  const r = WALK_RECT[def.id as RoomDistrict]
+  const nx = Math.ceil((r.maxX - r.minX) / CELL)
+  const nz = Math.ceil((r.maxZ - r.minZ) / CELL)
+  const g: Grid = { cells: new Uint8Array(nx * nz), reach: new Uint8Array(nx * nz), x0: r.minX, z0: r.minZ, nx, nz }
   for (const b of def.colliders) {
     if (b.min[1] > 1.6 || b.max[1] < 0.3) continue
-    const i0 = Math.max(0, cell(g, b.min[0] - INFLATE))
-    const i1 = Math.min(n - 1, cell(g, b.max[0] + INFLATE))
-    const j0 = Math.max(0, cell(g, b.min[2] - INFLATE))
-    const j1 = Math.min(n - 1, cell(g, b.max[2] + INFLATE))
-    for (let j = j0; j <= j1; j++) for (let i = i0; i <= i1; i++) g.cells[j * n + i] = 1
+    const i0 = Math.max(0, cellX(g, b.min[0] - INFLATE))
+    const i1 = Math.min(nx - 1, cellX(g, b.max[0] + INFLATE))
+    const j0 = Math.max(0, cellZ(g, b.min[2] - INFLATE))
+    const j1 = Math.min(nz - 1, cellZ(g, b.max[2] + INFLATE))
+    for (let j = j0; j <= j1; j++) for (let i = i0; i <= i1; i++) g.cells[j * nx + i] = 1
   }
   // flood the free cells reachable from the spawn (4-way, so it never squeezes between diagonal corners)
-  const s = nearestFree(g, cell(g, def.spawn.x), cell(g, def.spawn.z))
+  const s = nearestFree(g, cellX(g, def.spawn.x), cellZ(g, def.spawn.z))
   if (s) {
-    const queue = [s[1] * n + s[0]]
+    const queue = [s[1] * nx + s[0]]
     g.reach[queue[0]] = 1
     while (queue.length) {
       const c = queue.pop()!
-      const i = c % n
-      const j = (c - i) / n
+      const i = c % nx
+      const j = (c - i) / nx
       for (const [di, dj] of STEPS4) {
         if (!free(g, i + di, j + dj)) continue
-        const k = (j + dj) * n + i + di
+        const k = (j + dj) * nx + i + di
         if (g.reach[k]) continue
         g.reach[k] = 1
         queue.push(k)
@@ -61,9 +63,12 @@ function gridOf(def: DistrictDef): Grid {
   return g
 }
 
-const cell = (g: Grid, v: number) => Math.floor((v + g.half) / CELL)
-const center = (g: Grid, i: number) => -g.half + (i + 0.5) * CELL
-const free = (g: Grid, i: number, j: number) => i >= 0 && j >= 0 && i < g.n && j < g.n && g.cells[j * g.n + i] === 0
+const cellX = (g: Grid, x: number) => Math.floor((x - g.x0) / CELL)
+const cellZ = (g: Grid, z: number) => Math.floor((z - g.z0) / CELL)
+const centerX = (g: Grid, i: number) => g.x0 + (i + 0.5) * CELL
+const centerZ = (g: Grid, j: number) => g.z0 + (j + 0.5) * CELL
+const inGrid = (g: Grid, i: number, j: number) => i >= 0 && j >= 0 && i < g.nx && j < g.nz
+const free = (g: Grid, i: number, j: number) => inGrid(g, i, j) && g.cells[j * g.nx + i] === 0
 
 function nearestFree(g: Grid, i: number, j: number): [number, number] | null {
   if (free(g, i, j)) return [i, j]
@@ -81,7 +86,7 @@ function lineOfSight(g: Grid, ax: number, az: number, bx: number, bz: number) {
   const steps = Math.ceil(d / (CELL * 0.4))
   for (let k = 1; k < steps; k++) {
     const t = k / steps
-    if (!free(g, cell(g, ax + (bx - ax) * t), cell(g, az + (bz - az) * t))) return false
+    if (!free(g, cellX(g, ax + (bx - ax) * t), cellZ(g, az + (bz - az) * t))) return false
   }
   return true
 }
@@ -98,11 +103,11 @@ export function approach(district: DistrictId, x: number, z: number): readonly [
   if (approaches.has(key)) return approaches.get(key)!
   const def = getDistrict(district) as DistrictDef | undefined
   let out: readonly [number, number] | null = null
-  if (def && Math.abs(x) <= def.bounds && Math.abs(z) <= def.bounds) {
+  if (def && district in WALK_RECT && inWalk(district as RoomDistrict, x, z)) {
     const g = gridOf(def)
-    const ci = Math.min(g.n - 1, cell(g, x))
-    const cj = Math.min(g.n - 1, cell(g, z))
-    const ok = (i: number, j: number) => i >= 0 && j >= 0 && i < g.n && j < g.n && g.reach[j * g.n + i] === 1
+    const ci = Math.min(g.nx - 1, cellX(g, x))
+    const cj = Math.min(g.nz - 1, cellZ(g, z))
+    const ok = (i: number, j: number) => inGrid(g, i, j) && g.reach[j * g.nx + i] === 1
     if (ok(ci, cj)) out = [x, z]
     else {
       // rings outward; keep the nearest reachable cell centre in the first ring that has one
@@ -111,8 +116,8 @@ export function approach(district: DistrictId, x: number, z: number): readonly [
         for (let dj = -r; dj <= r; dj++)
           for (let di = -r; di <= r; di++) {
             if (Math.max(Math.abs(di), Math.abs(dj)) !== r || !ok(ci + di, cj + dj)) continue
-            const px = center(g, ci + di)
-            const pz = center(g, cj + dj)
+            const px = centerX(g, ci + di)
+            const pz = centerZ(g, cj + dj)
             const d = Math.hypot(px - x, pz - z)
             if (d < best && d <= REACH) [best, out] = [d, [px, pz]]
           }
@@ -125,16 +130,17 @@ export function approach(district: DistrictId, x: number, z: number): readonly [
 /** Grid A* (8-way, no corner cutting) + line-of-sight smoothing. Returns world XZ waypoints. */
 export function findPath(fx: number, fz: number, tx: number, tz: number): [number, number][] | null {
   const g = gridOf(active.def)
-  const N = g.n
-  const s = nearestFree(g, cell(g, fx), cell(g, fz))
-  const e = nearestFree(g, cell(g, tx), cell(g, tz))
+  const N = g.nx // row width
+  const s = nearestFree(g, cellX(g, fx), cellZ(g, fz))
+  const e = nearestFree(g, cellX(g, tx), cellZ(g, tz))
   if (!s || !e) return null
   const start = s[1] * N + s[0]
   const goal = e[1] * N + e[0]
 
-  const gScore = new Float32Array(N * N).fill(Infinity)
-  const came = new Int32Array(N * N).fill(-1)
-  const closed = new Uint8Array(N * N)
+  const size = g.nx * g.nz
+  const gScore = new Float32Array(size).fill(Infinity)
+  const came = new Int32Array(size).fill(-1)
+  const closed = new Uint8Array(size)
   const heap: [number, number][] = [] // [f, idx]
   const push = (f: number, idx: number) => {
     heap.push([f, idx])
@@ -199,7 +205,7 @@ export function findPath(fx: number, fz: number, tx: number, tz: number): [numbe
   if (came[goal] === -1 && goal !== start) return null
 
   const raw: [number, number][] = []
-  for (let c = goal; c !== -1; c = came[c]) raw.push([center(g, c % N), center(g, Math.floor(c / N))])
+  for (let c = goal; c !== -1; c = came[c]) raw.push([centerX(g, c % N), centerZ(g, Math.floor(c / N))])
   raw.reverse()
   raw[0] = [fx, fz]
 

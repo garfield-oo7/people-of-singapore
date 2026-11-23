@@ -5,6 +5,7 @@ vi.mock('@/lib/palette', () => import('../../lib/palette'))
 vi.mock('@shared/net/config', () => import('../../../shared/net/config'))
 vi.mock('@/lib/supabase', () => ({ supabase: null }))
 import type * as THREE from 'three'
+import { WALK_RECT } from '@shared/net/config'
 import '../districts'
 import { active, getDistrict } from '../districts/active'
 import type { DistrictId } from '../districts/registry'
@@ -26,7 +27,7 @@ const blocked = (x: number, z: number) => raffles.colliders.some((b) => b.min[1]
 const tower = (() => {
   const area = (b: (typeof raffles.colliders)[number]) => (b.max[0] - b.min[0]) * (b.max[2] - b.min[2])
   const b = raffles.colliders
-    .filter((c) => c.min[1] < 0.3 && c.max[1] > 1.6 && Math.abs((c.min[0] + c.max[0]) / 2) < raffles.bounds - 5 && Math.abs((c.min[2] + c.max[2]) / 2) < raffles.bounds - 5)
+    .filter((c) => c.min[1] < 0.3 && c.max[1] > 1.6 && c.min[0] > WALK_RECT.raffles.minX && c.max[0] < WALK_RECT.raffles.maxX && c.min[2] > WALK_RECT.raffles.minZ && c.max[2] < WALK_RECT.raffles.maxZ)
     .sort((p, q) => area(q) - area(p))[0]
   return at('raffles', (b.min[0] + b.max[0]) / 2, (b.min[2] + b.max[2]) / 2, 'Tower Lobby Cafe')
 })()
@@ -52,18 +53,18 @@ describe('walkable', () => {
     expect(Math.hypot(x - tower.x, z - tower.z)).toBeLessThanOrEqual(30)
   })
 
-  it('refuses places outside the walkable square and in districts that are not built', () => {
-    expect(walkable(at('raffles', raffles.bounds + 3, 0))).toBe(false)
-    expect(walkable(at('raffles', 0, -raffles.bounds - 0.5))).toBe(false)
+  it('refuses places outside the walkable window and in districts that are not built', () => {
+    const w = WALK_RECT.raffles
+    expect(walkable(at('raffles', w.maxX + 3, (w.minZ + w.maxZ) / 2))).toBe(false)
+    expect(walkable(at('raffles', (w.minX + w.maxX) / 2, w.minZ - 0.5))).toBe(false)
     expect(walkable(at('tiongbahru', 0, 0))).toBe(false)
   })
 
   it('judges a place in the other district against that district, not the one you are in', () => {
     const tp = getDistrict('tanjongpagar')
-    // inside Tanjong Pagar's bigger square, outside Raffles Place's
     const p = at('tanjongpagar', tp.arrival.x, tp.arrival.z)
     expect(walkable(p)).toBe(true)
-    expect(walkable(at('tanjongpagar', tp.bounds + 1, 0))).toBe(false)
+    expect(walkable(at('tanjongpagar', WALK_RECT.tanjongpagar.maxX + 1, tp.arrival.z))).toBe(false)
   })
 })
 
