@@ -4,7 +4,7 @@ import { describe, expect, it, vi } from 'vitest'
 vi.mock('@/lib/palette', () => import('../../lib/palette'))
 vi.mock('@shared/net/config', () => import('../../../shared/net/config'))
 import '../districts'
-import { active, getDistrict, type DistrictDef } from '../districts/active'
+import { active, getDistrict, walkRectOf, type DistrictDef } from '../districts/active'
 import type { DistrictId } from '../districts/registry'
 import { findPath } from '../nav'
 
@@ -19,7 +19,8 @@ const blocked = (d: DistrictDef, x: number, z: number, r = 0.3) =>
 
 describe.each(['tanjongpagar', 'raffles'] as DistrictId[])('%s', (id) => {
   const d = getDistrict(id)
-  const inside = (x: number, z: number) => Math.abs(x) < d.bounds - 0.5 && Math.abs(z) < d.bounds - 0.5
+  const r = walkRectOf(d)
+  const inside = (x: number, z: number) => x > r.minX + 0.5 && x < r.maxX - 0.5 && z > r.minZ + 0.5 && z < r.maxZ - 0.5
   const places = [
     ['spawn', d.spawn.x, d.spawn.z],
     ['arrival', d.arrival.x, d.arrival.z],

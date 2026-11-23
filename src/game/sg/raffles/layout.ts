@@ -1,9 +1,12 @@
+import { WALK_RECT } from '../../../../shared/net/config'
 import { portalColliders, type AABB } from '../../layout'
 import type { Seat } from '../../sit/seat'
 import type { Pt } from '../osm'
 import { podiumCornerOverrides, towerOverrides, towerPartBase } from './overrides'
 import { RAFFLES_OSM } from './osm.generated'
 
+export const windowRect = WALK_RECT.raffles
+const { minX, maxX, minZ, maxZ } = windowRect
 const { entrances, roads } = RAFFLES_OSM
 export const buildings = RAFFLES_OSM.buildings.map((building) => {
   const minHeight = towerPartBase[building.id]
@@ -64,17 +67,17 @@ export const porticoColumns = porticoTower.poly.filter(([x]) => x < 32)
 // playable square so the sloping shopfronts leave their five-foot ways open.
 export const colliders: AABB[] = []
 for (const b of [...buildings, { ...porticoTower, poly: lobbyOutline, minHeight: 0, height: porticoTower.minHeight }]) {
-  if (b.minHeight > 2 || pavilionIds.includes(b.id) || b.poly.every((p) => p[1] > 52) || b.poly.every((p) => p[1] < -52)) continue
-  for (let z = -52; z < 52; z += 1.5) {
-    const cuts = b.poly
+  if (b.minHeight > 2 || pavilionIds.includes(b.id) || b.poly.every((p) => p[1] > maxZ + 2) || b.poly.every((p) => p[1] < minZ - 2)) continue
+  for (let z = minZ - 2; z < maxZ + 2; z += 1.5) {
+    const cuts = [b.poly, ...(b.holes ?? [])].flatMap((ring) => ring
       .flatMap(([x1, z1], i) => {
-        const [x2, z2] = b.poly[(i + 1) % b.poly.length]
+        const [x2, z2] = ring[(i + 1) % ring.length]
         const mid = z + 0.75
         return z1 > mid !== z2 > mid ? [x1 + ((x2 - x1) * (mid - z1)) / (z2 - z1)] : []
-      })
+      }))
       .sort((a, b) => a - b)
     for (let i = 0; i + 1 < cuts.length; i += 2) {
-      if (cuts[i] < 52 && cuts[i + 1] > -52)
+      if (cuts[i] < maxX + 2 && cuts[i + 1] > minX - 2)
         colliders.push({ min: [cuts[i], 0, z], max: [cuts[i + 1], towerOverrides[b.id]?.height ?? b.height, z + 1.5] })
     }
   }
@@ -113,6 +116,8 @@ colliders.push({ min: [bronzeX - extent, 0, bronzeZ - extent], max: [bronzeX + e
 for (const [x, z] of porticoColumns) colliders.push({ min: [x - 0.24, 0, z - 0.24], max: [x + 0.24, 16, z + 0.24] })
 colliders.push({ min: [7.94, 0, -23.8], max: [9.46, 1.24, -23] })
 
+colliders.push({ min: [-6.95, 0, -62.05], max: [-0.45, 1.18, -55.55] }) // northern bronze drum
+
 const carriageways = roads
   .filter((r) => !foot(r.kind))
   .flatMap((r) =>
@@ -121,7 +126,7 @@ const carriageways = roads
       return { a, b, dx: x - a, dz: z - b, r: r.width / 2 }
     }),
   )
-  .filter((s) => Math.min(s.a, s.a + s.dx) < 52 && Math.max(s.a, s.a + s.dx) > -52 && Math.min(s.b, s.b + s.dz) < 52 && Math.max(s.b, s.b + s.dz) > -52)
+  .filter((s) => Math.min(s.a, s.a + s.dx) < maxX + s.r && Math.max(s.a, s.a + s.dx) > minX - s.r && Math.min(s.b, s.b + s.dz) < maxZ + s.r && Math.max(s.b, s.b + s.dz) > minZ - s.r)
 export function surface(x: number, z: number) {
   const u = (x + 2.5) * Math.cos(parkYaw) - z * Math.sin(parkYaw)
   const v = (x + 2.5) * Math.sin(parkYaw) + z * Math.cos(parkYaw)

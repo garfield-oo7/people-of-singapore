@@ -1,3 +1,4 @@
+import { WALK_RECT, type RoomDistrict } from '../../../shared/net/config'
 import type { AABB } from '../layout'
 import type { DistrictId } from './registry'
 
@@ -9,7 +10,7 @@ export type Pose = { x: number; z: number; face: number }
 export type Spot = { label: string; blurb: string; slots: [number, number, number][] }
 
 export type DistrictDef = {
-  id: DistrictId
+  id: RoomDistrict
   /** Half-size of the walkable square, m (BOUNDS in shared/net/config.ts, which the room server checks too). */
   bounds: number
   colliders: AABB[]
@@ -38,6 +39,8 @@ export type DistrictDef = {
   /** How far up you can look (the lowest look pitch, default -0.2); a district of towers lets you look up at them. */
   pitchMin?: number
 }
+
+export const walkRectOf = (district: DistrictDef) => WALK_RECT[district.id]
 
 const registry = new Map<DistrictId, DistrictDef>()
 export const registerDistrict = (d: DistrictDef) => registry.set(d.id, d)

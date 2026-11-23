@@ -5,7 +5,7 @@ import { Suspense, useEffect, useMemo, useRef } from 'react'
 import { useFrame, useThree } from '@react-three/fiber'
 import { Html } from '@react-three/drei'
 import { RUN, WALK } from '@shared/net/config'
-import { active } from '../districts/active'
+import { walkRectOf, active } from '../districts/active'
 import { useGame } from '../store'
 import { Avatar, type AvatarState } from '../characters/Avatar'
 import { camRef, installInput, keys, look, stick } from './input'
@@ -216,9 +216,9 @@ export function Player() {
     s.pos.addScaledVector(s.vel, dt)
     resolveBodies(s.pos, RADIUS)
     resolveCircle(s.pos, RADIUS)
-    const b = active.def.bounds
-    s.pos.x = THREE.MathUtils.clamp(s.pos.x, -b, b)
-    s.pos.z = THREE.MathUtils.clamp(s.pos.z, -b, b)
+    const b = walkRectOf(active.def)
+    s.pos.x = THREE.MathUtils.clamp(s.pos.x, b.minX, b.maxX)
+    s.pos.z = THREE.MathUtils.clamp(s.pos.z, b.minZ, b.maxZ)
     s.pos.y = damp(s.pos.y, active.def.ground(s.pos.x, s.pos.z), 20, dt)
 
     const speed = Math.hypot(s.vel.x, s.vel.z)
@@ -322,6 +322,8 @@ export function Player() {
       const hit = rayDistance(v.head, v.dir, want + 0.4)
       const dist = Math.max(0.9, Math.min(want, hit - 0.35))
       v.goal.copy(v.head).addScaledVector(v.dir, dist)
+      v.goal.x = THREE.MathUtils.clamp(v.goal.x, b.minX, b.maxX)
+      v.goal.z = THREE.MathUtils.clamp(v.goal.z, b.minZ, b.maxZ)
       v.goal.y = Math.max(v.goal.y, s.pos.y + 0.4)
       v.head.y += dist * Math.tan(pitch - look.pitch)
       s.camPos.lerp(v.goal, 1 - Math.exp(-rate * dt))

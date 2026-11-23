@@ -1,32 +1,30 @@
-import { active } from './districts/active'
+import { active, walkRectOf } from './districts/active'
 
 // Walkability grid + A* over the district, for "take me to them".
 
 const CELL = 0.75
 const INFLATE = 0.45
 
-/** One district's grid: `n` × `n` cells covering its ±`half` walkable square. */
-type Grid = { cells: Uint8Array; half: number; n: number }
+type Grid = { cells: Uint8Array; x: number; z: number; cols: number; rows: number; maxX: number; maxZ: number }
 const grids = new Map<string, Grid>()
+const cellX = (g: Grid, x: number) => Math.floor((x - g.x) / CELL)
+const cellZ = (g: Grid, z: number) => Math.floor((z - g.z) / CELL)
 
 function build(): Grid {
-  const half = active.def.bounds
-  const n = Math.ceil((half * 2) / CELL)
-  const g: Grid = { cells: new Uint8Array(n * n), half, n }
+  const { minX, minZ, maxX, maxZ } = walkRectOf(active.def)
+  const cols = Math.ceil((maxX - minX) / CELL), rows = Math.ceil((maxZ - minZ) / CELL)
+  const g = { cells: new Uint8Array(rows * cols), x: minX, z: minZ, cols, rows, maxX, maxZ }
   for (const b of active.def.colliders) {
     if (b.min[1] > 1.6 || b.max[1] < 0.3) continue
-    const i0 = Math.max(0, cell(g, b.min[0] - INFLATE))
-    const i1 = Math.min(n - 1, cell(g, b.max[0] + INFLATE))
-    const j0 = Math.max(0, cell(g, b.min[2] - INFLATE))
-    const j1 = Math.min(n - 1, cell(g, b.max[2] + INFLATE))
-    for (let j = j0; j <= j1; j++) for (let i = i0; i <= i1; i++) g.cells[j * n + i] = 1
+    const i0 = Math.max(0, cellX(g, b.min[0] - INFLATE))
+    const i1 = Math.min(cols - 1, cellX(g, b.max[0] + INFLATE))
+    const j0 = Math.max(0, cellZ(g, b.min[2] - INFLATE))
+    const j1 = Math.min(rows - 1, cellZ(g, b.max[2] + INFLATE))
+    for (let j = j0; j <= j1; j++) for (let i = i0; i <= i1; i++) g.cells[j * cols + i] = 1
   }
   return g
 }
-
-const cell = (g: Grid, v: number) => Math.floor((v + g.half) / CELL)
-const center = (g: Grid, i: number) => -g.half + (i + 0.5) * CELL
-const free = (g: Grid, i: number, j: number) => i >= 0 && j >= 0 && i < g.n && j < g.n && g.cells[j * g.n + i] === 0
+const free = (g: Grid, i: number, j: number) => i >= 0 && j >= 0 && i < g.cols && j < g.rows && g.cells[j * g.cols + i] === 0
 
 function nearestFree(g: Grid, i: number, j: number): [number, number] | null {
   if (free(g, i, j)) return [i, j]
@@ -44,7 +42,7 @@ function lineOfSight(g: Grid, ax: number, az: number, bx: number, bz: number) {
   const steps = Math.ceil(d / (CELL * 0.4))
   for (let k = 1; k < steps; k++) {
     const t = k / steps
-    if (!free(g, cell(g, ax + (bx - ax) * t), cell(g, az + (bz - az) * t))) return false
+    if (!free(g, cellX(g, ax + (bx - ax) * t), cellZ(g, az + (bz - az) * t))) return false
   }
   return true
 }
@@ -53,16 +51,16 @@ function lineOfSight(g: Grid, ax: number, az: number, bx: number, bz: number) {
 export function findPath(fx: number, fz: number, tx: number, tz: number): [number, number][] | null {
   let g = grids.get(active.def.id)
   if (!g) grids.set(active.def.id, (g = build()))
-  const N = g.n
-  const s = nearestFree(g, cell(g, fx), cell(g, fz))
-  const e = nearestFree(g, cell(g, tx), cell(g, tz))
+  const N = g.cols
+  const s = nearestFree(g, cellX(g, fx), cellZ(g, fz))
+  const e = nearestFree(g, cellX(g, tx), cellZ(g, tz))
   if (!s || !e) return null
   const start = s[1] * N + s[0]
   const goal = e[1] * N + e[0]
 
-  const gScore = new Float32Array(N * N).fill(Infinity)
-  const came = new Int32Array(N * N).fill(-1)
-  const closed = new Uint8Array(N * N)
+  const gScore = new Float32Array(g.cells.length).fill(Infinity)
+  const came = new Int32Array(g.cells.length).fill(-1)
+  const closed = new Uint8Array(g.cells.length)
   const heap: [number, number][] = [] // [f, idx]
   const push = (f: number, idx: number) => {
     heap.push([f, idx])
@@ -127,7 +125,7 @@ export function findPath(fx: number, fz: number, tx: number, tz: number): [numbe
   if (came[goal] === -1 && goal !== start) return null
 
   const raw: [number, number][] = []
-  for (let c = goal; c !== -1; c = came[c]) raw.push([center(g, c % N), center(g, Math.floor(c / N))])
+  for (let c = goal; c !== -1; c = came[c]) raw.push([Math.min(g.maxX, g.x + ((c % N) + 0.5) * CELL), Math.min(g.maxZ, g.z + (Math.floor(c / N) + 0.5) * CELL)])
   raw.reverse()
   raw[0] = [fx, fz]
 
