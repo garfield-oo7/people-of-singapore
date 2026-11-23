@@ -2,12 +2,17 @@
 // Screenshots the city at noon and at night and prints its renderer stats: the check after a change,
 // and the harness for hillclimbing draw calls and triangles.
 //
-//   node scripts/shot.mjs <base-url> <out-dir> [--times 12:00,20:30] [--chrome /path/to/chrome]
+//   node scripts/shot.mjs <base-url> <out-dir> [--times 12:00,20:30] [--query q=high] [--chrome /path/to/chrome]
 //
 // Needs a running site (`npm run dev`, or `npm start` after `npm run build`). For each time it loads
 // /?time=HH:MM&debug, saves the title screen, presses Enter, waits for the intro to fade and for the
-// camera and renderer counters to hold still, saves the city, and prints one JSON line. Exits non-zero when WebGL is missing, a page
-// throws, the title or HUD text is wrong, or the scene never draws.
+// camera and renderer counters to hold still, saves the city, and prints one JSON line. It exits
+// non-zero when WebGL is missing, a page throws, the title or HUD text is wrong, or the scene never
+// draws or never settles.
+//
+// The counters move with the adaptive quality level (`quality` in the JSON) and with where the camera
+// ends up after the intro. To compare builds, pin the level with --query q=high and compare several
+// runs, not one.
 //
 // Chrome: --chrome, else $CHROME_PATH, else the newest Playwright Chromium in ~/.cache/ms-playwright.
 // WebGL runs on SwiftShader, so it works headless with no GPU.
@@ -29,17 +34,24 @@ const SHOT_TIMEOUT_MS = 180_000
 
 function parseArgs(argv) {
   const pos = []
-  const opt = { times: '12:00,20:30', chrome: process.env.CHROME_PATH ?? null }
+  const opt = { times: '12:00,20:30', query: '', chrome: process.env.CHROME_PATH ?? null }
   for (let i = 0; i < argv.length; i++) {
     if (argv[i] === '--times') opt.times = argv[++i]
+    else if (argv[i] === '--query') opt.query = argv[++i]
     else if (argv[i] === '--chrome') opt.chrome = argv[++i]
     else pos.push(argv[i])
   }
   if (pos.length !== 2) {
-    console.error('usage: node scripts/shot.mjs <base-url> <out-dir> [--times 12:00,20:30] [--chrome PATH]')
+    console.error('usage: node scripts/shot.mjs <base-url> <out-dir> [--times 12:00,20:30] [--query q=high] [--chrome PATH]')
     process.exit(2)
   }
-  return { base: pos[0].replace(/\/$/, ''), out: resolve(pos[1]), times: opt.times.split(','), chrome: opt.chrome ?? findChrome() }
+  return {
+    base: pos[0].replace(/\/$/, ''),
+    out: resolve(pos[1]),
+    times: opt.times.split(','),
+    query: opt.query.replace(/^[?&]/, ''),
+    chrome: opt.chrome ?? findChrome(),
+  }
 }
 
 function findChrome() {
@@ -59,12 +71,12 @@ const fail = (msg) => {
   throw new Error(msg)
 }
 
-async function shoot(browser, base, out, time) {
+async function shoot(browser, base, out, time, query) {
   const page = await browser.newPage({ viewport: VIEWPORT, deviceScaleFactor: 1 })
   const errors = []
   page.on('pageerror', (e) => errors.push(String(e.message ?? e)))
   try {
-    const url = `${base}/?time=${time}&debug`
+    const url = `${base}/?time=${time}&debug${query ? `&${query}` : ''}`
     await page.goto(url, { waitUntil: 'load', timeout: LOAD_TIMEOUT_MS })
 
     const gl = await page.evaluate(() => {
@@ -114,6 +126,7 @@ async function shoot(browser, base, out, time) {
     const settled = same >= SETTLE_SAMPLES - 1
     if (!stats) fail('window.__renderStats never appeared: is ?debug handled (src/game/hud/FrameGraph.tsx)?')
     if (stats.calls === 0) fail('the renderer drew nothing (0 draw calls)')
+    if (!settled) fail(`the scene never settled in ${SETTLE_TIMEOUT_MS / 1000} s (last: ${JSON.stringify(stats)})`)
 
     const cityPng = join(out, `city-${tag}.png`)
     await page.screenshot({ path: cityPng, fullPage: true, timeout: SHOT_TIMEOUT_MS })
@@ -121,6 +134,10 @@ async function shoot(browser, base, out, time) {
       city: document.querySelector('.hud-city')?.textContent?.trim() ?? null,
       district: document.querySelector('.hud-district')?.textContent?.trim() ?? null,
     }))
+    const quality = await page.evaluate(() => {
+      const m = document.querySelector('.quality-debug')?.textContent?.match(/· Q(\d) ·/)
+      return m ? Number(m[1]) : null
+    })
     if (hud.district !== EXPECT.district) fail(`HUD shows ${JSON.stringify(hud.district)}, expected ${EXPECT.district}`)
     if (errors.length) fail(`the page threw: ${errors.join(' | ')}`)
 
@@ -134,6 +151,7 @@ async function shoot(browser, base, out, time) {
       geometries: stats.geos,
       textures: stats.textures,
       programs: stats.progs,
+      quality,
       settled,
       settle_ms: Date.now() - t0,
       camera: stats.cam.map((v) => Math.round(v * 100) / 100),
@@ -146,7 +164,7 @@ async function shoot(browser, base, out, time) {
   }
 }
 
-const { base, out, times, chrome } = parseArgs(process.argv.slice(2))
+const { base, out, times, query, chrome } = parseArgs(process.argv.slice(2))
 mkdirSync(out, { recursive: true })
 const browser = await chromium.launch({
   headless: true,
@@ -157,7 +175,7 @@ let code = 0
 try {
   for (const t of times) {
     try {
-      console.log(JSON.stringify(await shoot(browser, base, out, t)))
+      console.log(JSON.stringify(await shoot(browser, base, out, t, query)))
     } catch (e) {
       console.error(`shot ${t} FAILED: ${e.message}`)
       code = 1
