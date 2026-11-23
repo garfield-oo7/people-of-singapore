@@ -147,8 +147,8 @@ export function tileTex() {
     const [c, g] = canvas(128, 128)
     g.fillStyle = C.CONCRETE_AGED
     g.fillRect(0, 0, 128, 128)
+    g.fillStyle = C.TERRACOTTA
     for (const x of [0, 64]) for (const y of [0, 64]) {
-      g.fillStyle = x === y ? C.TERRACOTTA : C.ROOF_TILE
       g.fillRect(x + 1, y + 1, 62, 62)
     }
     return tex(c)

@@ -6,7 +6,7 @@ import { contours, islands, isCarriageway, ringArea } from '../field'
 import type { OsmBuilding, Pt } from '../osm'
 import { FACADE_BAY, TOWER_TILE } from '../textures'
 import { TP_OSM } from './osm.generated'
-import { ARC, behind, curb, FIELD_HALF, field, GF, KOPI_OPEN, KOPITIAM, nearestRoad, SHOPHOUSES, STOPS, UF, VOID_DECK, VOID_H, ZEBRA, type Frontage } from './layout'
+import { ARC, behind, curb, FIELD_HALF, field, GF, KOPI_OPEN, KOPITIAM, nearestRoad, PARKED, SHOPHOUSES, STOPS, UF, VOID_DECK, VOID_H, ZEBRA, type Frontage } from './layout'
 import { MODERNIST, PLAZA_DECK, towerFinish, towerHeights, upperBridges } from './overrides'
 import { SG } from '../palette'
 
@@ -278,11 +278,18 @@ export function buildCity(): CityGeo {
     const ring = [...l, l[0]]
     for (const p of ring) {
       const probe = nearestRoad(p[0], p[1], 3)
-      const ok = !atBorder(p) && !nearStop(p) && !nearZebra(p) && probe !== null && !probe.alley && probe.kind !== 'service'
+      const parking = PARKED.some(car => p[0] > car.x && Math.abs(p[0]-car.x) < 2.5 && Math.abs(p[1]-car.z) < 3.3)
+      const ok = !parking && !atBorder(p) && !nearStop(p) && !nearZebra(p) && probe !== null && !probe.alley && probe.kind !== 'service'
       if (ok) run.push(p)
       else flush()
     }
     flush()
+  }
+  // Short yellow corners beside parked vehicles in KartaView 1887779193.
+  paint.color(YELLOW)
+  for (const car of PARKED) {
+    const at = (x: number, z: number): Pt => [car.x+x*Math.cos(car.yaw)+z*Math.sin(car.yaw),car.z-x*Math.sin(car.yaw)+z*Math.cos(car.yaw)]
+    for (const end of [-1,1]) ribbon(paint,[at(0.65,end*2.8),at(-0.92,end*2.8),at(-0.92,end*2.25)],0.08,0.014)
   }
   // centre and lane lines (broken white), skipping junction boxes
   const roads = TP_OSM.roads.filter((r) => isCarriageway(r) && !r.alley && r.kind !== 'service')

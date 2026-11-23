@@ -111,9 +111,10 @@ function TowerNight({ m }: { m: THREE.MeshStandardMaterial }) {
 /** Lamps every ~24 m along the kerbs inside the window, set back on the pavement, arms over the road. */
 function lampPoses(loops: Pt[][]) {
   const poses: { x: number; z: number; yaw: number }[] = []
+  const stops = STOPS.map(stopPose)
   const blocked = (x: number, z: number) =>
     TP_OSM.buildings.some((b) => insidePoly(x, z, b.poly)) ||
-    STOPS.some((s) => Math.hypot(s.x - x, s.z - z) < 6) ||
+    stops.some((s) => Math.hypot(s.x - x, s.z - z) < 6) ||
     Math.hypot(ZEBRA.x - x, ZEBRA.z - z) < 6 ||
     Math.hypot(MRT_SIGN.x - x, MRT_SIGN.z - z) < 3
   for (const l of loops) {

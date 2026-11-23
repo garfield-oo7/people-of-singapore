@@ -1,7 +1,9 @@
+import { mat, roomGlassMat } from '../../materials'
+import { Geo } from '../build'
 import { C } from '@/lib/palette'
 import { Box, Cyl } from '../../world/kit'
 import { SignBoard, TileFloor } from '../kit'
-import { GF, type Frontage } from './layout'
+import { ARC, GF, type Frontage } from './layout'
 
 export function StopPole({ code }: { code: string }) {
   return (
@@ -12,9 +14,17 @@ export function StopPole({ code }: { code: string }) {
   )
 }
 
+const gable = new Geo()
+for (const x of [-3,3]) {
+  gable.tri([x,2.57,-1.52],[x,2.57,1.52],[x,3.24,0], [x,0,0])
+  gable.tri([x,2.57,-1.52],[x,2.57,1.52],[x,3.24,0], [-x,0,0])
+}
+const gableEnds = gable.build(false)
+
 export function HeritageShelter() {
   return (
     <group>
+      <mesh geometry={gableEnds} material={mat(C.WALL_WHITE)} castShadow receiveShadow />
       <TileFloor w={6.3} d={2.4} p={[0, 0.015, 0]} />
       {[-2.9, 2.9].flatMap((x) =>
         [-0.94, 0.94].map((z) => <Box key={x + ',' + z} s={[0.35, 2.65, 0.35]} p={[x, 1.325, z]} c={C.WALL_WHITE} />),
@@ -57,6 +67,12 @@ export function ModernistFront({ f }: { f: Frontage }) {
   const bay = f.width / 3
   return (
     <group>
+      {[0, 1, 2].map((i) => (
+        <group key={i} position={[(i + 0.5) * bay, 1.72, -ARC + 0.08]}>
+          <Box s={[bay - 0.18, 3.08, 0.06]} material={roomGlassMat(i === 1 ? 'warm' : 'tube')} />
+          <Box s={[0.06, 3.12, 0.12]} c={C.GRILLE} />
+        </group>
+      ))}
       {[0, 1, 2, 3].map((i) => (
         <Box key={i} s={[0.23, f.eave, 0.36]} p={[Math.min(f.width - 0.12, Math.max(0.12, i * bay)), f.eave / 2, 0]} c={f.wall} />
       ))}
@@ -84,6 +100,35 @@ export function ModernistFront({ f }: { f: Frontage }) {
   )
 }
 
+// A frond has a curved midrib and paired, drooping leaflets. The geometry is
+// shared by every tree and rotated around the crownshaft.
+function palmFrond() {
+  const g = new Geo()
+  const reach = 2.1
+  const height = (t: number) => 1.7 * t - 2.15 * t * t
+  for (let i = 0; i < 12; i++) {
+    const t = i / 12,
+      end = (i + 1) / 12
+    g.quad(
+      [-0.025, height(t), reach * t],
+      [0.025, height(t), reach * t],
+      [0.018, height(end), reach * end],
+      [-0.018, height(end), reach * end],
+      [0, 1, 0],
+    )
+    const width = 0.12 + 0.4 * Math.sin(Math.PI * t)
+    for (const side of [-1, 1]) {
+      const root: [number, number, number] = [0, height(t), reach * t]
+      const blade: [number, number, number] = [side * width, height(t) - 0.28, reach * t + 0.39]
+      const back: [number, number, number] = [0, height(end), reach * end]
+      g.tri(root, blade, back, [0, 1, 0])
+      g.tri(root, back, blade, [0, -1, 0])
+    }
+  }
+  return g.build(false)
+}
+const frond = palmFrond()
+
 // Narrow crownshaft palms in the planted strip in front of the west terraces.
 export function StreetPalm() {
   return (
@@ -93,21 +138,60 @@ export function StreetPalm() {
       <Cyl rt={0.08} rb={0.15} h={4.25} p={[0, 2.4, 0]} c={C.CONCRETE_AGED} seg={8} />
       <Cyl rt={0.1} h={0.8} p={[0, 4.85, 0]} c={C.LEAF_MID} seg={8} />
       {Array.from({ length: 9 }, (_, i) => (
-        <group key={i} rotation={[0, 2.4 * i, 0]}>
-          <Cyl rt={0.05} rb={0.22} h={1.65} p={[0, 5.4, 0.72]} r={[1.31, 0, 0]} c={C.LEAF_MID} seg={4} />
-          <Cyl rt={0.21} rb={0.01} h={1.45} p={[0, 5.06, 2.0]} r={[-0.98, 0, 0]} c={C.LEAF_DEEP} seg={4} />
-        </group>
+        <mesh
+          key={i}
+          geometry={frond}
+          material={mat(i % 3 ? C.LEAF_MID : C.LEAF_DEEP)}
+          position={[0, 5.2, 0]}
+          rotation={[0.18 * Math.sin(i), 2.4 * i, 0]}
+          castShadow
+          receiveShadow
+        />
       ))}
     </group>
   )
 }
 
+// A sedan's windscreen slopes down to its bonnet, steeper at the rear.
+const cabin = new Geo()
+const belt = [
+  [-0.77, 0.84, 1.23],
+  [0.77, 0.84, 1.23],
+  [0.77, 0.84, -1.54],
+  [-0.77, 0.84, -1.54],
+] as const
+const roof = [
+  [-0.61, 1.45, 0.44],
+  [0.61, 1.45, 0.44],
+  [0.61, 1.45, -0.82],
+  [-0.61, 1.45, -0.82],
+] as const
+for (let i = 0; i < 4; i++) {
+  const j = (i + 1) % 4
+  cabin.quad(
+    [...belt[i]],
+    [...belt[j]],
+    [...roof[j]],
+    [...roof[i]],
+    [
+      [0, 0, 1],
+      [1, 0, 0],
+      [0, 0, -1],
+      [-1, 0, 0],
+    ][i] as [number, number, number],
+  )
+}
+const carGlass = cabin.build(false)
+
 export function ParkedCar({ color }: { color: string }) {
   return (
     <group>
       <Box s={[1.68, 0.58, 4.1]} p={[0, 0.6, 0]} c={color} radius={0.12} />
-      <Box s={[1.45, 0.62, 2.1]} p={[0, 1.13, -0.08]} c={C.GLASS} radius={0.18} />
-      <Box s={[1.33, 0.09, 1.83]} p={[0, 1.45, -0.08]} c={color} radius={0.04} />
+      <mesh geometry={carGlass} material={mat(C.GLASS, { rough: 0.36, grade: false })} castShadow receiveShadow />
+      {[-1, 1].map((side) => (
+        <Box key={side} s={[0.055, 0.62, 0.095]} p={[side * 0.697, 1.15, -0.19]} r={[0, 0, side * 0.25]} c={C.GRILLE} />
+      ))}
+      <Box s={[1.24, 0.055, 1.28]} p={[0, 1.46, -0.19]} c={color} radius={0.04} />
       {[-0.82, 0.82].flatMap((x) =>
         [-1.27, 1.27].map((z) => (
           <Cyl key={x + ',' + z} rt={0.32} h={0.13} p={[x, 0.32, z]} r={[0, 0, Math.PI / 2]} c={C.KERB_BLACK} seg={12} />
