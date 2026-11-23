@@ -10,7 +10,8 @@
 //   node scripts/travel-shots.mjs <dev-base-url> <out-dir> [--chrome PATH]
 //
 // Shoots Raffles Place's hand-placed MRT Exit B and Chevron House (an OSM place inside a tower) at fly,
-// hold and found, a person (hold, found), and a phone-width hold with the long Exit B name.
+// hold and found, a person (hold, found), a phone-width hold with the long Exit B name, and checks that
+// a seated player picking a place stands up and walks (sitting, parity/sit).
 import { existsSync, mkdirSync, readdirSync } from 'node:fs'
 import { homedir } from 'node:os'
 import { join, resolve } from 'node:path'
@@ -56,7 +57,7 @@ async function open(browser, opts) {
   // pin hold and FOUND the moment they start: their clock is set far ahead, so it reads as not started
   await page.evaluate(() => {
     window.__game.subscribe((s, p) => {
-      if (s.trackStage !== p.trackStage && (s.trackStage === 'hold' || s.trackStage === 'found')) window.__game.setState({ trackT0: performance.now() + 1e7 })
+      if (!window.__noPin && s.trackStage !== p.trackStage && (s.trackStage === 'hold' || s.trackStage === 'found')) window.__game.setState({ trackT0: performance.now() + 1e7 })
     })
   })
   return page
@@ -120,6 +121,35 @@ try {
   await teleport(near[0], near[1], Math.PI / 2)
   await page.waitForTimeout(2000)
   await trip(page, { kind: 'person', id: 'marcus' }, 'person', ['hold', 'found'])
+
+  // seated → pick a place → stands up and walks there (stages run on their own clock here)
+  await page.evaluate(() => (window.__noPin = true))
+  const seat = await page.evaluate(() => {
+    const [x, , z] = window.__dob.pos()
+    return window.__sit
+      .places()
+      .filter((p) => p.free && p.stand)
+      .sort((a, b) => Math.hypot(a.x - x, a.z - z) - Math.hypot(b.x - x, b.z - z))[0]
+  })
+  if (!seat) fail('no free seat in Raffles Place')
+  await teleport(seat.stand[0], seat.stand[1], seat.yaw)
+  const prompt = () => page.evaluate(() => document.querySelector('.prompt')?.textContent?.replace(/\s+/g, ' ').trim() ?? '')
+  await page.waitForFunction(() => /SIT$/.test(document.querySelector('.prompt')?.textContent?.trim() ?? ''), null, { polling: 200 })
+  await page.keyboard.press('KeyE')
+  await page.waitForFunction(() => /STAND UP$/.test(document.querySelector('.prompt')?.textContent?.replace(/\s+/g, ' ').trim() ?? ''), null, { polling: 200 })
+  await page.waitForTimeout(3000)
+  await shot(page, 'seated-before')
+  const sat = await page.evaluate(() => window.__dob.pos())
+  await page.evaluate((p) => window.__travel.goTo({ kind: 'place', place: p }), exitB)
+  await page.waitForFunction(() => window.__game.getState().trackStage === 'walk', null, { polling: 100 })
+  await page.waitForFunction(([x, z]) => {
+    const [px, , pz] = window.__dob.pos()
+    return Math.hypot(px - x, pz - z) > 2
+  }, [sat[0], sat[2]], { polling: 200 })
+  await shot(page, 'seated-walking')
+  const after = await prompt()
+  if (/STAND UP$/.test(after)) fail(`still seated while walking: prompt "${after}"`)
+  console.log(JSON.stringify({ seated: { seat: [seat.x, seat.z], sat: [sat[0], sat[2]], walkingAt: await page.evaluate(() => window.__dob.pos()), prompt: after } }))
   await page.close()
 
   // a phone: the long place name in the banner

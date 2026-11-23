@@ -32,7 +32,7 @@ let lastCorrect = 0
 let awayAt: { x: number; z: number } | null = null
 let awayWatch: ReturnType<typeof setInterval> | null = null
 const slots = new Map<number, string>()
-let sent = { qx: NaN, qz: NaN, qyaw: NaN, anim: -1 }
+let sent = { qx: NaN, qz: NaN, qyaw: NaN, anim: -1, sit: false }
 
 const ANIM_ID: Record<string, Anim> = { idle: 0, walk: 1, run: 2 }
 
@@ -107,16 +107,17 @@ async function token() {
   return data.session?.access_token ?? ''
 }
 
-/** Send your position when it changed (2 cm, a facing step, or walk/run/idle). */
+/** Send your position when it changed (2 cm, a facing step, walk/run/idle, or sitting down or getting up). */
 function sendPos() {
   if (!ws || ws.readyState !== WebSocket.OPEN || !player.pos) return
   const qx = qPos(player.pos.x)
   const qz = qPos(player.pos.z)
   const qyaw = qYaw(player.facing)
   const anim = ANIM_ID[player.anim] ?? 0
-  if (Math.abs(qx - sent.qx) < 2 && Math.abs(qz - sent.qz) < 2 && qyaw === sent.qyaw && anim === sent.anim) return
-  sent = { qx, qz, qyaw, anim }
-  ws.send(encodePos({ x: player.pos.x, z: player.pos.z, yaw: player.facing, anim }))
+  const sit = player.sit
+  if (Math.abs(qx - sent.qx) < 2 && Math.abs(qz - sent.qz) < 2 && qyaw === sent.qyaw && anim === sent.anim && sit === sent.sit) return
+  sent = { qx, qz, qyaw, anim, sit }
+  ws.send(encodePos({ x: player.pos.x, z: player.pos.z, yaw: player.facing, anim, sit }))
 }
 
 async function connect() {
@@ -153,7 +154,7 @@ async function connect() {
         case Op.Welcome:
           tries = 0
           if (m.tookOver) useGame.getState().showToast('LIVE HERE · YOUR OTHER TAB OR DEVICE IS PAUSED', 'info')
-          sent = { qx: NaN, qz: NaN, qyaw: NaN, anim: -1 }
+          sent = { qx: NaN, qz: NaN, qyaw: NaN, anim: -1, sit: false }
           useNet.setState({ status: 'live' })
           sendPos()
           sender = setInterval(sendPos, 1000 / SEND_HZ)
@@ -183,7 +184,7 @@ async function connect() {
         case Op.Snap:
           for (const en of m.entries) {
             const id = slots.get(en.slot)
-            if (id) pushSample(id, en.x, en.z, en.yaw, en.anim, en.gone)
+            if (id) pushSample(id, en)
           }
           break
         case Op.Count:

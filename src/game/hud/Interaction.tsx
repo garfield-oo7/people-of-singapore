@@ -10,6 +10,7 @@ import { isTyping } from '../player/input'
 import { ConnectBlock, ConnectFlow } from './Connections'
 import { useNet } from '../net/useNet'
 import { districtInfo, placeLabel, type DistrictId } from '../districts/registry'
+import { pressSit, useSit } from '../sit/me'
 
 const byId = (id: string | null) => (id ? getPeople().find((p) => p.id === id) : undefined)
 
@@ -23,6 +24,19 @@ function Prompt({ p, onOpen }: { p: Profile; onOpen: () => void }) {
       <span className="unslant prompt-body">
         <span className="prompt-action">
           <span className="keycap">E</span> VIEW PROFILE
+        </span>
+      </span>
+    </button>
+  )
+}
+
+/** Next to a free seat: sit down; sitting: get up. On touch the prompt is the button. */
+function SitPrompt({ seated }: { seated: boolean }) {
+  return (
+    <button className="prompt prompt--person slant" onClick={pressSit}>
+      <span className="unslant prompt-body">
+        <span className="prompt-action">
+          <span className="keycap">E</span> {seated ? 'STAND UP' : 'SIT'}
         </span>
       </span>
     </button>
@@ -192,6 +206,9 @@ export function Interaction() {
   const openId = useGame((s) => s.openId)
   const openProfile = useGame((s) => s.openProfile)
   const closeProfile = useGame((s) => s.closeProfile)
+  const sitOffer = useSit((s) => !!s.near)
+  const seated = useSit((s) => s.seated)
+  const busy = useGame((s) => s.searchOpen || s.statusOpen || s.connectOpen || s.invitesOpen || s.profileOpen || s.paused || s.portalOpen || !!s.travel)
   const portalPrompt = useGame(
     (s) => s.nearPortal && !s.focusId && !s.openId && !s.searchOpen && !s.statusOpen && !s.connectOpen && !s.invitesOpen && !s.profileOpen && !s.paused && !s.portalOpen && !s.travel && s.trackStage !== 'fly' && s.trackStage !== 'hold',
   )
@@ -201,7 +218,9 @@ export function Interaction() {
       const g = useGame.getState()
       if (g.phase !== 'play' || isTyping(e) || g.searchOpen || g.statusOpen || g.connectOpen || g.invitesOpen || g.profileOpen || g.paused || g.portalOpen || g.travel) return
       if (e.code === 'KeyE' && !e.repeat) {
+        const sit = useSit.getState()
         if (g.openId) g.closeProfile()
+        else if (sit.seated || sit.near) pressSit()
         else if (g.focusId) g.openProfile(g.focusId)
         else if (g.nearPortal && g.trackStage !== 'fly' && g.trackStage !== 'hold') g.setPortalOpen(true)
       }
@@ -217,6 +236,7 @@ export function Interaction() {
   return (
     <>
       {focus && !open && <Prompt p={focus} onOpen={() => openProfile(focus.id)} />}
+      {(sitOffer || seated) && !focus && !open && !busy && <SitPrompt seated={seated} />}
       {portalPrompt && <PortalPrompt onOpen={() => useGame.getState().setPortalOpen(true)} />}
       {open && <Panel key={open.id} p={open} onClose={closeProfile} />}
     </>
