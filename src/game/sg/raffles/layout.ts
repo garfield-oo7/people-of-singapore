@@ -1,5 +1,7 @@
 import { portalColliders, type AABB } from '../../layout'
+import type { Seat } from '../../sit/seat'
 import type { Pt } from '../osm'
+import { towerOverrides } from './overrides'
 import { RAFFLES_OSM } from './osm.generated'
 
 const { buildings, entrances, roads } = RAFFLES_OSM
@@ -9,16 +11,49 @@ export const parkYaw = -0.098
 export function inPark(u: number, v: number): Pt {
   return [-2.5 + u * Math.cos(parkYaw) + v * Math.sin(parkYaw), v * Math.cos(parkYaw) - u * Math.sin(parkYaw)]
 }
-export const lawnBeds = [-9.2, 9.2]
-export const plantedTrees = [-1, 1].flatMap((side) => [-43, -26, -11, 9, 28, 46, 64].map((v) => inPark(side * 14.5, v)))
+// R1, R2, R4 and the overhead R6: leave a cross-path between panels and
+// widen the axial approach into a paved apron at each pavilion entrance.
+export const lawnBeds = [-1, 1].flatMap((side) =>
+  [-1, 1].flatMap((end) => [
+    { u: side * 8.15, v: end * 10.5, width: 12.3, length: 17 },
+    { u: side * 10.25, v: end * 32, width: 8.1, length: 25 },
+  ]),
+)
+// R4/R8 and the NParks tree map show a denser east lawn, with smaller trees near the cross-path.
+export const plantedTrees = [
+  [-11, -36],
+  [-10, -10],
+  [-12, 15],
+  [-10, 39],
+  [12, -11],
+  [8, -5],
+  [5, 10],
+  [12, 9],
+  [12, 27],
+].map(([u, v]) => inPark(u, v))
+export const RAFFLES_SEATS: Seat[] = lawnBeds.map(({ u, v, width, length }) => {
+  // Between entrances people sit facing the axial path. Beside the solid
+  // station walls they face the outer promenade across the lawn edge.
+  const facing = Math.abs(v) > 20 ? Math.sign(u) : -Math.sign(u)
+  const [x, z] = inPark(u + (facing * width) / 2, v)
+  return { x, z, h: 0.51, yaw: parkYaw + (facing * Math.PI) / 2, w: length }
+})
 export const portal = { x: -20, z: 39, face: 1.6 }
-export const visualHeight = (h: number) => Math.min(h, 12) + Math.max(0, h - 12) * 0.38
 export const foot = (k: string) => ['path', 'steps', 'footway', 'pedestrian', 'cycleway', 'corridor', 'crossing'].includes(k)
+
+// The tower starts 16 m above the park. Its recessed rotunda and piers
+// occupy the otherwise open space beneath the curved end (R7 and R13).
+const porticoTower = buildings.find((b) => b.id === 106193388)!
+const porticoCenter = (axis: number) => porticoTower.poly.reduce((sum, p) => sum + p[axis], 0) / porticoTower.poly.length
+const lobbyX = porticoCenter(0),
+  lobbyZ = porticoCenter(1)
+export const lobbyOutline: Pt[] = porticoTower.poly.map(([x, z]) => [lobbyX + (x - lobbyX) * 0.83, lobbyZ + (z - lobbyZ) * 0.83])
+export const porticoColumns = porticoTower.poly.filter(([x]) => x < 32)
 
 // The engine accepts axis-aligned solids. Slice each angled footprint in the
 // playable square so the sloping shopfronts leave their five-foot ways open.
 export const colliders: AABB[] = []
-for (const b of buildings) {
+for (const b of [...buildings, { ...porticoTower, poly: lobbyOutline, minHeight: 0, height: porticoTower.minHeight }]) {
   if (b.minHeight > 2 || pavilionIds.includes(b.id) || b.poly.every((p) => p[1] > 52) || b.poly.every((p) => p[1] < -52)) continue
   for (let z = -52; z < 52; z += 1.5) {
     const cuts = b.poly
@@ -29,7 +64,8 @@ for (const b of buildings) {
       })
       .sort((a, b) => a - b)
     for (let i = 0; i + 1 < cuts.length; i += 2) {
-      if (cuts[i] < 52 && cuts[i + 1] > -52) colliders.push({ min: [cuts[i], 0, z], max: [cuts[i + 1], visualHeight(b.height), z + 1.5] })
+      if (cuts[i] < 52 && cuts[i + 1] > -52)
+        colliders.push({ min: [cuts[i], 0, z], max: [cuts[i + 1], towerOverrides[b.id]?.height ?? b.height, z + 1.5] })
     }
   }
 }
@@ -45,34 +81,24 @@ export const pavilions = pavilionIds.map((id, i) => {
 for (const p of pavilions) colliders.push({ min: [p.x - 4.8, 0, p.z - 9.9], max: [p.x + 4.8, 6.8, p.z + 9.9] })
 colliders.push(...portalColliders(portal.x, portal.z, portal.face))
 
-/** Park coordinates (u across, v along the park) of a world point: inPark's inverse. */
-const toPark = (x: number, z: number): Pt => [(x + 2.5) * Math.cos(parkYaw) - z * Math.sin(parkYaw), (x + 2.5) * Math.sin(parkYaw) + z * Math.cos(parkYaw)]
-/**
- * Covered linkways from the arcade on the park's east edge to each MRT pavilion: on along the arcade's
- * line, then across the park clear of the seats and lamps, to the pavilion's flank. Each is [from, to].
- */
-export const LINKWAYS: [Pt, Pt][] = pavilions.flatMap((p) => {
-  const [u, v] = toPark(p.x, p.z)
-  const north = v > 0
-  const cross = north ? 42 : v
-  return [
-    [inPark(21.4, north ? 21.5 : -14.5), inPark(21.4, cross)],
-    [inPark(21.4, cross), inPark(u + 4.9, cross)],
-  ] as [Pt, Pt][]
-})
-/** The kit Linkway's posts: one row, every ~4.5 m, 0.95 m left of the centreline. */
-for (const [a, b] of LINKWAYS) {
-  const len = Math.hypot(b[0] - a[0], b[1] - a[1])
-  const n = Math.max(1, Math.round(len / 4.5))
-  const [dx, dz] = [(b[0] - a[0]) / len, (b[1] - a[1]) / len]
-  for (let i = 0; i <= n; i++) {
-    const x = a[0] + dx * ((i * len) / n) - dz * 0.95
-    const z = a[1] + dz * ((i * len) / n) + dx * 0.95
-    colliders.push({ min: [x - 0.12, 0, z - 0.12], max: [x + 0.12, 2.9, z + 0.12] })
+// Slice the rotated seat into metre-wide boxes to keep its approach walkable.
+for (const seat of RAFFLES_SEATS) {
+  const count = Math.ceil(seat.w)
+  const step = seat.w / count
+  for (let i = 0; i < count; i++) {
+    const along = (i + 0.5) * step - seat.w / 2
+    const x = seat.x + Math.sin(parkYaw) * along
+    const z = seat.z + Math.cos(parkYaw) * along
+    const dx = Math.cos(parkYaw) * 0.25 + (Math.abs(Math.sin(parkYaw)) * step) / 2
+    const dz = Math.abs(Math.sin(parkYaw)) * 0.25 + (Math.cos(parkYaw) * step) / 2
+    colliders.push({ min: [x - dx, 0, z - dz], max: [x + dx, seat.h, z + dz] })
   }
 }
 for (const [x, z] of plantedTrees) colliders.push({ min: [x - 0.42, 0, z - 0.42], max: [x + 0.42, 3, z + 0.42] })
-colliders.push({ min: [-24.8, 0, 0], max: [-21, 3.2, 6] })
+colliders.push({ min: [-9.7, 0, 1.3], max: [-8.3, 2.6, 2.7] })
+
+for (const [x, z] of porticoColumns) colliders.push({ min: [x - 0.24, 0, z - 0.24], max: [x + 0.24, 16, z + 0.24] })
+colliders.push({ min: [7.94, 0, -23.8], max: [9.46, 1.24, -23] })
 
 const carriageways = roads
   .filter((r) => !foot(r.kind))
@@ -82,14 +108,11 @@ const carriageways = roads
       return { a, b, dx: x - a, dz: z - b, r: r.width / 2 }
     }),
   )
-  .filter(
-    (s) =>
-      Math.min(s.a, s.a + s.dx) < 52 && Math.max(s.a, s.a + s.dx) > -52 && Math.min(s.b, s.b + s.dz) < 52 && Math.max(s.b, s.b + s.dz) > -52,
-  )
+  .filter((s) => Math.min(s.a, s.a + s.dx) < 52 && Math.max(s.a, s.a + s.dx) > -52 && Math.min(s.b, s.b + s.dz) < 52 && Math.max(s.b, s.b + s.dz) > -52)
 export function surface(x: number, z: number) {
   const u = (x + 2.5) * Math.cos(parkYaw) - z * Math.sin(parkYaw)
   const v = (x + 2.5) * Math.sin(parkYaw) + z * Math.cos(parkYaw)
-  if (Math.abs(Math.abs(u) - 5.25) < 3.54 && lawnBeds.some((c) => Math.abs(v - c) < 7.5)) return 'grass'
+  if (lawnBeds.some((b) => Math.abs(u - b.u) < b.width / 2 && Math.abs(v - b.v) < b.length / 2)) return 'grass'
   for (const s of carriageways) {
     const t = Math.min(1, Math.max(0, ((x - s.a) * s.dx + (z - s.b) * s.dz) / (s.dx * s.dx + s.dz * s.dz || 1)))
     if (Math.hypot(x - s.a - t * s.dx, z - s.b - t * s.dz) < s.r) return 'asphalt'

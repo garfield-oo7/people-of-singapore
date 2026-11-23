@@ -1,0 +1,31 @@
+import { R } from './palette'
+
+// Dossier R8–R13. These keys are OSM building-part IDs; podium 407705492
+// carries the park frontage of the enclosing six-storey outline 171999293.
+type Finish = 'punched' | 'glass' | 'bands' | 'granite' | 'podium' | 'stone' | 'screen'
+type Tower = { finish: Finish; color: string; height?: number }
+export const towerOverrides: Record<number, Tower | undefined> = {
+  325793773: { finish: 'punched', color: R.ALUMINIUM, height: 280 },
+  325793737: { finish: 'punched', color: R.ALUMINIUM },
+  407705559: { finish: 'glass', color: R.DARK_GLASS },
+  407705505: { finish: 'glass', color: R.DARK_GLASS },
+  // OneMap 3D measuredheight, checked 2026-11-24: 210.011 m; OSM lists 190 m.
+  46595418: { finish: 'glass', color: R.BLUE_GLASS, height: 210 },
+  // The Arcade's tower part within OSM outline 171999284. OneMap 3D measuredheight, checked 2026-11-24: 83.819 m.
+  172915362: { finish: 'screen', color: R.PAVILION_IVORY, height: 84 },
+  106193388: { finish: 'bands', color: R.ALUMINIUM },
+  407705571: { finish: 'granite', color: R.DARK_GLASS },
+  46595387: { finish: 'glass', color: R.SEA_GLASS },
+  172915346: { finish: 'glass', color: R.SEA_GLASS },
+  407705492: { finish: 'podium', color: R.ALUMINIUM, height: 26 },
+}
+
+// R12 and OSM relations 14314582/14314584: stepped grey granite shafts.
+for (const id of [
+  335167781, 335167782, 335167783, 335167784, 335167785, 335167786, 335167790, 335167795, 335167796, 335167797, 335167805, 335167807, 335167809, 335167812,
+  335167813, 335167814, 335167815, 335167816, 335167817, 335167818, 335167819, 335167820, 335167821, 335167822, 335167823, 335167824, 335167825, 335167826,
+  1075244649, 1075244650, 1479638475, 1566728320, 1566728321, 1566728322, 1566728323, 1566728324, 1566728325, 1566728326, 1566728327, 1566728328,
+  1566728333, 1566728334, 1566728335,
+])
+  towerOverrides[id] = { finish: 'stone', color: R.UOB_STONE }
+for (const id of [463857990, 463857991, 463857992]) towerOverrides[id] = { finish: 'glass', color: R.DARK_GLASS }

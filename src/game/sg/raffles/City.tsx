@@ -5,12 +5,13 @@ import { useMemo, useEffect } from 'react'
 import { lights } from '../../materials'
 import type { OsmBuilding, Pt } from '../osm'
 import { RAFFLES_OSM } from './osm.generated'
-import { foot, pavilionIds, visualHeight } from './layout'
+import { foot, lobbyOutline, pavilionIds, porticoColumns } from './layout'
 import { R } from './palette'
+import { towerOverrides } from './overrides'
 
 const { areas, buildings, roads } = RAFFLES_OSM
 /** Boat Quay's shophouse row on the river */
-const onQuay = (b: OsmBuilding) => b.street === 'Boat Quay'
+const onQuay = (b: OsmBuilding) => ['boat quay', 'circular road', 'circuilar road'].includes(b.street?.toLowerCase() ?? '')
 
 // UVs measure bays and storeys. All towers share one shader, including the
 // night windows. Their spandrels, columns and ceiling lights cost no meshes.
@@ -19,10 +20,10 @@ function curtainWall() {
   m.onBeforeCompile = (shader) => {
     shader.uniforms.night = lights
     shader.vertexShader = shader.vertexShader
-      .replace('#include <common>', '#include <common>\nvarying vec2 bay; varying vec3 world;')
-      .replace('#include <begin_vertex>', '#include <begin_vertex>\nbay=uv; world=position;')
+      .replace('#include <common>', '#include <common>\nattribute float facade; varying vec2 bay; varying vec3 world; varying float skin;')
+      .replace('#include <begin_vertex>', '#include <begin_vertex>\nbay=uv; world=position; skin=facade;')
     shader.fragmentShader = shader.fragmentShader
-      .replace('#include <common>', '#include <common>\nuniform float night; varying vec2 bay; varying vec3 world;')
+      .replace('#include <common>', '#include <common>\nuniform float night; varying vec2 bay; varying vec3 world; varying float skin;')
       .replace(
         '#include <color_fragment>',
         `#include <color_fragment>
@@ -32,18 +33,35 @@ function curtainWall() {
           vec2 aa=clamp(fwidth(bay),.002,.16);
           float frame=smoothstep(.055-aa.x,.055+aa.x,min(cell.x,1.-cell.x));
           float horizontal=smoothstep(.17-aa.y,.17+aa.y,cell.y)*(1.-smoothstep(.94-aa.y,.94+aa.y,cell.y));
+          if(abs(skin-1.)<.25) {
+            frame=smoothstep(.17-aa.x,.17+aa.x,min(cell.x,1.-cell.x));
+            horizontal=smoothstep(.24-aa.y,.24+aa.y,min(cell.y,1.-cell.y));
+          }
+          if(abs(skin-2.)<.25) frame=1.;
+          if(abs(skin-3.)<.25) horizontal=1.-smoothstep(.94-aa.y,.94+aa.y,cell.y);
+          if(abs(skin-5.)<.25) {
+            float diamond=abs(cell.x-.5)+abs(cell.y-.5)*.65;
+            frame=1.-smoothstep(.34-aa.x,.34+aa.x,diamond);
+            horizontal=1.;
+          }
           pane=frame*horizontal;
-          float stack=fract(sin(dot(floor(bay*vec2(.333,1.)),vec2(12.7,78.1)))*4578.14);
+          float stack=fract(sin(dot(floor(bay*vec2(.16,1.)),vec2(12.7,78.1)))*4578.14);
           float reflection= .5+.5*sin(world.x*.13+world.z*.11+world.y*.055);
           vec3 glass=mix(vec3(.065,.14,.17),diffuseColor.rgb*.9,reflection*.68+stack*.2);
           float sill=smoothstep(.85,.94,cell.y)*.1;
           diffuseColor.rgb=mix(diffuseColor.rgb,glass + sill,pane);
-          lit=smoothstep(.56,.62,stack)*pane;
+          lit=smoothstep(.23,.32,stack)*pane;
+          if(abs(skin-4.)<.25) {
+            float shutter=smoothstep(.16,.2,min(cell.x,1.-cell.x))*smoothstep(.15,.21,min(cell.y,1.-cell.y));
+            float slat=.76+.18*smoothstep(.1,.35,fract(cell.y*12.));
+            diffuseColor.rgb=mix(vColor.rgb,vColor.rgb*vec3(.33,.49,.40)*slat,shutter);
+            lit=0.;
+          }
         }`,
       )
       .replace(
         '#include <emissivemap_fragment>',
-        '#include <emissivemap_fragment>\ntotalEmissiveRadiance+=night*lit*mix(vec3(.33,.42,.40),vec3(.88,.53,.23),fract(floor(bay.y)*.381));',
+        '#include <emissivemap_fragment>\ntotalEmissiveRadiance+=night*lit*mix(vec3(.58,.52,.42),vec3(.92,.77,.56),fract(floor(bay.y)*.381));',
       )
   }
   return m
@@ -53,7 +71,10 @@ class Faces {
   xyz: number[] = []
   colors: number[] = []
   uv: number[] = []
+  skin = 0
+  skins: number[] = []
   tri(a: number[], b: number[], c: number[], color: THREE.Color, uv = [0, -1, 0, -1, 0, -1]) {
+    this.skins.push(this.skin, this.skin, this.skin)
     this.xyz.push(...a, ...b, ...c)
     this.colors.push(...color.toArray(), ...color.toArray(), ...color.toArray())
     this.uv.push(...uv)
@@ -66,10 +87,48 @@ class Faces {
       this.tri([p[a][0], y, p[a][1]], [p[b][0], y, p[b][1]], [p[d][0], y, p[d][1]], c)
     }
   }
+  // The longest party wall runs inland. Split the roof across it at
+  // mid-depth so the ridge and both eaves follow the quay.
+  pitchedRoof(ring: Pt[], eaves: number, ridge: number, color: THREE.Color) {
+    const edges = ring.map(([x, z], i) => new THREE.Vector2(ring[(i + 1) % ring.length][0] - x, ring[(i + 1) % ring.length][1] - z))
+    const axis = edges.reduce((a, b) => (a.lengthSq() > b.lengthSq() ? a : b)).normalize()
+    const along = ([x, z]: Pt) => x * axis.x + z * axis.y
+    const offsets = ring.map(along),
+      min = Math.min(...offsets),
+      max = Math.max(...offsets)
+    const mid = (min + max) / 2
+    const height = (p: Pt) => eaves + (ridge - eaves) * (1 - Math.abs(along(p) - mid) / (mid - min))
+    for (const side of [-1, 1]) {
+      const face: Pt[] = []
+      ring.forEach((p, i) => {
+        const q = ring[(i + 1) % ring.length],
+          a = along(p) - mid,
+          b = along(q) - mid
+        if (side * a >= 0) face.push(p)
+        if (a * b < 0) {
+          const t = a / (a - b)
+          face.push([p[0] + t * (q[0] - p[0]), p[1] + t * (q[1] - p[1])])
+        }
+      })
+      const vertices = face.map((p) => [p[0], height(p), p[1]])
+      for (const [a, b, c] of THREE.ShapeUtils.triangulateShape(
+        face.map(([x, z]) => new THREE.Vector2(x, -z)),
+        [],
+      ))
+        this.tri(vertices[a], vertices[b], vertices[c], color)
+      face.forEach((p, i) => {
+        const j = (i + 1) % face.length
+        if (Math.abs(along(p) - mid) < 0.001 && Math.abs(along(face[j]) - mid) < 0.001) return
+        this.tri([p[0], eaves, p[1]], [face[j][0], eaves, face[j][1]], vertices[j], color)
+        this.tri([p[0], eaves, p[1]], vertices[j], vertices[i], color)
+      })
+    }
+  }
   geometry() {
     const g = new THREE.BufferGeometry()
     g.setAttribute('position', new THREE.Float32BufferAttribute(this.xyz, 3))
     g.setAttribute('color', new THREE.Float32BufferAttribute(this.colors, 3))
+    g.setAttribute('facade', new THREE.Float32BufferAttribute(this.skins, 1))
     g.setAttribute('uv', new THREE.Float32BufferAttribute(this.uv, 2))
     g.computeVertexNormals()
     return g
@@ -81,10 +140,9 @@ function makeCity() {
   const batches = new Map<string, Faces>()
   const terrain = new Faces()
   for (const b of buildings) {
-    // This five-storey part sits entirely inside the separately mapped six-storey podium.
-    if (pavilionIds.includes(b.id) || b.id === 407705492) continue
+    if (pavilionIds.includes(b.id)) continue
     const p = b.poly,
-    quay = onQuay(b),
+      quay = onQuay(b),
       cx = p.reduce((s, v) => s + v[0], 0) / p.length,
       cz = p.reduce((s, v) => s + v[1], 0) / p.length
     const cell = Math.floor(cx / 120) + ',' + Math.floor(cz / 120)
@@ -92,8 +150,14 @@ function makeCity() {
     batches.set(cell, batch)
     const color = new THREE.Color((quay ? pastel : stone)[b.id % (quay ? pastel : stone).length])
     if (b.colour && !quay) color.lerp(new THREE.Color(b.colour), 0.55)
-    const top = visualHeight(b.height),
-      bottom = visualHeight(b.minHeight)
+    const override = towerOverrides[b.id]
+    if (override) color.set(override.color)
+    batch.skin =
+      override?.finish === 'punched' || override?.finish === 'stone' ? 1 : override?.finish === 'bands' ? 2 : override?.finish === 'glass' ? 3 : 0
+    if (quay) batch.skin = 4
+    if (override?.finish === 'screen') batch.skin = 5
+    const top = override?.height ?? b.height,
+      bottom = b.minHeight
     const winding = THREE.ShapeUtils.isClockWise(p.map(([x, z]) => new THREE.Vector2(x, z)))
     const ring = winding ? p : [...p].reverse()
     const inset = (s: number): Pt[] => ring.map(([x, z]) => [cx + (x - cx) * s, cz + (z - cz) * s])
@@ -116,46 +180,79 @@ function makeCity() {
     }
     const trim = color.clone().multiplyScalar(1.12)
     const wallTop = Math.max(bottom, top - (quay ? 1.7 : 0.55))
-    band(ring, ring, bottom, wallTop, color, true)
-    // Slender projecting fins emphasise the triangular tower's split crown.
-    // Each fin uses the same batch as the shaft, including its bevelled tip.
-    if ([325793737, 325793773, 46595418].includes(b.id)) {
+    let upper = ring
+    if (override?.finish === 'granite') {
+      band(ring, ring, bottom, 67, new THREE.Color(R.ROSE_GRANITE), true)
+      upper = inset(0.9)
+      band(ring, upper, 67, wallTop, color, true)
+    } else {
+      band(ring, ring, bottom, wallTop, color, true)
+    }
+    if (override?.finish === 'bands') {
+      // The curved west end continues down to a recessed glass rotunda.
+      const lobby = winding ? lobbyOutline : [...lobbyOutline].reverse()
+      band(lobby, lobby, 0, bottom, new THREE.Color(R.SEA_GLASS), true)
+      for (const [x, z] of porticoColumns) {
+        const pier: Pt[] = [
+          [x - 0.24, z - 0.24],
+          [x - 0.24, z + 0.24],
+          [x + 0.24, z + 0.24],
+          [x + 0.24, z - 0.24],
+        ]
+        band(pier, pier, 0, bottom, trim)
+      }
+      const rim = inset(1.025)
+      band(rim, rim, top - 0.6, top, trim)
       for (let i = 0; i < ring.length; i++) {
+        const j = (i + 1) % ring.length
         const [x, z] = ring[i],
-          [ex, ez] = ring[(i + 1) % ring.length]
-        const length = Math.hypot(ex - x, ez - z)
-        const dx = (ex - x) / length,
-          dz = (ez - z) / length
-        const count = Math.floor(length / 5.5)
-        for (let j = 0; j < count; j++) {
-          const t = (j + 0.5) / count,
-            fx = x + t * (ex - x),
-            fz = z + t * (ez - z)
+          [ex, ez] = ring[j]
+        if (x > 40) continue
+        for (const t of [0, 0.5]) {
+          const fx = x + (ex - x) * t,
+            fz = z + (ez - z) * t
           const rib: Pt[] = [
-            [fx - dx * 0.2, fz - dz * 0.2],
-            [fx - dz * 0.54 - dx * 0.13, fz + dx * 0.54 - dz * 0.13],
-            [fx - dz * 0.54 + dx * 0.13, fz + dx * 0.54 + dz * 0.13],
-            [fx + dx * 0.2, fz + dz * 0.2],
+            [fx, fz],
+            [fx + 0.24, fz],
+            [fx + 0.24 + (cx - fx) * 0.2, fz + (cz - fz) * 0.2],
+            [fx + (cx - fx) * 0.2, fz + (cz - fz) * 0.2],
           ]
-          band(rib, rib, Math.max(bottom, 8), wallTop, trim)
-          batch.roof(rib, wallTop, trim)
+          band(rib, rib, top, top + 1.85, trim)
+          batch.roof(rib, top + 1.85, trim)
         }
       }
     }
-    // Two bands stand proud of each tall office shaft. The upper cornice and
-    // the intermediate plant room break the silhouette even at grazing angles.
-    if (b.height > 85 && bottom < 12 && p.length >= 4) {
-      const extended = inset(1.018)
-      for (const y of [top * 0.52, top - 2.1]) {
-        if (y <= bottom + 0.5) continue
-        band(ring, extended, y, y + 0.13, trim)
-        band(extended, extended, y + 0.13, y + 0.56, trim)
-        band(extended, ring, y + 0.56, y + 0.64, trim)
+    if (override?.finish === 'podium') {
+      // R8: the long east-facing edge carries the shopfronts and glass V.
+      for (let i = 0; i < ring.length; i++) {
+        const [x, z] = ring[i],
+          [ex, ez] = ring[(i + 1) % ring.length]
+        if (Math.abs(ez - z) < 65 || x < -40 || ex < -40) continue
+        const at = (t: number, y: number, out: number) => [x + (ex - x) * t + out, y, z + (ez - z) * t]
+        const shop = new THREE.Color(R.SEA_GLASS)
+        const front = [at(0, 0, 0.08), at(1, 0, 0.08), at(1, 3.9, 0.08), at(0, 3.9, 0.08)]
+        batch.tri(front[0], front[1], front[2], shop, [0, 0, 28, 0, 28, 1])
+        batch.tri(front[0], front[2], front[3], shop, [0, 0, 28, 1, 0, 1])
+        const green = new THREE.Color(R.PODIUM_GLASS)
+        batch.tri(at(0.18, 23, 0.12), at(0.5, 4.4, 0.12), at(0.82, 23, 0.12), green)
+        batch.tri(at(0.82, 23, 0.12), at(0.5, 4.4, 0.12), at(0.18, 23, 0.12), green)
+        const awning: Pt[] = [
+          [x, z],
+          [ex, ez],
+          [ex + 2.5, ez],
+          [x + 2.5, z],
+        ]
+        batch.roof(awning, 4.2, trim)
+        band(awning, awning, 3.9, 4.2, trim)
       }
     }
-    const cap = inset(quay ? 0.76 : 0.985)
-    band(ring, cap, wallTop, top, quay ? new THREE.Color(R.QUAY_ROOF) : trim)
-    batch.roof(cap, top, quay ? new THREE.Color(R.QUAY_ROOF_TOP) : trim)
+    if (quay) {
+      batch.pitchedRoof(ring, wallTop, top, new THREE.Color(R.QUAY_ROOF))
+    } else {
+      const cap = upper !== ring ? upper : inset(0.985)
+      band(upper, cap, wallTop, top, trim)
+      batch.roof(cap, top, trim)
+    }
   }
   for (const a of areas) terrain.roof(a.poly, a.kind === 'water' ? 0.08 : 0.015, new THREE.Color(a.kind === 'water' ? R.RIVER : R.LAWN))
   for (const r of roads) {

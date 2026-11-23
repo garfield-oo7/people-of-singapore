@@ -1,0 +1,20 @@
+import { describe, expect, it } from 'vitest'
+import { colliders, RAFFLES_SEATS } from './layout'
+
+describe('Raffles Place seat walls', () => {
+  it('supports every sitting position across each wall and leaves room to approach from the path', () => {
+    expect(RAFFLES_SEATS.length).toBeGreaterThan(0)
+    for (const seat of RAFFLES_SEATS) {
+      const slots = Math.floor(seat.w / 0.6)
+      for (let i = 0; i < slots; i++) {
+        const along = (i + 0.5) * (seat.w / slots) - seat.w / 2
+        const x = seat.x + Math.cos(seat.yaw) * along
+        const z = seat.z - Math.sin(seat.yaw) * along
+        const covers = (px: number, pz: number, height: number) =>
+          colliders.some((b) => px >= b.min[0] && px <= b.max[0] && pz >= b.min[2] && pz <= b.max[2] && height >= b.min[1] && height <= b.max[1])
+        expect(covers(x, z, seat.h)).toBe(true)
+        expect(covers(x + Math.sin(seat.yaw) * 0.8, z + Math.cos(seat.yaw) * 0.8, 0.35)).toBe(false)
+      }
+    }
+  })
+})
