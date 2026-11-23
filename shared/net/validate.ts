@@ -1,4 +1,4 @@
-import { BOUNDS, BURST_S, MOVE_SLACK, RUN, SPEED_TOL, type RoomDistrict } from './config'
+import { BURST_S, inWalk, MOVE_SLACK, RUN, SPEED_TOL, type RoomDistrict } from './config'
 
 // The room's movement check (CLAUDE.md Phase 8A). A distance budget that refills at the fastest tolerated
 // speed: lag bursts (several moves arriving at once) spend saved-up budget, but flooding small steps can't
@@ -10,7 +10,7 @@ const RATE = RUN * SPEED_TOL
 const CAP = RATE * BURST_S + MOVE_SLACK
 
 export const inBounds = (district: RoomDistrict, x: number, z: number) =>
-  Number.isFinite(x) && Number.isFinite(z) && Math.abs(x) <= BOUNDS[district] && Math.abs(z) <= BOUNDS[district]
+  Number.isFinite(x) && Number.isFinite(z) && inWalk(district, x, z)
 
 /** The first position after joining may be anywhere in bounds (spawn, or arriving from the portal). */
 export function firstMove(district: RoomDistrict, x: number, z: number, t: number): MoveState | null {
