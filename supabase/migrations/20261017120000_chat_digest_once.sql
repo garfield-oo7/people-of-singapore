@@ -1,4 +1,4 @@
--- People of Bengaluru — CHAT DIGEST: one email per batch of unread messages (CLAUDE.md 5G)
+-- People of Singapore — CHAT DIGEST: one email per batch of unread messages (CLAUDE.md 5G)
 -- Bug: chat_digest_due() re-sent "X sent you a message" every 6 hours for as long as the messages
 -- stayed unread (up to 7 days), about the same old messages. Now a chat is due only when a message
 -- arrived after the last email (and still at most once per 6 hours). Safe to re-run.

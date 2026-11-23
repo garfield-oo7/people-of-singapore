@@ -7,7 +7,7 @@
 --   (cat supabase/schema.header.sql; for f in supabase/migrations/*.sql; do echo; echo "-- ==== $f"; cat "$f"; done) > supabase/schema.sql
 
 -- ==== supabase/migrations/20261003193000_profiles.sql
--- Designers of Bengaluru — player profiles
+-- People of Singapore — player profiles
 -- One row per signed-in person. New profiles start 'pending'; an admin flips
 -- status to 'approved' (Supabase table editor) before anyone else can see them.
 
@@ -16,7 +16,7 @@ create table if not exists public.profiles (
   name          text not null check (char_length(name) between 2 and 40),
   role          text not null check (char_length(role) between 2 and 60),
   company       text check (char_length(company) <= 60),
-  location      text not null default 'Koramangala' check (char_length(location) <= 40),
+  location      text not null default 'Tanjong Pagar' check (char_length(location) <= 40),
   building      text check (char_length(building) <= 80),
   previously    text check (char_length(previously) <= 80),
   open_to_work  boolean not null default false,
@@ -74,7 +74,7 @@ create trigger profiles_touch before update on public.profiles
   for each row execute function public.touch_profile();
 
 -- ==== supabase/migrations/20261003193100_access.sql
--- Designers of Bengaluru — THE GATE (CLAUDE.md Phase 5D-B)
+-- People of Singapore — THE GATE (CLAUDE.md Phase 5D-B)
 -- Being visible is earned: an invite code (instant, no review) or a reviewed application.
 -- This migration adds invite codes, access settings and the two server functions the
 -- gate calls. Payments (5D-C) and the review queue (5D-D) come later.
@@ -120,7 +120,7 @@ alter table public.profiles add constraint profiles_status_check
 -- ---------------------------------------------------------------------------
 
 create table if not exists public.invites (
-  code        text primary key check (code ~ '^BLR-[A-Z0-9]{6}$'),
+  code        text primary key check (code ~ '^SGP-[A-Z0-9]{6}$'),
   -- null = a founder code made by the admin
   owner       uuid references auth.users (id) on delete cascade,
   state       text not null default 'available' check (state in ('available', 'sent', 'used', 'revoked')),
@@ -150,7 +150,7 @@ declare
   c text;
 begin
   loop
-    c := 'BLR-';
+    c := 'SGP-';
     for i in 1..6 loop
       c := c || substr(alphabet, 1 + floor(random() * length(alphabet))::int, 1);
     end loop;
@@ -206,7 +206,7 @@ begin
   return jsonb_build_object(
     'state', 'ok',
     'inviter_name', coalesce(who.name, 'The founders'),
-    'inviter_role', coalesce(who.role, 'Designers of Bengaluru')
+    'inviter_role', coalesce(who.role, 'People of Singapore')
   );
 end $$;
 
@@ -240,7 +240,7 @@ begin
     p_profile ->> 'name',
     p_profile ->> 'role',
     nullif(p_profile ->> 'company', ''),
-    coalesce(nullif(p_profile ->> 'location', ''), 'Koramangala'),
+    coalesce(nullif(p_profile ->> 'location', ''), 'Tanjong Pagar'),
     nullif(p_profile ->> 'building', ''),
     nullif(p_profile ->> 'previously', ''),
     coalesce((p_profile ->> 'open_to_work')::boolean, false),
@@ -294,10 +294,10 @@ end $$;
 -- Make 5 founder codes (no owner):        select public.issue_invites(null, 5);
 -- See every code and its state:           select code, owner, state, sent_at, used_at from public.invites order by created_at desc;
 -- See your own codes:                     select code, state from public.invites where owner = (select id from auth.users where email = 'you@example.com');
--- Revoke a code:                          update public.invites set state = 'revoked' where code = 'BLR-XXXXXX';
+-- Revoke a code:                          update public.invites set state = 'revoked' where code = 'SGP-XXXXXX';
 
 -- ==== supabase/migrations/20261006175948_applications.sql
--- Designers of Bengaluru — APPLY TO JOIN (CLAUDE.md Phase 5E-A)
+-- People of Singapore — APPLY TO JOIN (CLAUDE.md Phase 5E-A)
 -- The paid way in. An applicant builds their profile, answers four questions, and the
 -- application is saved here BEFORE payment. Payment (Dodo) and the admin review page come
 -- in 5E-B; this migration already has the columns and states they need.
@@ -460,7 +460,7 @@ grant execute on function public.submit_application(jsonb, jsonb) to authenticat
 -- See the applications:       select created_at, email, status, profile ->> 'name' as name, why, want, bring, show_link from public.applications order by created_at desc;
 
 -- ==== supabase/migrations/20261006181812_payments_review.sql
--- Designers of Bengaluru — PAYMENT (DODO) + ADMIN REVIEW (CLAUDE.md Phase 5E-B)
+-- People of Singapore — PAYMENT (DODO) + ADMIN REVIEW (CLAUDE.md Phase 5E-B)
 -- Dodo Payments takes the application fee; a reviewer (public.admins) accepts or
 -- rejects + refunds. Payment and refund states are written by the server only
 -- (src/app/api/*, with the secret key) after Dodo confirms them — never by the client.
@@ -511,7 +511,7 @@ begin
     p ->> 'name',
     p ->> 'role',
     nullif(p ->> 'company', ''),
-    coalesce(nullif(p ->> 'location', ''), 'Koramangala'),
+    coalesce(nullif(p ->> 'location', ''), 'Tanjong Pagar'),
     nullif(p ->> 'building', ''),
     nullif(p ->> 'previously', ''),
     coalesce((p ->> 'open_to_work')::boolean, false),
@@ -544,7 +544,7 @@ end $$;
 grant execute on function public.approve_application(uuid, text) to authenticated;
 
 -- ==== supabase/migrations/20261007000000_status.sql
--- Designers of Bengaluru — STATUS (CLAUDE.md Phase 5F-B)
+-- People of Singapore — STATUS (CLAUDE.md Phase 5F-B)
 -- A short line + an emoji above your head: who's open to being approached, and
 -- something to say. Called "note" here because profiles.status is already approval.
 --
@@ -590,7 +590,7 @@ grant execute on function public.admin_clear_status(uuid) to authenticated;
 --                             note_expires_at = null where name = 'THEIR NAME';
 
 -- ==== supabase/migrations/20261007110614_connections.sql
--- People of Bengaluru — CONNECT (CLAUDE.md Phase 5G)
+-- People of Singapore — CONNECT (CLAUDE.md Phase 5G)
 -- Discovery → Intent → Mutual match → Introduction → Take it from here.
 --
 -- contacts:    one preferred contact per member. Only the owner can read or write it directly;
@@ -849,7 +849,7 @@ grant execute on function public.send_connect(uuid, text), public.respond_connec
 revoke execute on function public.expire_connections(uuid, uuid) from authenticated;
 
 -- ==== supabase/migrations/20261008102020_invites.sql
--- People of Bengaluru — YOUR INVITES (CLAUDE.md Phase 5D, spec docs/superpowers/specs/2026-10-08-invite-flow-design.md)
+-- People of Singapore — YOUR INVITES (CLAUDE.md Phase 5D, spec docs/superpowers/specs/2026-10-08-invite-flow-design.md)
 -- Members turn a code into a link (marked sent, 30-day clock), see who joined, and get a fresh code
 -- back when a link goes unused. An expired code stays dead: check_invite keeps answering 'expired'.
 --
@@ -963,11 +963,11 @@ grant execute on function public.my_invites() to authenticated;
 -- ---------------------------------------------------------------------------
 -- Admin cheatsheet
 -- ---------------------------------------------------------------------------
--- Test renewal: update public.invites set sent_at = now() - interval '31 days' where code = 'BLR-XXXXXX';
+-- Test renewal: update public.invites set sent_at = now() - interval '31 days' where code = 'SGP-XXXXXX';
 --               then open YOUR INVITES as that member (or: select public.my_invites(); as them).
 
 -- ==== supabase/migrations/20261010022208_connect_note.sql
--- People of Bengaluru — CONNECT: an optional note on a request (CLAUDE.md Phase 5G)
+-- People of Singapore — CONNECT: an optional note on a request (CLAUDE.md Phase 5G)
 -- One line from the sender (≤ 200 characters), shown to the person asked: in the city and in the
 -- request email. Still no chat: it is sent once, with the request, and never replied to.
 --
@@ -1074,7 +1074,7 @@ language sql stable security definer set search_path = public as $$
 $$;
 
 -- ==== supabase/migrations/20261011080848_chat_phase_a.sql
--- People of Bengaluru — CHAT (CLAUDE.md Phase 5G): a match opens a 1:1 chat inside the city,
+-- People of Singapore — CHAT (CLAUDE.md Phase 5G): a match opens a 1:1 chat inside the city,
 -- replacing the contact handoff. Only matched members can write; unmatch or block deletes the
 -- thread for both; admins never read threads, only what someone reported.
 --
@@ -1550,7 +1550,7 @@ revoke all on public.blocks, public.messages from anon, authenticated;
 revoke insert, update, delete on public.reports from anon, authenticated;
 
 -- ==== supabase/migrations/20261011182137_api_grants.sql
--- People of Bengaluru — who may touch what through the API, written down.
+-- People of Singapore — who may touch what through the API, written down.
 -- Projects created before late 2026 (production) gave anon / authenticated / service_role broad access
 -- to every new table by default; newer ones (the staging branch) give none. Row-level security still
 -- decides which rows; these grants only say which tables and functions each role may reach at all.
@@ -1577,7 +1577,7 @@ grant insert, update on public.member_settings to authenticated;
 -- connections, messages, blocks and admins stay closed: only the security-definer functions touch them
 
 -- ==== supabase/migrations/20261012000000_drop_contacts.sql
--- People of Bengaluru — CHAT, PHASE B (CLAUDE.md Phase 5G). Run ONLY after production (main) runs the
+-- People of Singapore — CHAT, PHASE B (CLAUDE.md Phase 5G). Run ONLY after production (main) runs the
 -- chat code: the old site still reads contacts and calls the old connect functions.
 -- Deletes every saved contact (WhatsApp numbers, handles): chat replaced the handoff, so we stop holding them.
 --
@@ -1592,7 +1592,7 @@ drop table if exists public.contacts;
 drop function if exists public.valid_contact(text, text);
 
 -- ==== supabase/migrations/20261013121743_admin_invites.sql
--- People of Bengaluru — FOUNDER INVITES IN /admin (CLAUDE.md Phase 5D). Admins mint founder codes
+-- People of Singapore — FOUNDER INVITES IN /admin (CLAUDE.md Phase 5D). Admins mint founder codes
 -- (no owner) in batches with a label, see each one's state and who joined with it, rename the label
 -- (who it went to) and revoke a code that hasn't been used. Every function checks is_admin() itself.
 --
@@ -1659,7 +1659,7 @@ grant execute on function
 to authenticated;
 
 -- ==== supabase/migrations/20261013160000_application_whatsapp.sql
--- People of Bengaluru — an optional WhatsApp number on the application (CLAUDE.md 5E).
+-- People of Singapore — an optional WhatsApp number on the application (CLAUDE.md 5E).
 -- Asked on the email step of Apply to join, so a reviewer can reach the applicant. It lives only on the
 -- application (applicant + admins can read it, same RLS as the answers); it is never copied to the profile
 -- and never shown in the city.
@@ -1739,7 +1739,7 @@ revoke execute on function public.submit_application(jsonb, jsonb) from public, 
 grant execute on function public.submit_application(jsonb, jsonb) to authenticated;
 
 -- ==== supabase/migrations/20261013170000_application_one_question.sql
--- People of Bengaluru — the application asks one question now (CLAUDE.md 5E): WHY HERE?
+-- People of Singapore — the application asks one question now (CLAUDE.md 5E): WHY HERE?
 -- The other three (looking for, will bring, show us one thing) are gone: their columns are dropped
 -- (existing answers in them are deleted) and submit_application no longer writes them.
 --
@@ -1813,7 +1813,7 @@ revoke execute on function public.submit_application(jsonb, jsonb) from public, 
 grant execute on function public.submit_application(jsonb, jsonb) to authenticated;
 
 -- ==== supabase/migrations/20261014120000_application_without_signin.sql
--- People of Bengaluru — APPLY WITHOUT SIGNING IN (CLAUDE.md Phase 5E, while applications are free)
+-- People of Singapore — APPLY WITHOUT SIGNING IN (CLAUDE.md Phase 5E, while applications are free)
 -- With no payment there is nothing to tie to a verified account, so the applicant no longer confirms
 -- their email first. /api/apply/submit (service role) finds or creates the account for that email and
 -- puts the application straight into the review queue. The magic link comes later, to sign in once approved.
@@ -1874,7 +1874,7 @@ revoke execute on function public.submit_application_for(text, jsonb, jsonb) fro
 grant execute on function public.submit_application_for(text, jsonb, jsonb) to service_role;
 
 -- ==== supabase/migrations/20261017090000_check_invite_name.sql
--- People of Bengaluru — founder codes vouch as "People of Bengaluru" (was "Designers of Bengaluru").
+-- People of Singapore — founder codes vouch as "People of Singapore".
 -- check_invite() unchanged otherwise. Safe to re-run.
 
 create or replace function public.check_invite(p_code text) returns jsonb
@@ -1893,14 +1893,14 @@ begin
   return jsonb_build_object(
     'state', 'ok',
     'inviter_name', coalesce(who.name, 'The founders'),
-    'inviter_role', coalesce(who.role, 'People of Bengaluru')
+    'inviter_role', coalesce(who.role, 'People of Singapore')
   );
 end $$;
 
 grant execute on function public.check_invite(text) to anon, authenticated;
 
 -- ==== supabase/migrations/20261017120000_chat_digest_once.sql
--- People of Bengaluru — CHAT DIGEST: one email per batch of unread messages (CLAUDE.md 5G)
+-- People of Singapore — CHAT DIGEST: one email per batch of unread messages (CLAUDE.md 5G)
 -- Bug: chat_digest_due() re-sent "X sent you a message" every 6 hours for as long as the messages
 -- stayed unread (up to 7 days), about the same old messages. Now a chat is due only when a message
 -- arrived after the last email (and still at most once per 6 hours). Safe to re-run.

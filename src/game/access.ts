@@ -48,30 +48,31 @@ export type Result = 'inbox' | 'confirm' | 'saved' | 'review' | 'rejected' | 'ap
 export type CodeState = 'idle' | 'checking' | 'ok' | 'invalid' | 'used' | 'expired' | 'own' | 'error'
 export type Inviter = { name: string; role: string }
 
-export const CODE_PREFIX = 'BLR-'
+export const CODE_PREFIX = 'SGP-'
 export const CODE_LEN = 6
 
 /** Test codes for ?gatepreview. */
 export const MOCK_CODES: Record<string, Exclude<CodeState, 'idle' | 'checking' | 'error'>> = {
-  'BLR-4K7Q9M': 'ok',
-  'BLR-USED42': 'used',
-  'BLR-OLD123': 'expired',
-  'BLR-MINE77': 'own',
+  'SGP-4K7Q9M': 'ok',
+  'SGP-USED42': 'used',
+  'SGP-OLD123': 'expired',
+  'SGP-MINE77': 'own',
 }
 
 export const CODE_ERRORS: Partial<Record<CodeState, string>> = {
-  invalid: 'That code doesn’t exist. Check for typos — codes look like BLR-4K7Q9M.',
+  invalid: 'That code doesn’t exist. Check for typos — codes look like SGP-4K7Q9M.',
   used: 'Someone has already used this code. Ask your inviter for a fresh one.',
   expired: 'This invite expired (they last 30 days once sent). Ask for a new one.',
   own: 'That’s one of your own codes — share it with someone you’d vouch for.',
   error: 'Couldn’t check the code right now. Check your connection and try again.',
 }
 
-/** Uppercase, strip spaces, accept a pasted invite link, and keep the BLR- prefix. */
+/** Uppercase, strip spaces, accept a pasted invite link, and keep the code prefix. */
 export function normCode(raw: string) {
   const fromLink = raw.match(/[?&]invite=([A-Za-z0-9-]+)/)?.[1]
   let c = (fromLink ?? raw).toUpperCase().replace(/[^A-Z0-9-]/g, '')
-  if (c.startsWith('BLR')) c = c.slice(3)
+  const bare = CODE_PREFIX.slice(0, -1)
+  if (c.startsWith(bare)) c = c.slice(bare.length)
   c = c.replace(/-/g, '').slice(0, CODE_LEN)
   return CODE_PREFIX + c
 }
@@ -340,7 +341,7 @@ if (typeof window !== 'undefined' && supabase && !GATE_MOCK) {
     })
 }
 
-// Invite links: ?invite=BLR-4K7Q9M · Preview states: ?gatepreview&access=applied|review|rejected|approved
+// Invite links: ?invite=SGP-4K7Q9M · Preview states: ?gatepreview&access=applied|review|rejected|approved
 if (params) {
   const inv = params.get('invite')
   if (inv) useAccess.setState({ linkCode: normCode(inv) })

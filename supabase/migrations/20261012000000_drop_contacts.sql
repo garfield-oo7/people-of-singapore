@@ -1,4 +1,4 @@
--- People of Bengaluru — CHAT, PHASE B (CLAUDE.md Phase 5G). Run ONLY after production (main) runs the
+-- People of Singapore — CHAT, PHASE B (CLAUDE.md Phase 5G). Run ONLY after production (main) runs the
 -- chat code: the old site still reads contacts and calls the old connect functions.
 -- Deletes every saved contact (WhatsApp numbers, handles): chat replaced the handoff, so we stop holding them.
 --

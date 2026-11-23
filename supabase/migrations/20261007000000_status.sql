@@ -1,4 +1,4 @@
--- Designers of Bengaluru — STATUS (CLAUDE.md Phase 5F-B)
+-- People of Singapore — STATUS (CLAUDE.md Phase 5F-B)
 -- A short line + an emoji above your head: who's open to being approached, and
 -- something to say. Called "note" here because profiles.status is already approval.
 --

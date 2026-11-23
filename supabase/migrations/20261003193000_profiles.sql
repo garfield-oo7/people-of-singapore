@@ -1,4 +1,4 @@
--- Designers of Bengaluru — player profiles
+-- People of Singapore — player profiles
 -- One row per signed-in person. New profiles start 'pending'; an admin flips
 -- status to 'approved' (Supabase table editor) before anyone else can see them.
 
@@ -7,7 +7,7 @@ create table if not exists public.profiles (
   name          text not null check (char_length(name) between 2 and 40),
   role          text not null check (char_length(role) between 2 and 60),
   company       text check (char_length(company) <= 60),
-  location      text not null default 'Koramangala' check (char_length(location) <= 40),
+  location      text not null default 'Tanjong Pagar' check (char_length(location) <= 40),
   building      text check (char_length(building) <= 80),
   previously    text check (char_length(previously) <= 80),
   open_to_work  boolean not null default false,

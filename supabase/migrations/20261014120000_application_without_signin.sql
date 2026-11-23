@@ -1,4 +1,4 @@
--- People of Bengaluru — APPLY WITHOUT SIGNING IN (CLAUDE.md Phase 5E, while applications are free)
+-- People of Singapore — APPLY WITHOUT SIGNING IN (CLAUDE.md Phase 5E, while applications are free)
 -- With no payment there is nothing to tie to a verified account, so the applicant no longer confirms
 -- their email first. /api/apply/submit (service role) finds or creates the account for that email and
 -- puts the application straight into the review queue. The magic link comes later, to sign in once approved.

@@ -1,4 +1,4 @@
--- People of Bengaluru — CONNECT: an optional note on a request (CLAUDE.md Phase 5G)
+-- People of Singapore — CONNECT: an optional note on a request (CLAUDE.md Phase 5G)
 -- One line from the sender (≤ 200 characters), shown to the person asked: in the city and in the
 -- request email. Still no chat: it is sent once, with the request, and never replied to.
 --

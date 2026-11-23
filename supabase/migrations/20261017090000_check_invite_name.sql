@@ -1,4 +1,4 @@
--- People of Bengaluru — founder codes vouch as "People of Bengaluru" (was "Designers of Bengaluru").
+-- People of Singapore — founder codes vouch as "People of Singapore".
 -- check_invite() unchanged otherwise. Safe to re-run.
 
 create or replace function public.check_invite(p_code text) returns jsonb
@@ -17,7 +17,7 @@ begin
   return jsonb_build_object(
     'state', 'ok',
     'inviter_name', coalesce(who.name, 'The founders'),
-    'inviter_role', coalesce(who.role, 'People of Bengaluru')
+    'inviter_role', coalesce(who.role, 'People of Singapore')
   );
 end $$;
 

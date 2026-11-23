@@ -1,4 +1,4 @@
--- People of Bengaluru — FOUNDER INVITES IN /admin (CLAUDE.md Phase 5D). Admins mint founder codes
+-- People of Singapore — FOUNDER INVITES IN /admin (CLAUDE.md Phase 5D). Admins mint founder codes
 -- (no owner) in batches with a label, see each one's state and who joined with it, rename the label
 -- (who it went to) and revoke a code that hasn't been used. Every function checks is_admin() itself.
 --

@@ -1,4 +1,4 @@
--- People of Bengaluru — CHAT (CLAUDE.md Phase 5G): a match opens a 1:1 chat inside the city,
+-- People of Singapore — CHAT (CLAUDE.md Phase 5G): a match opens a 1:1 chat inside the city,
 -- replacing the contact handoff. Only matched members can write; unmatch or block deletes the
 -- thread for both; admins never read threads, only what someone reported.
 --

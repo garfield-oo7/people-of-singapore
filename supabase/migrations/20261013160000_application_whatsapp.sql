@@ -1,4 +1,4 @@
--- People of Bengaluru — an optional WhatsApp number on the application (CLAUDE.md 5E).
+-- People of Singapore — an optional WhatsApp number on the application (CLAUDE.md 5E).
 -- Asked on the email step of Apply to join, so a reviewer can reach the applicant. It lives only on the
 -- application (applicant + admins can read it, same RLS as the answers); it is never copied to the profile
 -- and never shown in the city.

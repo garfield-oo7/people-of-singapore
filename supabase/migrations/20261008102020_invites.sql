@@ -1,4 +1,4 @@
--- People of Bengaluru — YOUR INVITES (CLAUDE.md Phase 5D, spec docs/superpowers/specs/2026-10-08-invite-flow-design.md)
+-- People of Singapore — YOUR INVITES (CLAUDE.md Phase 5D, spec docs/superpowers/specs/2026-10-08-invite-flow-design.md)
 -- Members turn a code into a link (marked sent, 30-day clock), see who joined, and get a fresh code
 -- back when a link goes unused. An expired code stays dead: check_invite keeps answering 'expired'.
 --
@@ -112,5 +112,5 @@ grant execute on function public.my_invites() to authenticated;
 -- ---------------------------------------------------------------------------
 -- Admin cheatsheet
 -- ---------------------------------------------------------------------------
--- Test renewal: update public.invites set sent_at = now() - interval '31 days' where code = 'BLR-XXXXXX';
+-- Test renewal: update public.invites set sent_at = now() - interval '31 days' where code = 'SGP-XXXXXX';
 --               then open YOUR INVITES as that member (or: select public.my_invites(); as them).

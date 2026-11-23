@@ -1,4 +1,4 @@
--- Designers of Bengaluru — PAYMENT (DODO) + ADMIN REVIEW (CLAUDE.md Phase 5E-B)
+-- People of Singapore — PAYMENT (DODO) + ADMIN REVIEW (CLAUDE.md Phase 5E-B)
 -- Dodo Payments takes the application fee; a reviewer (public.admins) accepts or
 -- rejects + refunds. Payment and refund states are written by the server only
 -- (src/app/api/*, with the secret key) after Dodo confirms them — never by the client.
@@ -49,7 +49,7 @@ begin
     p ->> 'name',
     p ->> 'role',
     nullif(p ->> 'company', ''),
-    coalesce(nullif(p ->> 'location', ''), 'Koramangala'),
+    coalesce(nullif(p ->> 'location', ''), 'Tanjong Pagar'),
     nullif(p ->> 'building', ''),
     nullif(p ->> 'previously', ''),
     coalesce((p ->> 'open_to_work')::boolean, false),

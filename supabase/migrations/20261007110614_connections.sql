@@ -1,4 +1,4 @@
--- People of Bengaluru — CONNECT (CLAUDE.md Phase 5G)
+-- People of Singapore — CONNECT (CLAUDE.md Phase 5G)
 -- Discovery → Intent → Mutual match → Introduction → Take it from here.
 --
 -- contacts:    one preferred contact per member. Only the owner can read or write it directly;

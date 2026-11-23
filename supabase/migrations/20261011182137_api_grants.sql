@@ -1,4 +1,4 @@
--- People of Bengaluru — who may touch what through the API, written down.
+-- People of Singapore — who may touch what through the API, written down.
 -- Projects created before late 2026 (production) gave anon / authenticated / service_role broad access
 -- to every new table by default; newer ones (the staging branch) give none. Row-level security still
 -- decides which rows; these grants only say which tables and functions each role may reach at all.

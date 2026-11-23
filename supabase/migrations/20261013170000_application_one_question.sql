@@ -1,4 +1,4 @@
--- People of Bengaluru — the application asks one question now (CLAUDE.md 5E): WHY HERE?
+-- People of Singapore — the application asks one question now (CLAUDE.md 5E): WHY HERE?
 -- The other three (looking for, will bring, show us one thing) are gone: their columns are dropped
 -- (existing answers in them are deleted) and submit_application no longer writes them.
 --
