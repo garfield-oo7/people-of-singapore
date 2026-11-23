@@ -48,6 +48,17 @@ describe('Tanjong Pagar', () => {
     }
   })
 
+  it('keeps a distinct seat in reach of every kopitiam and void-deck hangout slot', () => {
+    const places = TP_SEATS.flatMap(placesOn)
+    for (const id of ['tp-kopitiam', 'tp-voiddeck']) {
+      for (const [x,z] of tp.spots[id].slots) {
+        const near = places.findIndex(p => Math.hypot(x-p.x,z-p.z) <= 1.1)
+        expect(near,id).toBeGreaterThanOrEqual(0)
+        places.splice(near,1)
+      }
+    }
+  })
+
   it('starts you on the pavement, clear of every wall', () => {
     const { x, z } = tp.spawn
     expect(tp.surface(x, z)).not.toBe('asphalt')

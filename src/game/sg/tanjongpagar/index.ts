@@ -89,7 +89,7 @@ registerDistrict({
       slots: [
         atStone(STONE_TABLES[0], 3.84),
         atStone(STONE_TABLES[1], 2.27),
-        [VOID_CORE[0] + 0.5, VOID_CORE[1] - 5.5, 0],
+        atStone(STONE_TABLES[1], 3.84),
       ],
     },
     'tp-plaza': {

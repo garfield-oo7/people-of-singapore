@@ -150,7 +150,7 @@ function Kopitiam() {
       {Array.from({ length: n }, (_, i) => {
         const x = (W * (i + 0.5)) / n
         return (
-          <group key={i} position={[x, 0, -KOPI_OPEN - 0.2]}>
+          <group key={i} position={[x, 0, -KOPI_OPEN]}>
             <Box s={[W / n - 0.2, 1.05, 0.9]} p={[0, 0.68, 0.45]} c={SG.STALL_COUNTER} rough={0.4} grade={false} />
             <Box s={[W / n - 0.2, 0.06, 1.0]} p={[0, 1.22, 0.5]} c={C.STEEL} metal={0.5} rough={0.35} grade={false} />
             <SignBoard spec={STALLS[i % STALLS.length]} w={W / n - 0.4} h={0.55} p={[0, 2.85, 0.12]} frame={C.STEEL} depth={0.06} />
@@ -160,7 +160,7 @@ function Kopitiam() {
       <Box s={[W - 0.4, 0.04, KOPI_OPEN - ARC]} p={[W / 2, 0.165, -(ARC + KOPI_OPEN) / 2]} c={C.KOTA} rough={0.5} grade={false} shadow={false} />
       {/* ceiling fans */}
       {[0.3, 0.7].map((u) => (
-        <group key={u} position={[W * u, GF - 0.5, -5.5]}>
+        <group key={u} position={[W * u, GF - 0.5, -KOPI_OPEN / 2]}>
           <Box s={[1.3, 0.04, 0.16]} c={C.WOOD} grade={false} shadow={false} />
           <Box s={[0.16, 0.04, 1.3]} c={C.WOOD} grade={false} shadow={false} />
           <Box s={[0.06, 0.5, 0.06]} p={[0, 0.25, 0]} c={C.GRILLE} grade={false} shadow={false} />

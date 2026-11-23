@@ -55,6 +55,8 @@ type Seat = {
   qz: number
   qyaw: number
   anim: Anim
+  /** seated (a socket attached before sitting existed has no field: standing) */
+  sit?: boolean
 }
 
 /** Sockets per room, including ones that haven't said hello yet. */
@@ -66,7 +68,7 @@ const ALARM_SLACK_MS = 250
 const R_IN = (INTEREST_R * 100) ** 2
 const R_OUT = (INTEREST_DROP_R * 100) ** 2
 
-const poseKey = (s: Seat) => ((s.qx + 32768) * 65536 + (s.qz + 32768)) * 1024 + s.qyaw * 4 + s.anim
+const poseKey = (s: Seat) => ((s.qx + 32768) * 65536 + (s.qz + 32768)) * 2048 + s.qyaw * 8 + s.anim * 2 + (s.sit ? 1 : 0)
 
 function send(ws: WebSocket, data: ArrayBuffer) {
   try {
@@ -121,6 +123,7 @@ export class Room extends DurableObject<Env> {
       qz: 0,
       qyaw: 0,
       anim: 0,
+      sit: false,
     }
     server.serializeAttachment(seat)
     this.seats.set(server, seat)
@@ -152,6 +155,7 @@ export class Room extends DurableObject<Env> {
     seat.qz = qPos(m.z)
     seat.qyaw = qYaw(m.yaw)
     seat.anim = m.anim
+    seat.sit = m.sit
     // resting poses survive a sleep; moving ones keep the room awake anyway
     if (m.anim === 0) ws.serializeAttachment(seat)
     this.wake()
@@ -317,11 +321,11 @@ export class Room extends DurableObject<Env> {
           const k = poseKey(o)
           if (seen.get(o.slot) !== k) {
             seen.set(o.slot, k)
-            out.push({ slot: o.slot, qx: o.qx, qz: o.qz, qyaw: o.qyaw, anim: o.anim, gone: false })
+            out.push({ slot: o.slot, qx: o.qx, qz: o.qz, qyaw: o.qyaw, anim: o.anim, sit: !!o.sit, gone: false })
           }
         } else if (had) {
           seen.delete(o.slot)
-          out.push({ slot: o.slot, qx: o.qx, qz: o.qz, qyaw: o.qyaw, anim: 0, gone: true })
+          out.push({ slot: o.slot, qx: o.qx, qz: o.qz, qyaw: o.qyaw, anim: 0, sit: false, gone: true })
         }
       }
       if (out.length) send(ws, encodeSnap(this.tickN, out))
