@@ -26,7 +26,8 @@ function script(c: number): keyof typeof SIGN_GLYPHS | null {
 }
 
 describe('sign glyphs', () => {
-  const sources = SOURCES.flatMap(files).filter((f) => !f.includes('.test.'))
+  // places.generated.ts holds the map's real place names, which no 3D sign paints
+  const sources = SOURCES.flatMap(files).filter((f) => !f.includes('.test.') && !f.endsWith('places.generated.ts'))
 
   it('reads the sign sources', () => {
     expect(sources.length).toBeGreaterThan(10)
