@@ -14,12 +14,16 @@ signs call for them), darshini becomes kopitiam/hawker centre, BMTC/autos become
 Work in pstack poteto-mode (see ~/.claude/AGENTS.md). For this project these roles override
 ~/.claude/rules/pstack-models.md:
 
-- **Build (features, fixes, refactors):** Claude Opus 5.5, effort high.
-- **Council (interrogate / design and review panels) and code reviews:** two seats, GPT-6.2 Sol
-  (`gpt-6.2-sol`, Codex, reasoningEffort xhigh) and Gemini 4 Neon (`gemini-4-neon`, Antigravity,
+- **Build (features, fixes, refactors):** Claude Opus 5.5, effort high. For 3D building work, also try Astra
+  (`gpt-6.2-astra`, Codex, reasoningEffort xhigh) as a runner.
+- **Council (judging, interrogate reviews and code reviews):** three seats, Claude Opus 5.5 (effort high),
+  GPT-6.2 Sol (`gpt-6.2-sol`, Codex, reasoningEffort xhigh) and Gemini 4 Neon (`gemini-4-neon`, Antigravity,
   thought_level high). Run them through T3 `delegate_task` with `target.projectId` set to this project.
+- **Judges are always separate agents from builders.** A council seat is a new agent that wrote none of the work
+  it judges, and it runs the candidates itself instead of trusting a builder's screenshots or numbers.
 - **Hillclimb attempts:** Sol xhigh and Gemini Neon high in parallel worktrees, one hypothesis each; Opus 5.5
   high reviews and lands the winner.
+- **Never Fable** for any role (owner's global rule).
 
 Gates for every change: `npm test`, `npx tsc --noEmit -p .`, `npm --prefix realtime run typecheck`,
 `npm run build`.
