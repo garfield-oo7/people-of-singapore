@@ -7,7 +7,7 @@ import type { OsmBuilding, Pt } from '../osm'
 import { RAFFLES_OSM } from './osm.generated'
 import { buildings, foot, lobbyOutline, pavilionIds, porticoColumns } from './layout'
 import { R } from './palette'
-import { towerOverrides } from './overrides'
+import { chevronCrownEastLimit, northeastSetbacks, republicGraniteTop, towerOverrides, westPodium } from './overrides'
 
 const { areas, roads } = RAFFLES_OSM
 /** Boat Quay's shophouse row on the river */
@@ -50,7 +50,9 @@ function curtainWall() {
           vec3 glass=mix(vec3(.065,.14,.17),diffuseColor.rgb*.9,reflection*.68+stack*.2);
           float sill=smoothstep(.85,.94,cell.y)*.1;
           diffuseColor.rgb=mix(diffuseColor.rgb,glass + sill,pane);
-          lit=smoothstep(.23,.32,stack)*pane*mix(.12,.84,stack);
+          // R7: warm runs of offices against dark glass and spandrels.
+          diffuseColor.rgb *= mix(1., .36, night);
+          lit=smoothstep(.40,.49,stack)*pane*mix(.12,.84,stack);
           if(abs(skin-6.)<.25) {
             // Transoms and sky reflections across the mall's green glass sail.
             float seam=smoothstep(.014,.034,min(cell.x,1.-cell.x))*smoothstep(.018,.04,min(cell.y,1.-cell.y));
@@ -190,12 +192,13 @@ function makeCity() {
     const wallTop = Math.max(bottom, top - (quay ? 1.7 : 0.55))
     let upper = ring
     if (override?.finish === 'granite') {
-      band(ring, ring, bottom, 67, new THREE.Color(R.ROSE_GRANITE), true)
+      band(ring, ring, bottom, republicGraniteTop, new THREE.Color(R.ROSE_GRANITE), true)
       upper = inset(0.9)
-      band(ring, upper, 67, wallTop, color, true)
+      band(ring, upper, republicGraniteTop, wallTop, color, true)
     } else {
       band(ring, ring, bottom, wallTop, color, true)
     }
+    if (northeastSetbacks.has(b.id)) batch.cap(ring, bottom, trim, 'down')
     if (override?.finish === 'bands') {
       // The curved west end continues down to a recessed glass rotunda.
       batch.cap(ring, bottom, trim, 'down')
@@ -216,7 +219,7 @@ function makeCity() {
         const j = (i + 1) % ring.length
         const [x, z] = ring[i],
           [ex, ez] = ring[j]
-        if (x > 40) continue
+        if (x > chevronCrownEastLimit) continue
         for (const t of [0, 0.5]) {
           const fx = x + (ex - x) * t,
             fz = z + (ez - z) * t
@@ -236,7 +239,7 @@ function makeCity() {
       for (let i = 0; i < ring.length; i++) {
         const [x, z] = ring[i],
           [ex, ez] = ring[(i + 1) % ring.length]
-        if (Math.abs(ez - z) < 65 || x < -40 || ex < -40) continue
+        if (Math.abs(ez - z) < westPodium.minFrontage || x < westPodium.parkSideX || ex < westPodium.parkSideX) continue
         const at = (t: number, y: number, out: number) => [x + (ex - x) * t + out, y, z + (ez - z) * t]
         const shop = new THREE.Color(R.SEA_GLASS)
         const front = [at(0, 0, 0.08), at(1, 0, 0.08), at(1, 3.9, 0.08), at(0, 3.9, 0.08)]
@@ -245,7 +248,7 @@ function makeCity() {
         const green = new THREE.Color(R.PODIUM_GLASS)
         // R8 shows one bay of the long podium: vertical glazing in a silver V frame.
         // Locate it towards T1 at the north end of the park frontage.
-        const center = (-13 - z) / (ez - z)
+        const center = (westPodium.sailCentreZ - z) / (ez - z)
         const span = 15 / Math.abs(ez - z)
         const left = at(center - span, 23, 0.14),
           tip = at(center, 4.4, 0.14),

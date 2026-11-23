@@ -40,3 +40,15 @@ export const podiumCornerOverrides: Record<number, { vertex: Pt; replacement: Pt
     replacement: [[35, 27.3], [37, -3.3], [22.07, -4.4]],
   },
 }
+
+// The NE stack in hero6 has no OSM part between the lower shaft's 43 m
+// roof (580002798) and the next section's mapped base at 51 m.
+// The narrow 69–77 m stage supports an overhang. From hero6 a sightline
+// crosses the underside of the 77 m floor before it reaches any wall.
+export const northeastSetbacks = new Set([580002798, 580002800, 580002797, 580002801, 580002802, 406900505])
+export const towerPartBase: Record<number, number | undefined> = { 580002800: 43 }
+
+// Local metre estimates from the photographed elevations and mapped parts.
+export const westPodium = { minFrontage: 65, parkSideX: -40, sailCentreZ: -13 } // R8
+export const chevronCrownEastLimit = 40 // R13: radial louvres on the curved park-facing end
+export const republicGraniteTop = 67 // R11: approximate transition from granite to glass

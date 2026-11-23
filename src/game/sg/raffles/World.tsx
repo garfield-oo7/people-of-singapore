@@ -10,10 +10,11 @@ import { RainTree } from '../../world/Trees'
 import { cyl, plane } from '../../geometry'
 import { lights, mat, roomGlassMat, texMat } from '../../materials'
 import { grassTex, repeated } from '../../textures'
+import { C } from '@/lib/palette'
 import { DebugCam } from '../DebugCam'
 import { City } from './City'
 import { Pavilion } from './Pavilion'
-import { inPark, RAFFLES_SEATS, lawnBeds, parkYaw, pavilions, plantedTrees, portal } from './layout'
+import { bronzePlinth, inPark, RAFFLES_SEATS, lawnBeds, parkYaw, pavilions, plantedTrees, portal } from './layout'
 import type { Pt } from '../osm'
 import { RAFFLES_OSM } from './osm.generated'
 import { R } from './palette'
@@ -102,13 +103,49 @@ function ScrewPine({ side }: { side: number }) {
     </group>
   )
 }
+// R1: arching palm leaves above the lower spiky planting on Exit B's east lawn.
+function ExitBPalms() {
+  const frond = useMemo(() => {
+    const vertices: number[] = []
+    const indices: number[] = []
+    for (let i = 0; i <= 8; i++) {
+      const t = i / 8
+      const halfWidth = 0.21 * Math.sin(Math.PI * t) + 0.008
+      const y = 1.6 * Math.sin(Math.PI * t) - 0.85 * t
+      vertices.push(-halfWidth, y, t * 2.4, 0, y + halfWidth, t * 2.4, halfWidth, y, t * 2.4)
+      if (i === 8) break
+      const a = 3 * i
+      indices.push(a, a + 3, a + 1, a + 1, a + 3, a + 4, a + 1, a + 4, a + 2, a + 2, a + 4, a + 5)
+    }
+    const g = new THREE.BufferGeometry()
+    g.setAttribute('position', new THREE.Float32BufferAttribute(vertices, 3))
+    g.setIndex(indices)
+    g.computeVertexNormals()
+    return g
+  }, [])
+  const leaf = useMemo(() => [R.PLANTER_GREEN, C.LEAF_MID].map((color) => new THREE.MeshStandardMaterial({ color, side: THREE.DoubleSide })), [])
+  return (
+    <group position={[7.8, 0.1, 8.5]}>
+      {[[0, 0, 5.45], [1.45, -1.2, 4.15], [-0.55, -2.25, 4.75]].map(([x, z, height]) => (
+        <group key={height} position={[x, 0, z]}>
+          <Cyl rt={0.09} rb={0.16} h={height} p={[0, height / 2, 0]} c={R.BRONZE} />
+          {Array.from({ length: 12 }, (_, j) => (
+            <group key={j} position-y={height} rotation-y={j * 2.4 + height}>
+              <mesh geometry={frond} material={leaf[j % 2]} rotation-x={-(j % 3) * 0.28} castShadow />
+            </group>
+          ))}
+        </group>
+      ))}
+    </group>
+  )
+}
 function Sculptures() {
   return (
     <>
-      <group position={[-9, 0.08, 2]} rotation-y={0.6}>
-        <Box s={[1.4, 1.5, 1.4]} p={[0, 0.75, 0]} c={R.SEAT_FACE} />
+      <group position={[bronzePlinth.x, 0.08, bronzePlinth.z]} rotation-y={bronzePlinth.yaw}>
+        <Box s={[bronzePlinth.width, 1.5, bronzePlinth.width]} p={[0, 0.75, 0]} c={R.RED_GRANITE} />
         {[-1, 1].map((side) => (
-          <mesh key={side} position={[side * 0.24, 2.16, 0]} rotation={[0, side * 0.42, side * 0.45]} material={mat(R.BRONZE, { metal: 0.45 })} castShadow>
+          <mesh key={side} position={[side * 0.24, 2.16, 0]} rotation={[0, side * 0.42, side * 0.45]} material={mat(R.VERDIGRIS, { metal: 0.26 })} castShadow>
             <torusGeometry args={[0.59, 0.17, 7, 22, Math.PI * 1.65]} />
           </mesh>
         ))}
@@ -178,12 +215,13 @@ export function RafflesWorld() {
           {pavilions.map((p) => (
             <group key={p.ref} position={[p.x, 0, p.z]} rotation-y={p.yaw}>
               <Pavilion code={p.ref} />
+              {p.ref === 'B' && <ExitBPalms />}
               <ScrewPine side={p.ref === 'B' ? 1 : -1} />
             </group>
           ))}
           {plantedTrees.map(([x, z], i) => (
             <group key={i} position={[x, 0.08, z]} scale={[0.74, 1, 0.74]}>
-              <RainTree p={[0, 0, 0]} s={0.45 + (i % 3) * 0.09} seed={13 + (i % 3)} detail={2} />
+              <RainTree p={[0, 0, 0]} s={0.82 + (i % 3) * 0.08} seed={13 + (i % 3)} detail={2} />
             </group>
           ))}
           {/* the mapped street and river trees: the lowest detail, and only the near ones cast shadows */}

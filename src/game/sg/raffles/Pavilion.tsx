@@ -109,41 +109,43 @@ export function Pavilion({ code }: { code: string }) {
       ))}
       <Box s={[11.35, 0.48, 0.9]} p={[0, 4.91, 10.55]} c={R.PAVILION_IVORY} />
       <Box s={[11.55, 0.15, 1.03]} p={[0, 5.24, 10.55]} c={R.PAVILION_CORNICE} />
-      <Gable w={11.22} h={3.15} y={5.29} z={10.32} depth={0.39} c={R.PAVILION_IVORY} />
-      <Gable w={9.88} h={2.69} y={5.43} z={10.74} depth={0.035} c={R.PAVILION_RELIEF} />
-      {[-2.12, -1.28, -0.42, 0.42, 1.28, 2.12].map((x) => (
-        <group key={x}>
-          <Box s={[0.14, 1.51, 0.2]} p={[x, 6.21, 10.92]} c={R.PAVILION_CORNICE} />
-          <Cyl rt={0.045} rb={0.15} h={0.19} p={[x, 7.04, 10.93]} c={R.PAVILION_IVORY} />
-        </group>
-      ))}
-      {[-0.85, 0, 0.85].map((x) => (
-        <mesh key={x} position={[x, 6.39, 11.04]} material={mat(R.PAVILION_CORNICE)}>
-          <torusGeometry args={[0.17, 0.045, 6, 16]} />
-        </mesh>
-      ))}
-      {[-1, 1].flatMap((side) =>
-        [2.7, 3.32].map((x) => (
-          <mesh key={side * x} position={[side * x, 5.71, 10.94]} rotation-z={Math.PI} material={mat(R.PAVILION_CORNICE)} scale={[1, 0.62, 1]}>
-            <torusGeometry args={[0.31, 0.042, 5, 12, Math.PI]} />
-          </mesh>
-        )),
-      )}
-      {Array.from({ length: 19 }, (_, i) => (
-        <Cyl key={i} rt={0.066} rb={0.09} h={0.35} p={[(i - 9) * 0.22, 5.45, 10.98]} c={R.PAVILION_RELIEF} />
-      ))}
-      {[-2.32, 0, 2.32].map((x) => {
-        const y = x === 0 ? 8.2 : 7.32
-        return (
-          <group key={x} position={[x, y, 10.55]}>
-            <Cyl rt={0.16} rb={0.23} h={0.32} c={R.PAVILION_IVORY} />
-            <mesh position-y={0.26} material={mat(R.PAVILION_RELIEF)}>
-              <sphereGeometry args={[0.17, 9, 6]} />
-            </mesh>
-            {x === 0 && <Cyl rt={0.012} rb={0.095} h={0.53} p={[0, 0.66, 0]} c={R.PAVILION_SLATE} />}
+      <group position-y={5.29} scale-y={1.36}>
+        <Gable w={11.22} h={3.15} y={0} z={10.32} depth={0.39} c={R.PAVILION_IVORY} />
+        <Gable w={9.88} h={2.69} y={0.14} z={10.74} depth={0.035} c={R.PAVILION_RELIEF} />
+        {[-2.12, -1.28, -0.42, 0.42, 1.28, 2.12].map((x) => (
+          <group key={x}>
+            <Box s={[0.14, 1.51, 0.2]} p={[x, 0.92, 10.92]} c={R.PAVILION_CORNICE} />
+            <Cyl rt={0.045} rb={0.15} h={0.19} p={[x, 1.75, 10.93]} c={R.PAVILION_IVORY} />
           </group>
-        )
-      })}
+        ))}
+        {[-0.85, 0, 0.85].map((x) => (
+          <mesh key={x} position={[x, 1.1, 11.04]} material={mat(R.PAVILION_CORNICE)}>
+            <torusGeometry args={[0.17, 0.045, 6, 16]} />
+          </mesh>
+        ))}
+        {[-1, 1].flatMap((side) =>
+          [2.7, 3.32].map((x) => (
+            <mesh key={side * x} position={[side * x, 0.42, 10.94]} rotation-z={Math.PI} material={mat(R.PAVILION_CORNICE)} scale={[1, 0.62, 1]}>
+              <torusGeometry args={[0.31, 0.042, 5, 12, Math.PI]} />
+            </mesh>
+          )),
+        )}
+        {Array.from({ length: 19 }, (_, i) => (
+          <Cyl key={i} rt={0.066} rb={0.09} h={0.35} p={[(i - 9) * 0.22, 0.16, 10.98]} c={R.PAVILION_RELIEF} />
+        ))}
+        {[-2.32, 0, 2.32].map((x) => {
+          const y = x === 0 ? 2.91 : 2.03
+          return (
+            <group key={x} position={[x, y, 10.55]}>
+              <Cyl rt={0.16} rb={0.23} h={0.32} c={R.PAVILION_IVORY} />
+              <mesh position-y={0.26} material={mat(R.PAVILION_RELIEF)}>
+                <sphereGeometry args={[0.17, 9, 6]} />
+              </mesh>
+              {x === 0 && <Cyl rt={0.012} rb={0.095} h={0.83} p={[0, 0.81, 0]} c={R.PAVILION_SLATE} />}
+            </group>
+          )
+        })}
+      </group>
       <Box s={[10.3, 1.39, 0.1]} p={[0, 3.9, 10.38]} c={R.CLERESTORY} />
       {[-4.7, -3.5, -1.15, 1.15, 3.5, 4.7].map((x) => (
         <Box key={x} s={[0.04, 1.4, 0.12]} p={[x, 3.9, 10.39]} c={R.PAVILION_RELIEF} />

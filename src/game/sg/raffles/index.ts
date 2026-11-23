@@ -51,6 +51,7 @@ registerDistrict({
         [3, -18, -1],
       ],
     },
+    // Stored profiles refer to the old canteen ID.
     'raffles-canteen': {
       label: 'West promenade',
       blurb: 'Meet beside the park',
@@ -75,6 +76,6 @@ registerDistrict({
     { x: -18, z: 4.4, face: -1.6 },
     { x: 3, z: 7, face: -1 },
   ],
-  radio: [-22, 2, 3],
+  radio: null,
   trees: plantedTrees.map(([x, z]) => ({ x, z })),
 })

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { colliders, RAFFLES_SEATS } from './layout'
+import { bronzePlinth, buildings, colliders, RAFFLES_SEATS } from './layout'
 
 describe('Raffles Place seat walls', () => {
   it('supports every sitting position across each wall and leaves room to approach from the path', () => {
@@ -30,4 +30,21 @@ it('leaves the ground-floor approach open beside the curved portico and stops at
   const blocked = (x: number) => colliders.some((b) => x >= b.min[0] && x <= b.max[0] && 12 >= b.min[2] && 12 <= b.max[2] && b.max[1] >= 2)
   expect(blocked(23)).toBe(false)
   expect(blocked(28)).toBe(true)
+})
+
+it('joins the two visible stages of the northeast office tower', () => {
+  const lower = buildings.find((part) => part.id === 580002798)!
+  const upper = buildings.find((part) => part.id === 580002800)!
+  expect(upper.minHeight).toBe(lower.height)
+})
+
+it('blocks all four corners of the rotated sculpture plinth', () => {
+  const { x, z, width, yaw } = bronzePlinth
+  for (const dx of [-width / 2, width / 2]) {
+    for (const dz of [-width / 2, width / 2]) {
+      const px = x + dx * Math.cos(yaw) + dz * Math.sin(yaw)
+      const pz = z - dx * Math.sin(yaw) + dz * Math.cos(yaw)
+      expect(colliders.some(({ min, max }) => px >= min[0] && px <= max[0] && pz >= min[2] && pz <= max[2] && max[1] >= 1)).toBe(true)
+    }
+  }
 })
