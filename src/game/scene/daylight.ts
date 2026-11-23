@@ -1,4 +1,4 @@
-// TIME OF DAY (design.md §7.3): the city runs on Bengaluru's real clock. Each key below is a complete
+// TIME OF DAY (design.md §7.3): the city runs on Singapore's real clock. Each key below is a complete
 // look (sun, sky, fog, ambient, reflections, how dark it is); between keys everything blends, so the
 // light moves with the hour instead of switching. Plain data and functions: no three.js, no stores,
 // tested in daylight.test.ts. (Relative imports only, so vitest runs it without a config.)
@@ -145,17 +145,24 @@ const DAWN: Look = {
   night: 0.6,
 }
 
-/** [hour, look]. Bengaluru: sunrise ~6:10, sunset ~18:15, all year round within half an hour. */
+/**
+ * Singapore sits 1.3° north of the equator, so the day barely changes length: the sun rises around
+ * 07:00 and sets around 19:10 all year, within about 20 minutes. The keys hang off these two hours.
+ */
+export const SUNRISE = 7
+export const SUNSET = 19.15
+
+/** [hour, look] */
 export const KEYS: [number, Look][] = [
   [0, NIGHT],
-  [5, NIGHT],
-  [6, DAWN],
-  [7.5, MORNING],
-  [10, DAY],
-  [15.5, DAY],
-  [17.25, GOLDEN],
-  [18.4, DUSK],
-  [19.5, NIGHT],
+  [SUNRISE - 1.2, NIGHT],
+  [SUNRISE - 0.2, DAWN],
+  [SUNRISE + 1.3, MORNING],
+  [SUNRISE + 3.8, DAY],
+  [SUNSET - 2.75, DAY],
+  [SUNSET - 1, GOLDEN],
+  [SUNSET + 0.15, DUSK],
+  [SUNSET + 1.25, NIGHT],
   [24, NIGHT],
 ]
 
@@ -164,12 +171,15 @@ export const lightsOn = (night: number) => Math.min(1, Math.max(0, (night - 0.35
 
 export type Phase = 'night' | 'morning' | 'day' | 'evening'
 
+/** Into 0–24. Exact for hours already in range (adding 24 first would round 5.8 to 5.800000000000001). */
+const wrap24 = (hour: number) => hour - 24 * Math.floor(hour / 24)
+
 /** What to call the hour (the HUD clock's icon). */
 export function phaseAt(hour: number): Phase {
-  const h = ((hour % 24) + 24) % 24
-  if (h < 5.75 || h >= 19) return 'night'
-  if (h < 10) return 'morning'
-  if (h < 16.5) return 'day'
+  const h = wrap24(hour)
+  if (h < SUNRISE - 0.4 || h >= SUNSET + 0.75) return 'night'
+  if (h < SUNRISE + 3.8) return 'morning'
+  if (h < SUNSET - 1.75) return 'day'
   return 'evening'
 }
 
@@ -187,7 +197,7 @@ const mixHex = (a: string, b: string, t: number) => {
 
 /** The look at this hour (0–24, fractional), blended between its two keys. */
 export function lookAt(hour: number): Look {
-  const h = ((hour % 24) + 24) % 24
+  const h = wrap24(hour)
   let i = 0
   while (i < KEYS.length - 2 && KEYS[i + 1][0] <= h) i++
   const [h0, a] = KEYS[i]
@@ -206,8 +216,8 @@ export function lookAt(hour: number): Look {
   return out as Look
 }
 
-/** Hours (0–24) on Bengaluru's clock (IST, UTC+5:30, no daylight saving), wherever the player is. */
-export const bengaluruHour = (ms: number) => (((ms / 3_600_000 + 5.5) % 24) + 24) % 24
+/** Hours (0–24) on the city's clock (SGT, UTC+8, no daylight saving), wherever the player is. */
+export const cityHour = (ms: number) => (((ms / 3_600_000 + 8) % 24) + 24) % 24
 
 /** "?time=19:30" (or "19") → 19.5; anything else → null. */
 export function parseTime(v: string | null): number | null {

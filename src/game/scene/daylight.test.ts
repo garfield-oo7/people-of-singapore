@@ -1,12 +1,17 @@
 import { describe, expect, it } from 'vitest'
-import { bengaluruHour, clockText, KEYS, lightsOn, lookAt, parseTime, phaseAt } from './daylight'
+import { cityHour, clockText, KEYS, lightsOn, lookAt, parseTime, phaseAt } from './daylight'
 
 describe('the clock', () => {
-  it('runs on Bengaluru time wherever you are', () => {
-    // 05:10 UTC = 10:40 IST
-    expect(clockText(bengaluruHour(Date.UTC(2026, 9, 11, 5, 10)))).toBe('10:40 AM')
-    // 20:00 UTC = 01:30 IST the next day
-    expect(clockText(bengaluruHour(Date.UTC(2026, 9, 11, 20, 0)))).toBe('1:30 AM')
+  it('runs on Singapore time wherever you are', () => {
+    // 05:10 UTC = 13:10 SGT
+    expect(clockText(cityHour(Date.UTC(2026, 9, 11, 5, 10)))).toBe('1:10 PM')
+    // 20:00 UTC = 04:00 SGT the next day
+    expect(clockText(cityHour(Date.UTC(2026, 9, 11, 20, 0)))).toBe('4:00 AM')
+  })
+
+  it('has no daylight saving: the same UTC hour reads the same in June and December', () => {
+    expect(cityHour(Date.UTC(2026, 5, 21, 3, 0))).toBe(11)
+    expect(cityHour(Date.UTC(2026, 11, 21, 3, 0))).toBe(11)
   })
 
   it('reads like a clock', () => {
@@ -30,7 +35,7 @@ describe('the light', () => {
   })
 
   it('blends between keys', () => {
-    const l = lookAt(18.95)
+    const l = lookAt(19.85)
     expect(l.night).toBeGreaterThan(0.6)
     expect(l.night).toBeLessThan(1)
     expect(l.sky).toMatch(/^#[0-9A-F]{6}$/)
@@ -43,15 +48,33 @@ describe('the light', () => {
     expect(lookAt(13).sunI).toBeGreaterThan(lookAt(23).sunI * 2)
   })
 
+  it('follows Singapore’s sun: up around 07:00, down around 19:10', () => {
+    // still night at 06:00, the street lamps on
+    expect(lookAt(6).night).toBeGreaterThan(0.9)
+    expect(lightsOn(lookAt(6).night)).toBe(1)
+    // morning by 07:30, lamps off
+    expect(lookAt(7.5).night).toBeLessThan(0.5)
+    expect(lightsOn(lookAt(7.5).night)).toBe(0)
+    // full day at noon
+    expect(lookAt(12).night).toBe(0)
+    // 19:10 is dusk: getting dark, lamps coming on
+    const dusk = lookAt(19 + 10 / 60)
+    expect(dusk.night).toBeGreaterThan(0.3)
+    expect(dusk.night).toBeLessThan(1)
+    expect(lightsOn(dusk.night)).toBeGreaterThan(0)
+    // night by 20:30
+    expect(lookAt(20.5).night).toBe(1)
+  })
+
   it('the city lights are off by day, coming on at dusk, full at night', () => {
     expect(lightsOn(lookAt(13).night)).toBe(0)
-    const dusk = lightsOn(lookAt(18.4).night)
+    const dusk = lightsOn(lookAt(19.3).night)
     expect(dusk).toBeGreaterThan(0)
     expect(dusk).toBeLessThan(1)
     expect(lightsOn(lookAt(23).night)).toBe(1)
   })
 
   it('names the hour', () => {
-    expect([4, 7, 13, 17.5, 21].map(phaseAt)).toEqual(['night', 'morning', 'day', 'evening', 'night'])
+    expect([4, 8, 13, 18, 21].map(phaseAt)).toEqual(['night', 'morning', 'day', 'evening', 'night'])
   })
 })
