@@ -50,7 +50,13 @@ function curtainWall() {
           vec3 glass=mix(vec3(.065,.14,.17),diffuseColor.rgb*.9,reflection*.68+stack*.2);
           float sill=smoothstep(.85,.94,cell.y)*.1;
           diffuseColor.rgb=mix(diffuseColor.rgb,glass + sill,pane);
-          lit=smoothstep(.23,.32,stack)*pane;
+          lit=smoothstep(.23,.32,stack)*pane*mix(.12,.84,stack);
+          if(abs(skin-6.)<.25) {
+            // Transoms and sky reflections across the mall's green glass sail.
+            float seam=smoothstep(.014,.034,min(cell.x,1.-cell.x))*smoothstep(.018,.04,min(cell.y,1.-cell.y));
+            diffuseColor.rgb=mix(vColor.rgb*1.75,vColor.rgb*(.85+.25*reflection),seam);
+            lit=.05;
+          }
           if(abs(skin-4.)<.25) {
             float shutter=smoothstep(.16,.2,min(cell.x,1.-cell.x))*smoothstep(.15,.21,min(cell.y,1.-cell.y));
             float slat=.76+.18*smoothstep(.1,.35,fract(cell.y*12.));
@@ -234,8 +240,30 @@ function makeCity() {
         batch.tri(front[0], front[1], front[2], shop, [0, 0, 28, 0, 28, 1])
         batch.tri(front[0], front[2], front[3], shop, [0, 0, 28, 1, 0, 1])
         const green = new THREE.Color(R.PODIUM_GLASS)
-        batch.tri(at(0.18, 23, 0.12), at(0.5, 4.4, 0.12), at(0.82, 23, 0.12), green)
-        batch.tri(at(0.82, 23, 0.12), at(0.5, 4.4, 0.12), at(0.18, 23, 0.12), green)
+        // R8 shows one bay of the long podium: vertical glazing in a silver V frame.
+        // Locate it towards T1 at the north end of the park frontage.
+        const center = (-13 - z) / (ez - z)
+        const span = 15 / Math.abs(ez - z)
+        const left = at(center - span, 23, 0.14),
+          tip = at(center, 4.4, 0.14),
+          right = at(center + span, 23, 0.14)
+        batch.skin = 6
+        batch.tri(left, tip, right, green, [0, 6, 5, 0, 10, 6])
+        batch.tri(right, tip, left, green, [10, 6, 5, 0, 0, 6])
+        batch.skin = 0
+        for (const side of [-1, 1]) {
+          const a = at(center + side * span, 23, 0.21),
+            b = at(center, 4.4, 0.21)
+          const c = at(center + side * 0.0035, 4.4, 0.21),
+            d = at(center + side * (span + 0.0035), 23, 0.21)
+          for (const [v1, v2, v3] of [
+            [a, b, c],
+            [a, c, d],
+          ]) {
+            batch.tri(v1, v2, v3, trim)
+            batch.tri(v3, v2, v1, trim)
+          }
+        }
         const awning: Pt[] = [
           [x, z],
           [ex, ez],
