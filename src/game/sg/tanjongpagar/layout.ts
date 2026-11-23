@@ -386,11 +386,17 @@ box(BUS.x, BUS.z, Math.abs(Math.sin(BUS.yaw)) * 5 + Math.abs(Math.cos(BUS.yaw)) 
   const { x, z, yaw } = MRT_SIGN
   box(x - Math.cos(yaw) * 1.04, z + Math.sin(yaw) * 1.04, 0.12, 0.12, 3.1)
 }
+/** The void deck's two stone tables, either side in front of the lift lobby, with room to get round every stool. */
+export const STONE_TABLES: Pt[] = [
+  [VOID_CORE[0] - 5, VOID_CORE[1] - 5.4],
+  [VOID_CORE[0] + 4, VOID_CORE[1] - 5.4],
+]
 export const KOPI_TABLES: Pt[] = []
 {
   const f = KOPITIAM
   const at = (u: number, d: number): Pt => [f.o[0] + f.ux[0] * u - f.out[0] * d, f.o[1] + f.ux[1] * u - f.out[1] * d]
-  for (const d of [1.1, 4.0, 6.6]) for (const u of [f.width * 0.28, f.width * 0.72]) KOPI_TABLES.push(at(u, d))
+  // two rows: OSM maps the shop 5.7 m deep, so a third row (6.6 m in) stood in the back wall
+  for (const d of [1.1, 4.0]) for (const u of [f.width * 0.28, f.width * 0.72]) KOPI_TABLES.push(at(u, d))
 }
 
 // --- ground and surfaces -----------------------------------------------------------------------

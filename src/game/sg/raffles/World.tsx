@@ -14,6 +14,7 @@ import { Linkway } from '../kit'
 import { City } from './City'
 import { Pavilion, Board } from './Pavilion'
 import { inPark, LINKWAYS, lawnBeds, parkYaw, pavilions, plantedTrees, portal } from './layout'
+import { BENCH_U, BENCH_V, LUNCH_STOOL, LUNCH_TABLES } from './seats'
 import type { Pt } from '../osm'
 import { RAFFLES_OSM } from './osm.generated'
 import { R } from './palette'
@@ -49,8 +50,8 @@ function Park() {
       )}
       {[-1, 1].map((s) => (
         <group key={s}>
-          {[-36, -18, -6, 6, 18, 36].map((z) => (
-            <Seat key={z} x={s * 10.5} z={z} rot={(s * Math.PI) / 2} />
+          {BENCH_V.map((z) => (
+            <Seat key={z} x={s * BENCH_U} z={z} rot={(s * Math.PI) / 2} />
           ))}
           {[-43, -26, -11, 9, 28, 46, 64].map((z) => (
             <group key={z} position={[s * 14.5, 0, z]}>
@@ -121,10 +122,7 @@ function Arcade() {
 function LunchTables() {
   return (
     <>
-      {[
-        [-18.6, -8],
-        [-20.4, 13],
-      ].map(([x, z], i) => (
+      {LUNCH_TABLES.map(([x, z], i) => (
         <group key={z} position={[x, 0.1, z]}>
           <Cyl rt={0.07} h={2.95} p={[0, 1.48, 0]} c={R.BRASS} />
           <Cyl rt={0.09} rb={1.86} h={0.54} p={[0, 2.79, 0]} c={i ? R.UMBRELLA_OCHRE : R.UMBRELLA_RUST} seg={8} />
@@ -132,8 +130,8 @@ function LunchTables() {
           <Cyl rt={0.79} h={0.12} p={[0, 1.01, 0]} c={R.STONE} seg={16} />
           {[-1, 1].map((side) => (
             <group key={side}>
-              <Cyl rt={0.12} h={0.45} p={[side * 1.08, 0.23, 0]} c={R.ENAMEL} />
-              <Cyl rt={0.31} h={0.11} p={[side * 1.08, 0.49, 0]} c={R.STOOL_TOP} />
+              <Cyl rt={0.12} h={0.45} p={[side * LUNCH_STOOL, 0.23, 0]} c={R.ENAMEL} />
+              <Cyl rt={0.31} h={0.11} p={[side * LUNCH_STOOL, 0.49, 0]} c={R.STOOL_TOP} />
               <Cyl rt={0.076} rb={0.057} h={0.18} p={[side * 0.43, 1.16, 0.07]} c={R.TABLE_CUP} seg={8} />
             </group>
           ))}
