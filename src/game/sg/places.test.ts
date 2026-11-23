@@ -43,7 +43,7 @@ describe('classify', () => {
 
   it('maps each tag family to its kind', () => {
     const kinds: [string, string][] = [
-      ['amenity=cafe', 'cafe'], ['shop=coffee', 'cafe'], ['amenity=pub', 'bar'], ['amenity=nightclub', 'bar'], ['tourism=hotel', 'hotel'], ['building=hotel', 'hotel'],
+      ['amenity=cafe', 'cafe'], ['shop=coffee', 'cafe'], ['amenity=pub', 'bar'], ['amenity=nightclub', 'bar'], ['tourism=hotel', 'hotel'], ['tourism=hostel', 'hotel'], ['building=hotel', 'hotel'], ['tourism=zoo', 'other'],
       ['tourism=museum', 'venue'], ['amenity=place_of_worship', 'venue'], ['leisure=fitness_centre', 'venue'], ['shop=clothes', 'shop'], ['office=insurance', 'office'],
       ['tourism=artwork', 'landmark'], ['historic=memorial', 'landmark'], ['building=yes', 'landmark'], ['amenity=dentist', 'other'], ['craft=tailor', 'other'],
     ]
@@ -140,6 +140,12 @@ describe('hand-placed places', () => {
       expect(exits[0].kind).toBe('transit')
     }
     expect(places.filter((p) => p.name === 'Raffles Place Park').map((p) => p.id)).toEqual(['hand:raffles-park'])
+  })
+
+  it('leaves no OSM exit beside a hand-placed one, even if OSM renames it', () => {
+    const places = placesOf('raffles')
+    for (const h of places.filter((p) => p.id.startsWith('hand:') && p.kind === 'transit'))
+      for (const p of places.filter((q) => q.id.startsWith('osm:') && q.kind === 'transit')) expect(Math.hypot(p.x - h.x, p.z - h.z), `${p.name} beside ${h.name}`).toBeGreaterThan(15)
   })
 
   it('names the Tanjong Pagar exits by letter, so each shows', () => {

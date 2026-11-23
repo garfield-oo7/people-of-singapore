@@ -38,7 +38,11 @@ const CLASSES: Record<string, Class> = {
   'amenity=biergarten': ['bar', 30],
   'amenity=nightclub': ['bar', 30],
   'tourism=hotel': ['hotel', 50],
-  tourism: ['hotel', 35],
+  'tourism=hostel': ['hotel', 35],
+  'tourism=guest_house': ['hotel', 35],
+  'tourism=motel': ['hotel', 35],
+  'tourism=apartment': ['hotel', 35],
+  tourism: ['other', 30],
   'tourism=attraction': ['landmark', 75],
   'tourism=viewpoint': ['landmark', 60],
   'tourism=artwork': ['landmark', 55],
@@ -106,7 +110,9 @@ function build(district: DistrictId): MapPlace[] {
     const dupe = out.some((q, i) => norm(q.name) === norm(p.name) && Math.hypot(q.x - p.x, q.z - p.z) < (i < handCount ? HAND_R : SAME_R))
     if (!dupe) out.push(p)
   }
-  return out.sort((a, b) => b.rank - a.rank || a.name.localeCompare(b.name) || (a.id < b.id ? -1 : 1))
+  // plain code-unit order, the same in every browser
+  const before = (a: string, b: string) => (a < b ? -1 : a > b ? 1 : 0)
+  return out.sort((a, b) => b.rank - a.rank || before(a.name, b.name) || before(a.id, b.id))
 }
 
 const cache = new Map<DistrictId, readonly MapPlace[]>()
