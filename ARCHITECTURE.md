@@ -73,7 +73,7 @@ public/audio/             sound files (see CREDITS.md)
 ## Rendering and the 3D environment
 
 - **The root.** `src/game/Game.tsx` mounts one React Three Fiber `<Canvas>` with the sky (`scene/Sky.tsx`), lighting (`scene/Lighting.tsx`), the current district (`world/DistrictWorld.tsx`), the player, the people, the audio director and post-processing (`scene/Effects.tsx`). The HUD is ordinary React DOM layered over the canvas.
-- **Built in code.** Buildings are not 3D files. They're assembled from a kit of bevelled pieces in `world/kit.tsx` (`Box`, `Win`, `Balcony`, `Sign`, `Awning`, …). Placement data lives in `game/layout.ts` (Tanjong Pagar) and `districts/tiongbahru/layout.ts` (Tiong Bahru).
+- **Built in code.** Buildings are not 3D files. They're assembled from a kit of bevelled pieces in `world/kit.tsx` (`Box`, `Win`, `Balcony`, `Sign`, `Awning`, …). Placement data lives in `game/layout.ts` (Tanjong Pagar).
 - **Draw-call merging.** Thousands of kit pieces would be thousands of draw calls. `world/StaticMerge.tsx` bakes every static mesh into one merged mesh per material per chunk of the map once it mounts.
 - **Light and time.** `scene/time.ts` keeps the city's clock (the real local time, or `?time=HH:MM`). `scene/daylight.ts` turns the hour into a look (sun, sky, fog, window lights), which the lights and materials read every frame.
 - **Post-processing.** Ambient occlusion (N8AO), bloom, ACES filmic tone mapping, SMAA and a vignette, scaled by a quality level per device (`game/device.ts`). Phones get a lighter profile.

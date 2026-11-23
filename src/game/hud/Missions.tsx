@@ -8,6 +8,7 @@ import { bodies, player } from '../people/bodies'
 import { activeStatus } from '../status'
 import { isTyping } from '../player/input'
 import { useGame } from '../store'
+import { DISTRICTS } from '../districts/registry'
 
 // DAY ZERO — the mission tracker, top-left under the location badge (CLAUDE.md "Day Zero missions").
 // design.md §10: a slanted ink panel; the current mission in saffron with its hint, done ones in green.
@@ -126,7 +127,7 @@ export function Missions() {
                 </span>
                 {on && (
                   <span className="ms-hint">
-                    {m.id === 'cross' ? `Take the portal to ${district === 'tiongbahru' ? 'Tanjong Pagar' : 'Tiong Bahru'}.` : m.hint}
+                    {m.id === 'cross' ? `Take the portal to ${DISTRICTS.find((d) => d.built && d.id !== district)?.name ?? 'another district'}.` : m.hint}
                   </span>
                 )}
               </span>

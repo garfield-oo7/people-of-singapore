@@ -20,7 +20,7 @@ const envName = arg('env', 'dev')
 const origin = arg('origin', 'http://localhost:3000')
 const SUPABASE = 'https://YOUR_PRODUCTION_PROJECT_REF.supabase.co'
 const REAL_KID = '1479e98d-e774-442b-9044-f7e8ebcb012b'
-const room = 'tiongbahru#1'
+const room = 'tanjongpagar#1'
 const wait = (ms: number) => new Promise((r) => setTimeout(r, ms))
 
 type Conn = { ws: WebSocket; msgs: ReturnType<typeof decodeServer>[]; closed: () => number | null }

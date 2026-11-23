@@ -19,7 +19,7 @@ export type DistrictInfo = {
 
 export const DISTRICTS: DistrictInfo[] = [
   { id: 'tanjongpagar', name: 'Tanjong Pagar', title: 'TANJONG PAGAR', zh: '丹戎巴葛', identity: 'Startup · Design · Founder district', accent: C.FLAME, built: true },
-  { id: 'tiongbahru', name: 'Tiong Bahru', title: 'TIONG BAHRU', zh: '中峇鲁', identity: 'Indie · Café · Builder district', accent: '#1F8A70', built: true },
+  { id: 'tiongbahru', name: 'Tiong Bahru', title: 'TIONG BAHRU', zh: '中峇鲁', identity: 'Indie · Café · Builder district', accent: '#1F8A70', built: false },
   { id: 'onenorth', name: 'one-north', title: 'ONE-NORTH', zh: '纬壹', identity: 'Tech · Research district', accent: C.BMTC_BLUE, built: false },
   { id: 'kampongglam', name: 'Kampong Glam', title: 'KAMPONG GLAM', zh: '甘榜格南', identity: 'Old meets new', accent: C.TERRACOTTA, built: false },
   { id: 'raffles', name: 'Raffles Place', title: 'RAFFLES PLACE', zh: '莱佛士坊', identity: 'Finance · Enterprise district', accent: '#3E5C8A', built: false },

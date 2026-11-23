@@ -13,19 +13,6 @@ upstream | src/lib/server/email/send.ts | // FILLER (People of City). People of 
 
 # --- unit2 ---
 unit2 | src/game/districts/tanjongpagar.ts | // Koramangala 5th Block — the first district (layout.ts holds the hand-placed scene).
-unit2 | src/game/districts/tiongbahru/World.tsx | spec={{ title: 'BREW LAB', zh: 'ಬ್ರೂ ಲ್ಯಾಬ್', sub: 'SPECIALTY COFFEE · ROASTED IN BENGALURU', bg: '#2B2F45', fg: C.WALL_BUTTER }}
-unit2 | src/game/districts/tiongbahru/World.tsx | spec={{ title: 'SHIP CLUB', zh: 'ಶಿಪ್ ಕ್ಲಬ್', sub: 'CO-WORKING FOR BUILDERS · OPEN 24/7', bg: TEAL, fg: '#FFF6E5' }}
-unit2 | src/game/districts/tiongbahru/World.tsx | // --- The mural wall: HSR's signature ---------------------------------------------------
-unit2 | src/game/districts/tiongbahru/World.tsx | fit('ಕಟ್ಟು · ಹಂಚು · ಬೆಳೆ', H * 0.26, ((MURAL.x1 - MURAL.gate[1]) / span) * W * 0.85, (sz) => `700 ${sz}px ${zh}`)
-unit2 | src/game/districts/tiongbahru/World.tsx | g.strokeText('ಕಟ್ಟು · ಹಂಚು · ಬೆಳೆ', W * rightMid, H * 0.42)
-unit2 | src/game/districts/tiongbahru/World.tsx | g.fillText('ಕಟ್ಟು · ಹಂಚು · ಬೆಳೆ', W * rightMid, H * 0.42)
-unit2 | src/game/districts/tiongbahru/index.ts | // HSR Layout, Sector 2 — the Builder / Indie district.
-unit2 | src/game/districts/tiongbahru/layout.ts | // HSR Layout, Sector 2 — the Builder / Indie district (CLAUDE.md Phase 6).
-unit2 | src/game/districts/tiongbahru/layout.ts | // Calmer and greener than Koramangala: a wide avenue (27th Main) with a planted
-unit2 | src/game/districts/tiongbahru/layout.ts | sign: { title: 'XEROX & PRINTS', zh: 'ಜೆರಾಕ್ಸ್ ಮತ್ತು ಪ್ರಿಂಟ್ಸ್', sub: 'STICKERS · POSTERS · SPIRAL BINDING', bg: C.BMTC_BLUE, fg: '#FFF6E5' },
-unit2 | src/game/districts/tiongbahru/layout.ts | sign: { title: 'MALNAD MESS', zh: 'ಮಲೆನಾಡು ಮೆಸ್', sub: 'MEALS · AKKI ROTTI · FILTER COFFEE', bg: C.SIGN_RED, fg: C.WALL_BUTTER },
-unit2 | src/game/districts/tiongbahru/layout.ts | sign: { title: 'FRESH JUICE CORNER', zh: 'ತಾಜಾ ಜ್ಯೂಸ್', sub: 'SUGARCANE · MOSAMBI · WATERMELON', bg: C.AUTO_GREEN, fg: '#FFF6E5' },
-unit2 | src/game/districts/tiongbahru/layout.ts | /** Independent houses — HSR's signature: two-storey homes behind gates. */
 unit2 | src/game/layout.ts | // Koramangala 5th Block — one hand-placed intersection (design.md §6.4).
 unit2 | src/game/layout.ts | sign: { title: "IYENGAR'S BAKERY", zh: 'ಅಯ್ಯಂಗಾರ್ ಬೇಕರಿ', sub: 'HOT CHIPS · CAKES · PUFFS', bg: C.KERB_YELLOW, fg: C.SIGN_RED },
 unit2 | src/game/layout.ts | sign: { title: 'GANESH MEDICALS', zh: 'ಗಣೇಶ್ ಮೆಡಿಕಲ್ಸ್', sub: 'OPEN 24 HOURS', bg: C.AUTO_GREEN, fg: '#FFF6E5' },

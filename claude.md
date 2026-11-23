@@ -1100,7 +1100,7 @@ Goal: a new member knows what to do first. Four missions walk them through the s
 
 1. PUT YOUR NOTE UP: tell the street what you're here for (set a status).
 2. OFF THE USUAL PATH: walk up to someone whose note you like and say hi (send a CONNECT; the note step shows "REPLYING TO" their note).
-3. CROSS OVER: take the portal to another district (Tiong Bahru, or Tanjong Pagar if you're in Tiong Bahru).
+3. CROSS OVER: take the portal to another built district.
 4. PASS IT ON (bonus): share one of your invite codes (copy or share).
 
 - Members only (approved), from the moment they're live until all four are done or hidden (pause menu: HIDE / SHOW MISSIONS).
@@ -1210,7 +1210,7 @@ Singapore becomes several hand-designed districts, connected by portals.
 The first five districts:
 
 TANJONG PAGAR — Startup / Design / Founder district (built)
-TIONG BAHRU — Indie / Café / Builder district (built: 27th Main, Ship Club, Brew Lab, the mural wall, Sector 2 park)
+TIONG BAHRU — Indie / Café / Builder district (coming soon)
 ONE-NORTH — Tech / Research district (research campus, lab buildings, park connectors)
 RAFFLES PLACE — Finance / Enterprise district (CBD towers, wide boulevards, the river)
 KAMPONG GLAM — Old meets new (shophouse lanes, new offices beside old shopfronts)

@@ -22,7 +22,7 @@ export const SITE_NAME = 'People of Singapore'
 export const SITE_TITLE = 'People of Singapore — walk the city, meet its designers and builders'
 
 export const SITE_DESCRIPTION =
-  'A stylised 3D Singapore you can walk through. Every character is a real designer or builder: find them in Tanjong Pagar and Tiong Bahru, see what they’re building, and say hi.'
+  'A stylised 3D Singapore you can walk through. Every character is a real designer or builder: find them in Tanjong Pagar, see what they’re building, and say hi.'
 
 // TODO(owner): confirm contact email
 /** Where people write to us (privacy requests, reports, anything else). */
