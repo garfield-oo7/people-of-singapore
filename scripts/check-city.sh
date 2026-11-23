@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
 # Fails while any Bengaluru identity is left in the code (src shared realtime supabase) that isn't in
-# scripts/check-city.allow. The pattern is CUSTOMIZATION.md's grep plus the Kannada script block, so
-# the Kannada sign text waiting for the reskin is tracked line by line.
+# scripts/check-city.allow. The pattern is CUSTOMIZATION.md's grep, case-insensitive (so KORAMANGALA on
+# a button counts), plus upstream's unbuilt district names and the Kannada script block, so the Kannada
+# sign text waiting for the reskin is tracked line by line.
 #
 # The allowlist is keyed on file and line text, not line numbers, so edits elsewhere don't break it.
 # An entry that no longer matches anything also fails: delete it when the line it covered is gone.
@@ -11,9 +12,9 @@ set -euo pipefail
 cd "$(git rev-parse --show-toplevel)"
 
 allow=scripts/check-city.allow
-pattern='Bengaluru|BENGALURU|peopleofbengaluru|Koramangala|HSR|Kannada|BLR|[\x{0C80}-\x{0CFF}]'
+pattern='Bengaluru|peopleofbengaluru|Koramangala|HSR|Kannada|BLR|Bellandur|Whitefield|Domlur|[\x{0C80}-\x{0CFF}]'
 
-hits=$(git grep --untracked -n -I -P "$pattern" -- src shared realtime supabase || true)
+hits=$(git grep --untracked -n -I -i -P "$pattern" -- src shared realtime supabase || true)
 
 # hit:   path:line:text          → key "path | text"
 # allow: tag | path | text       → key "path | text"   (# comments and blank lines skipped)
