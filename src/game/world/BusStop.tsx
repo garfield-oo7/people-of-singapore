@@ -25,7 +25,7 @@ export function BusStop() {
         p={[0, 3.18, 1.08]}
         w={3.4}
         h={0.62}
-        spec={{ title: 'BUS STOP', kn: 'ಬಸ್ ನಿಲ್ದಾಣ', bg: C.BMTC_BLUE, fg: '#FFF6E5' }}
+        spec={{ title: 'BUS STOP', zh: 'ಬಸ್ ನಿಲ್ದಾಣ', bg: C.BMTC_BLUE, fg: '#FFF6E5' }}
         frame={C.WALL_WHITE}
         depth={0.08}
       />
@@ -35,7 +35,7 @@ export function BusStop() {
         p={[1.1, 1.35, -0.76]}
         w={1.6}
         h={1.2}
-        spec={{ title: '500D  201  335E', kn: 'ಮಾರ್ಗಗಳು', sub: 'SILK BOARD · MAJESTIC · HSR', bg: C.WALL_WHITE, fg: C.BMTC_BLUE }}
+        spec={{ title: '500D  201  335E', zh: 'ಮಾರ್ಗಗಳು', sub: 'SILK BOARD · MAJESTIC · HSR', bg: C.WALL_WHITE, fg: C.BMTC_BLUE }}
         frame={C.BMTC_BLUE}
         depth={0.04}
       />

@@ -1,5 +1,5 @@
 import type { Metadata, Viewport } from 'next'
-import { Barlow, Barlow_Condensed, Noto_Sans_Kannada } from 'next/font/google'
+import { Barlow, Barlow_Condensed, Noto_Sans_SC } from 'next/font/google'
 import { GoogleAnalytics } from '@next/third-parties/google'
 import { ANALYTICS_ON, GA_ID, IS_PRODUCTION, SITE_DESCRIPTION, SITE_NAME, SITE_TITLE, SITE_URL } from '@/lib/site'
 import './globals.css'
@@ -17,10 +17,12 @@ const body = Barlow({
   variable: '--font-body',
 })
 
-const kannada = Noto_Sans_Kannada({
-  subsets: ['kannada'],
+// The sign script. Google serves CJK fonts in numbered unicode-range slices with no named subset to
+// preload, so nothing is preloaded: the browser fetches only the slices the page's Chinese text needs.
+const zh = Noto_Sans_SC({
   weight: ['600', '700'],
-  variable: '--font-kannada',
+  variable: '--font-zh',
+  preload: false,
 })
 
 export const metadata: Metadata = {
@@ -66,7 +68,7 @@ export const viewport: Viewport = {
 
 export default function RootLayout({ children }: { children: React.ReactNode }) {
   return (
-    <html lang="en-IN" className={`${display.variable} ${body.variable} ${kannada.variable}`}>
+    <html lang="en-IN" className={`${display.variable} ${body.variable} ${zh.variable}`}>
       <body>
         {IS_PRODUCTION && <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: JSON.stringify(jsonLd) }} />}
         {children}

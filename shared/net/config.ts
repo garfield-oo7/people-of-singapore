@@ -2,7 +2,7 @@
 // Plain TypeScript only: no `@/` imports, no DOM, no Node — both builds compile this folder.
 
 /** Districts that have rooms (the built ones, src/game/districts/registry.ts). */
-export const ROOM_DISTRICTS = ['koramangala', 'hsr'] as const
+export const ROOM_DISTRICTS = ['tanjongpagar', 'tiongbahru'] as const
 export type RoomDistrict = (typeof ROOM_DISTRICTS)[number]
 
 /** Server ticks per second while anyone is moving. */
@@ -70,7 +70,7 @@ export const CLOSE = {
   AWAY: 4008,
 } as const
 
-/** "koramangala#2" — district plus shard number (1-based). */
+/** "tanjongpagar#2" — district plus shard number (1-based). */
 export const roomName = (d: RoomDistrict, shard: number) => `${d}#${shard}`
 export function parseRoom(name: string): { district: RoomDistrict; shard: number } | null {
   const m = /^([a-z]+)#([1-9]\d{0,2})$/.exec(name)

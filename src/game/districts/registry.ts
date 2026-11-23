@@ -3,56 +3,57 @@ import { C } from '@/lib/palette'
 // The districts of the city (CLAUDE.md Phase 6). Built one at a time —
 // unbuilt districts show as "coming soon" at the portal.
 
-export type DistrictId = 'koramangala' | 'hsr' | 'bellandur' | 'whitefield' | 'domlur'
+export type DistrictId = 'tanjongpagar' | 'tiongbahru' | 'onenorth' | 'kampongglam' | 'raffles'
 
 export type DistrictInfo = {
   id: DistrictId
   /** Matches a profile's `location`. */
   name: string
   title: string
-  kn: string
+  /** The name in Chinese, for the portal and travel cards. */
+  zh: string
   identity: string
   accent: string
   built: boolean
 }
 
 export const DISTRICTS: DistrictInfo[] = [
-  { id: 'koramangala', name: 'Koramangala', title: 'KORAMANGALA', kn: 'ಕೋರಮಂಗಲ', identity: 'Startup · Design · Founder district', accent: C.FLAME, built: true },
-  { id: 'hsr', name: 'HSR Layout', title: 'HSR LAYOUT', kn: 'ಎಚ್‌ಎಸ್‌ಆರ್ ಲೇಔಟ್', identity: 'Builder · Indie district', accent: '#1F8A70', built: true },
-  { id: 'bellandur', name: 'Bellandur', title: 'BELLANDUR', kn: 'ಬೆಳ್ಳಂದೂರು', identity: 'Tech corridor district', accent: C.BMTC_BLUE, built: false },
-  { id: 'whitefield', name: 'Whitefield', title: 'WHITEFIELD', kn: 'ವೈಟ್‌ಫೀಲ್ಡ್', identity: 'Enterprise · Tech district', accent: '#3E5C8A', built: false },
-  { id: 'domlur', name: 'Domlur', title: 'DOMLUR', kn: 'ದೊಮ್ಮಲೂರು', identity: 'Old meets new', accent: C.TERRACOTTA, built: false },
+  { id: 'tanjongpagar', name: 'Tanjong Pagar', title: 'TANJONG PAGAR', zh: '丹戎巴葛', identity: 'Startup · Design · Founder district', accent: C.FLAME, built: true },
+  { id: 'tiongbahru', name: 'Tiong Bahru', title: 'TIONG BAHRU', zh: '中峇鲁', identity: 'Indie · Café · Builder district', accent: '#1F8A70', built: true },
+  { id: 'onenorth', name: 'one-north', title: 'ONE-NORTH', zh: '纬壹', identity: 'Tech · Research district', accent: C.BMTC_BLUE, built: false },
+  { id: 'kampongglam', name: 'Kampong Glam', title: 'KAMPONG GLAM', zh: '甘榜格南', identity: 'Old meets new', accent: C.TERRACOTTA, built: false },
+  { id: 'raffles', name: 'Raffles Place', title: 'RAFFLES PLACE', zh: '莱佛士坊', identity: 'Finance · Enterprise district', accent: '#3E5C8A', built: false },
 ]
 
 export const districtInfo = (id: DistrictId) => DISTRICTS.find((d) => d.id === id)!
 
-/** Where a person lives in the game. Unknown / legacy locations count as Koramangala. */
+/** Where a person lives in the game. Unknown / legacy locations count as Tanjong Pagar. */
 export function districtOfLocation(location: string): DistrictInfo {
   return DISTRICTS.find((d) => d.name.toLowerCase() === location.toLowerCase()) ?? DISTRICTS[0]
 }
 
 /**
  * Where someone says they are. profiles.location is one text field (≤ 40): a district's name, another
- * area of Bengaluru as typed ("Jayanagar"), or another city with a leading "@" ("@Pune"). Anything that
- * isn't a built district visits Koramangala.
+ * area of Singapore as typed ("Bishan"), or another city with a leading "@" ("@Kuala Lumpur"). Anything
+ * that isn't a built district visits Tanjong Pagar.
  */
-export type PlaceKind = 'district' | 'blr' | 'city'
+export type PlaceKind = 'district' | 'local' | 'city'
 export const CITY_MARK = '@'
 
 export function placeKind(location: string): PlaceKind {
   if (location.startsWith(CITY_MARK)) return 'city'
-  return DISTRICTS.some((d) => d.name.toLowerCase() === location.toLowerCase()) ? 'district' : 'blr'
+  return DISTRICTS.some((d) => d.name.toLowerCase() === location.toLowerCase()) ? 'district' : 'local'
 }
 
 /** The place as typed, without the city mark. */
 export const placeName = (location: string) => (location.startsWith(CITY_MARK) ? location.slice(1) : location)
 
-/** For display: "Jayanagar, Bengaluru" · "Pune". */
+/** For display: "Bishan, Singapore" · "Kuala Lumpur". */
 export const placeLabel = (location: string) =>
-  placeKind(location) === 'city' ? placeName(location) : `${placeName(location)}, Bengaluru`
+  placeKind(location) === 'city' ? placeName(location) : `${placeName(location)}, Singapore`
 
-/** The district a person actually appears in right now (visitors stay in Koramangala). */
+/** The district a person actually appears in right now (visitors stay in Tanjong Pagar). */
 export function homeDistrict(location: string): DistrictId {
   const d = districtOfLocation(location)
-  return d.built ? d.id : 'koramangala'
+  return d.built ? d.id : 'tanjongpagar'
 }

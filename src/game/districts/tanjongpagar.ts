@@ -4,7 +4,7 @@ import { registerDistrict, type Surface } from './active'
 
 // Koramangala 5th Block — the first district (layout.ts holds the hand-placed scene).
 
-export const KORA_PORTAL = { x: 14.5, z: 40.5, face: -Math.PI / 2 }
+export const TANJONGPAGAR_PORTAL = { x: 14.5, z: 40.5, face: -Math.PI / 2 }
 const PLINTH = 3.4
 
 function surface(x: number, z: number): Surface {
@@ -15,7 +15,7 @@ function surface(x: number, z: number): Surface {
   }
   if (z < -8 && z > -11.6 && x > 9 && x < 45) return 'kota'
   if (x > -20 && x < -10 && z > 10.9 && z < 13.1) return 'kota'
-  if (Math.hypot(x - KORA_PORTAL.x, z - KORA_PORTAL.z) < PLINTH) return 'kota'
+  if (Math.hypot(x - TANJONGPAGAR_PORTAL.x, z - TANJONGPAGAR_PORTAL.z) < PLINTH) return 'kota'
   return 'pavers'
 }
 
@@ -32,16 +32,16 @@ export function portalColliders(px: number, pz: number, face: number): AABB[] {
 }
 
 registerDistrict({
-  id: 'koramangala',
-  colliders: [...colliders, ...portalColliders(KORA_PORTAL.x, KORA_PORTAL.z, KORA_PORTAL.face)],
-  ground: (x, z) => groundHeight(x, z) + (Math.hypot(x - KORA_PORTAL.x, z - KORA_PORTAL.z) < PLINTH ? 0.1 : 0),
+  id: 'tanjongpagar',
+  colliders: [...colliders, ...portalColliders(TANJONGPAGAR_PORTAL.x, TANJONGPAGAR_PORTAL.z, TANJONGPAGAR_PORTAL.face)],
+  ground: (x, z) => groundHeight(x, z) + (Math.hypot(x - TANJONGPAGAR_PORTAL.x, z - TANJONGPAGAR_PORTAL.z) < PLINTH ? 0.1 : 0),
   surface,
-  landmarks: [{ x: KORA_PORTAL.x, z: KORA_PORTAL.z, r: 6, label: 'PORTAL PLAZA' }, ...LANDMARKS],
+  landmarks: [{ x: TANJONGPAGAR_PORTAL.x, z: TANJONGPAGAR_PORTAL.z, r: 6, label: 'PORTAL PLAZA' }, ...LANDMARKS],
   area: '5TH BLOCK',
   spawn: { x: 1.6, z: 21, face: Math.PI },
-  portal: KORA_PORTAL,
+  portal: TANJONGPAGAR_PORTAL,
   // far enough out that the follow camera sits in front of the portal, not inside it
-  arrival: { x: KORA_PORTAL.x - 6.5, z: KORA_PORTAL.z, face: -Math.PI / 2 },
+  arrival: { x: TANJONGPAGAR_PORTAL.x - 6.5, z: TANJONGPAGAR_PORTAL.z, face: -Math.PI / 2 },
   spots: SPOTS,
   breaks: [
     ...[11, 14.5, 18].map((x) => ({ x, z: -5.85, face: Math.PI })),

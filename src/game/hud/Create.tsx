@@ -483,7 +483,7 @@ function PayStep({ d }: { d: Draft }) {
 }
 
 const ELSEWHERE: { kind: Exclude<PlaceKind, "district">; title: string; placeholder: string; label: string }[] = [
-  { kind: "blr", title: "OTHER IN BENGALURU", placeholder: "Jayanagar, Indiranagar, Malleshwaram…", label: "WHICH AREA?" },
+  { kind: "local", title: "OTHER IN BENGALURU", placeholder: "Jayanagar, Indiranagar, Malleshwaram…", label: "WHICH AREA?" },
   { kind: "city", title: "OTHER CITY", placeholder: "Pune, Mumbai, Delhi…", label: "WHICH CITY?" },
 ];
 

@@ -25,7 +25,7 @@ export function Apartment() {
         p={[-19.7, BASE + 0.95, -8.24]}
         w={2.2}
         h={0.82}
-        spec={{ title: 'SRINIVASA RESIDENCY', kn: 'ಶ್ರೀನಿವಾಸ ರೆಸಿಡೆನ್ಸಿ', bg: C.WALL_WHITE, fg: C.SIGN_RED }}
+        spec={{ title: 'SRINIVASA RESIDENCY', zh: 'ಶ್ರೀನಿವಾಸ ರೆಸಿಡೆನ್ಸಿ', bg: C.WALL_WHITE, fg: C.SIGN_RED }}
         frame={C.TERRACOTTA}
         depth={0.08}
       />

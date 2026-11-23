@@ -98,7 +98,7 @@ export const useGame = create<GameState>((set) => ({
   trackStage: null,
   trackT0: 0,
   toast: null,
-  district: 'koramangala',
+  district: 'tanjongpagar',
   portalOpen: false,
   nearPortal: false,
   travel: null,

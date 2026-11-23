@@ -224,10 +224,10 @@ export function farFacadeTex(wall: string) {
 }
 
 // ---------------------------------------------------------------------------
-// Signboards (Kannada + English, hand-painted)
+// Signboards (Chinese + English, hand-painted)
 // ---------------------------------------------------------------------------
 
-export type SignSpec = { title: string; kn?: string; sub?: string; bg: string; fg: string }
+export type SignSpec = { title: string; zh?: string; sub?: string; bg: string; fg: string }
 
 export function fontVar(name: string) {
   return getComputedStyle(document.documentElement).getPropertyValue(name).trim() || 'sans-serif'
@@ -242,7 +242,7 @@ export function useFontsReady() {
   fontPromise ??= Promise.all([
     document.fonts.load(`italic 800 64px ${fontVar('--font-display')}`, 'ABC'),
     document.fonts.load(`600 64px ${fontVar('--font-body')}`, 'ABC'),
-    document.fonts.load(`700 64px ${fontVar('--font-kannada')}`, 'ನಮ್ಮ'),
+    document.fonts.load(`700 64px ${fontVar('--font-zh')}`, '新加坡'),
   ]).then(
     () => {
       fontsReady = true
@@ -264,7 +264,7 @@ export function signTexture(spec: SignSpec, w: number, h: number) {
   const [c, ctx] = canvas(W, H)
   const display = fontVar('--font-display')
   const body = fontVar('--font-body')
-  const kn = fontVar('--font-kannada')
+  const zh = fontVar('--font-zh')
 
   ctx.fillStyle = spec.bg
   ctx.fillRect(0, 0, W, H)
@@ -283,8 +283,8 @@ export function signTexture(spec: SignSpec, w: number, h: number) {
 
   type Line = { text: string; font: (s: number) => string; size: number }
   const lines: Line[] = []
-  if (spec.kn) lines.push({ text: spec.kn, font: (s) => `700 ${s}px ${kn}`, size: 0.25 })
-  lines.push({ text: spec.title, font: (s) => `italic 800 ${s}px ${display}`, size: spec.kn || spec.sub ? 0.36 : 0.56 })
+  if (spec.zh) lines.push({ text: spec.zh, font: (s) => `700 ${s}px ${zh}`, size: 0.25 })
+  lines.push({ text: spec.title, font: (s) => `italic 800 ${s}px ${display}`, size: spec.zh || spec.sub ? 0.36 : 0.56 })
   if (spec.sub) lines.push({ text: spec.sub, font: (s) => `600 ${s}px ${body}`, size: 0.13 })
   const gap = 0.05
   const total = lines.reduce((a, l) => a + l.size, 0) + gap * (lines.length - 1)

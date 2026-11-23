@@ -75,7 +75,7 @@ export function PortalPicker() {
                 >
                   <span className="find-who">
                     <span className="find-name">
-                      {d.title} <span className="warp-kn">{d.kn}</span>
+                      {d.title} <span className="warp-zh">{d.zh}</span>
                     </span>
                     <span className="find-role">{d.identity}</span>
                   </span>

@@ -56,7 +56,7 @@ export function Darshini() {
         p={[0, 3.6, front + 0.22]}
         w={10}
         h={1.05}
-        spec={{ title: 'NAMMA DARSHINI', kn: 'ನಮ್ಮ ದರ್ಶಿನಿ', sub: 'FILTER COFFEE · IDLI · VADA · DOSA', bg: C.KERB_YELLOW, fg: C.SIGN_RED }}
+        spec={{ title: 'NAMMA DARSHINI', zh: 'ನಮ್ಮ ದರ್ಶಿನಿ', sub: 'FILTER COFFEE · IDLI · VADA · DOSA', bg: C.KERB_YELLOW, fg: C.SIGN_RED }}
         frame={C.SIGN_RED}
       />
       <Awning p={[0, 2.98, front]} w={10.4} depth={1.7} a={C.WALL_WHITE} b={C.TERRACOTTA} />
@@ -67,7 +67,7 @@ export function Darshini() {
         r={[0, -Math.PI / 2, 0]}
         w={4.4}
         h={1.7}
-        spec={{ title: 'FILTER KAAPI', kn: 'ಫಿಲ್ಟರ್ ಕಾಫಿ', sub: 'STRONG · HOT · SINCE 1987', bg: C.SIGN_RED, fg: C.WALL_BUTTER }}
+        spec={{ title: 'FILTER KAAPI', zh: 'ಫಿಲ್ಟರ್ ಕಾಫಿ', sub: 'STRONG · HOT · SINCE 1987', bg: C.SIGN_RED, fg: C.WALL_BUTTER }}
         frame={C.WALL_MINT}
         depth={0.04}
       />
@@ -77,7 +77,7 @@ export function Darshini() {
         p={[-1.2, 2.45, 1.0]}
         w={4.2}
         h={1.3}
-        spec={{ title: 'IDLI · VADA · DOSA', kn: 'ಇಂದಿನ ತಿಂಡಿ', sub: 'COFFEE ₹20   TEA ₹15', bg: '#2F4A3A', fg: '#FFF6E5' }}
+        spec={{ title: 'IDLI · VADA · DOSA', zh: 'ಇಂದಿನ ತಿಂಡಿ', sub: 'COFFEE ₹20   TEA ₹15', bg: '#2F4A3A', fg: '#FFF6E5' }}
         frame={C.WOOD}
         depth={0.06}
       />

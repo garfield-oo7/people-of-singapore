@@ -252,7 +252,7 @@ export function Sign({ p, r, w, h, spec, frame = C.GRILLE, depth = 0.12 }: SignP
   const material = useMemo(
     () => new THREE.MeshStandardMaterial({ map: signTexture(spec, w, h), roughness: 0.72 }),
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [spec.title, spec.kn, spec.sub, spec.bg, spec.fg, w, h],
+    [spec.title, spec.zh, spec.sub, spec.bg, spec.fg, w, h],
   )
   return (
     <group position={p} rotation={r}>

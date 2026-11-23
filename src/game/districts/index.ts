@@ -1,6 +1,6 @@
 // Registers every built district (import once, early). Koramangala is the default.
-import './koramangala'
-import './hsr'
+import './tanjongpagar'
+import './tiongbahru'
 import { activateDistrict } from './active'
 
-activateDistrict('koramangala')
+activateDistrict('tanjongpagar')

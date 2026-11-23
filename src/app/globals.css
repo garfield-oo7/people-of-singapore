@@ -2648,8 +2648,8 @@ textarea {
   font-size: 28px;
 }
 
-.warp-kn {
-  font-family: var(--font-kannada), sans-serif;
+.warp-zh {
+  font-family: var(--font-zh), sans-serif;
   font-style: normal;
   font-size: 16px;
   font-weight: 700;
@@ -2786,8 +2786,8 @@ textarea {
   text-shadow: 0 7px 0 rgba(0, 0, 0, 0.4);
 }
 
-.warp-card-kn {
-  font-family: var(--font-kannada), sans-serif;
+.warp-card-zh {
+  font-family: var(--font-zh), sans-serif;
   font-size: 26px;
   font-weight: 700;
   color: rgba(255, 246, 229, 0.7);
@@ -3251,7 +3251,7 @@ html.touch .find-chips {
     font-size: 20px;
   }
 
-  .warp-kn {
+  .warp-zh {
     font-size: 12px;
   }
 
@@ -3327,7 +3327,7 @@ html.touch .find-chips {
     font-size: clamp(40px, 13vw, 90px);
   }
 
-  .warp-card-kn {
+  .warp-card-zh {
     font-size: 18px;
   }
 
