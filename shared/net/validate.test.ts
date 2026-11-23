@@ -41,6 +41,12 @@ describe('movement check', () => {
     expect(travelled).toBeLessThanOrEqual(RUN * SPEED_TOL * 10 + 6)
   })
 
+  it('checks each district against its own bounds', () => {
+    const x = (BOUNDS.raffles + BOUNDS.tanjongpagar) / 2
+    expect(firstMove('tanjongpagar', x, 0, 0)).not.toBeNull()
+    expect(firstMove('raffles', x, 0, 0)).toBeNull()
+  })
+
   it('refuses positions outside the district', () => {
     const b = BOUNDS[D]
     expect(firstMove(D, b + 1, 0, 0)).toBeNull()

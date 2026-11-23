@@ -2,7 +2,7 @@
 // Screenshots the city at noon and at night and prints its renderer stats: the check after a change,
 // and the harness for hillclimbing draw calls and triangles.
 //
-//   node scripts/shot.mjs <base-url> <out-dir> [--times 12:00,20:30] [--query q=high] [--chrome /path/to/chrome]
+//   node scripts/shot.mjs <base-url> <out-dir> [--district raffles] [--times 12:00,20:30] [--query q=high] [--chrome /path/to/chrome]
 //
 // Needs a running site (`npm run dev`, or `npm start` after `npm run build`). For each time it loads
 // /?time=HH:MM&debug, saves the title screen, presses Enter, waits for the intro to fade and for the
@@ -21,7 +21,9 @@ import { homedir } from 'node:os'
 import { join, resolve } from 'node:path'
 import { chromium } from 'playwright-core'
 
-const EXPECT = { title: 'SINGAPORE', district: 'TANJONG PAGAR' }
+const TITLE = 'SINGAPORE'
+/** --district <id> opens /?district=<id>; the HUD must then name it. */
+const DISTRICT_HUD = { tanjongpagar: 'TANJONG PAGAR', raffles: 'RAFFLES PLACE' }
 const VIEWPORT = { width: 1280, height: 800 }
 /** Settled: the counters are identical, and the camera moved under CAM_EPS m, for this many samples in a row. */
 const SETTLE_SAMPLES = 6
@@ -34,20 +36,22 @@ const SHOT_TIMEOUT_MS = 180_000
 
 function parseArgs(argv) {
   const pos = []
-  const opt = { times: '12:00,20:30', query: '', chrome: process.env.CHROME_PATH ?? null }
+  const opt = { district: 'tanjongpagar', times: '12:00,20:30', query: '', chrome: process.env.CHROME_PATH ?? null }
   for (let i = 0; i < argv.length; i++) {
-    if (argv[i] === '--times') opt.times = argv[++i]
+    if (argv[i] === '--district') opt.district = argv[++i]
+    else if (argv[i] === '--times') opt.times = argv[++i]
     else if (argv[i] === '--query') opt.query = argv[++i]
     else if (argv[i] === '--chrome') opt.chrome = argv[++i]
     else pos.push(argv[i])
   }
-  if (pos.length !== 2) {
-    console.error('usage: node scripts/shot.mjs <base-url> <out-dir> [--times 12:00,20:30] [--query q=high] [--chrome PATH]')
+  if (pos.length !== 2 || !(opt.district in DISTRICT_HUD)) {
+    console.error('usage: node scripts/shot.mjs <base-url> <out-dir> [--district ID] [--times 12:00,20:30] [--query q=high] [--chrome PATH]')
     process.exit(2)
   }
   return {
     base: pos[0].replace(/\/$/, ''),
     out: resolve(pos[1]),
+    district: opt.district,
     times: opt.times.split(','),
     query: opt.query.replace(/^[?&]/, ''),
     chrome: opt.chrome ?? findChrome(),
@@ -71,12 +75,12 @@ const fail = (msg) => {
   throw new Error(msg)
 }
 
-async function shoot(browser, base, out, time, query) {
+async function shoot(browser, base, out, district, time, query) {
   const page = await browser.newPage({ viewport: VIEWPORT, deviceScaleFactor: 1 })
   const errors = []
   page.on('pageerror', (e) => errors.push(String(e.message ?? e)))
   try {
-    const url = `${base}/?time=${time}&debug${query ? `&${query}` : ''}`
+    const url = `${base}/?time=${time}&debug${district === 'tanjongpagar' ? '' : `&district=${district}`}${query ? `&${query}` : ''}`
     await page.goto(url, { waitUntil: 'load', timeout: LOAD_TIMEOUT_MS })
 
     const gl = await page.evaluate(() => {
@@ -96,7 +100,7 @@ async function shoot(browser, base, out, time, query) {
       h1: document.querySelector('.intro-title h1')?.textContent?.trim() ?? null,
     }))
     await page.screenshot({ path: titlePng, fullPage: true, timeout: SHOT_TIMEOUT_MS })
-    if (title.h1 !== EXPECT.title) fail(`title screen says ${JSON.stringify(title.h1)}, expected ${EXPECT.title}`)
+    if (title.h1 !== TITLE) fail(`title screen says ${JSON.stringify(title.h1)}, expected ${TITLE}`)
 
     await page.keyboard.press('Enter')
     await page.waitForSelector('.hud-district', { timeout: SHOT_TIMEOUT_MS })
@@ -138,10 +142,11 @@ async function shoot(browser, base, out, time, query) {
       const m = document.querySelector('.quality-debug')?.textContent?.match(/· Q(\d) ·/)
       return m ? Number(m[1]) : null
     })
-    if (hud.district !== EXPECT.district) fail(`HUD shows ${JSON.stringify(hud.district)}, expected ${EXPECT.district}`)
+    if (hud.district !== DISTRICT_HUD[district]) fail(`HUD shows ${JSON.stringify(hud.district)}, expected ${DISTRICT_HUD[district]}`)
     if (errors.length) fail(`the page threw: ${errors.join(' | ')}`)
 
     return {
+      district,
       time,
       url,
       png: cityPng,
@@ -164,7 +169,7 @@ async function shoot(browser, base, out, time, query) {
   }
 }
 
-const { base, out, times, query, chrome } = parseArgs(process.argv.slice(2))
+const { base, out, district, times, query, chrome } = parseArgs(process.argv.slice(2))
 mkdirSync(out, { recursive: true })
 const browser = await chromium.launch({
   headless: true,
@@ -175,7 +180,7 @@ let code = 0
 try {
   for (const t of times) {
     try {
-      console.log(JSON.stringify(await shoot(browser, base, out, t, query)))
+      console.log(JSON.stringify(await shoot(browser, base, out, district, t, query)))
     } catch (e) {
       console.error(`shot ${t} FAILED: ${e.message}`)
       code = 1

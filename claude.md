@@ -1212,7 +1212,7 @@ The first five districts:
 TANJONG PAGAR — Startup / Design / Founder district (built)
 TIONG BAHRU — Indie / Café / Builder district (coming soon)
 ONE-NORTH — Tech / Research district (research campus, lab buildings, park connectors)
-RAFFLES PLACE — Finance / Enterprise district (CBD towers, wide boulevards, the river)
+RAFFLES PLACE — Finance / Enterprise district (built: the park between MRT exits A and B, the towers, Boat Quay on the river)
 KAMPONG GLAM — Old meets new (shophouse lanes, new offices beside old shopfronts)
 
 Rules:

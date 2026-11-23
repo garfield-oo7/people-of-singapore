@@ -81,7 +81,8 @@ describe('room → game', () => {
 describe('room names', () => {
   it('round-trips and refuses unknown districts', () => {
     expect(parseRoom(roomName('tanjongpagar', 2))).toEqual({ district: 'tanjongpagar', shard: 2 })
-    expect(parseRoom('raffles#1')).toBeNull()
+    expect(parseRoom(roomName('raffles', 1))).toEqual({ district: 'raffles', shard: 1 })
+    expect(parseRoom('tiongbahru#1')).toBeNull()
     expect(parseRoom('tanjongpagar#0')).toBeNull()
     expect(parseRoom('tanjongpagar')).toBeNull()
   })

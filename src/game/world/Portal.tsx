@@ -6,6 +6,8 @@ import { useFrame } from '@react-three/fiber'
 import { C } from '@/lib/palette'
 import { Box, Cyl, Sign } from './kit'
 import type { Pose } from '../districts/active'
+import { DISTRICTS } from '../districts/registry'
+import type { SignSpec } from '../textures'
 
 // The portal (design.md §14): clean, chunky, painted tech hardware in our
 // palette, with an animated warm energy surface. A real light source — the
@@ -81,6 +83,15 @@ function floorGlowMaterial() {
 }
 
 const N_MOTES = 46
+
+const destinations = DISTRICTS.filter((d) => d.built)
+const SIGN: SignSpec = {
+  title: 'TRAVEL',
+  zh: destinations.map((d) => d.zh).join(' · '),
+  sub: destinations.map((d) => d.title).join(' · '),
+  bg: C.GRILLE,
+  fg: C.KERB_YELLOW,
+}
 
 export function Portal({ pose }: { pose: Pose }) {
   const energy = useMemo(energyMaterial, [])
@@ -169,14 +180,8 @@ export function Portal({ pose }: { pose: Pose }) {
 
       <pointLight ref={light} position={[0, RING_Y, 0.6]} color="#FFB45A" intensity={9} distance={11} decay={2} />
 
-      {/* hand-painted sign (local script + English), like the street signs */}
-      <Sign
-        p={[0, RING_Y + RING_R + 0.95, 0]}
-        w={3.6}
-        h={0.95}
-        spec={{ title: 'TRAVEL', zh: 'ಪ್ರಯಾಣ', sub: 'HSR · BELLANDUR · WHITEFIELD · DOMLUR · KORAMANGALA', bg: '#2B2F45', fg: '#FFB020' }}
-        frame={C.WALL_WHITE}
-      />
+      {/* hand-painted sign (Chinese + English), like the street signs: where the portal goes */}
+      <Sign p={[0, RING_Y + RING_R + 0.95, 0]} w={3.6} h={0.95} spec={SIGN} frame={C.WALL_WHITE} />
     </group>
   )
 }

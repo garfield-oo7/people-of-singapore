@@ -1,5 +1,7 @@
-// Registers every built district (import once, early). Tanjong Pagar is the default.
+// Registers every built district (import once, early) and opens the one a guest starts in.
 import '../sg/tanjongpagar'
+import '../sg/raffles'
 import { activateDistrict } from './active'
+import { START_DISTRICT } from './registry'
 
-activateDistrict('tanjongpagar')
+activateDistrict(START_DISTRICT)

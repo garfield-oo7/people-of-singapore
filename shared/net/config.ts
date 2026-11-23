@@ -2,7 +2,7 @@
 // Plain TypeScript only: no `@/` imports, no DOM, no Node — both builds compile this folder.
 
 /** Districts that have rooms (the built ones, src/game/districts/registry.ts). */
-export const ROOM_DISTRICTS = ['tanjongpagar'] as const
+export const ROOM_DISTRICTS = ['tanjongpagar', 'raffles'] as const
 export type RoomDistrict = (typeof ROOM_DISTRICTS)[number]
 
 /** Server ticks per second while anyone is moving. */
@@ -20,7 +20,7 @@ export const ROOM_CAP = 150
 export const ROOM_HARD_CAP = 160
 
 /** Half-size of each district's walkable square, m. The game keeps the player inside it; the room rejects moves outside it. */
-export const BOUNDS: Record<RoomDistrict, number> = { tanjongpagar: 56 }
+export const BOUNDS: Record<RoomDistrict, number> = { tanjongpagar: 56, raffles: 46 }
 
 /** Player speeds, m/s (src/game/player/Player.tsx). */
 export const WALK = 3.0

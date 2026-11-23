@@ -1,15 +1,9 @@
 # scripts/check-city.sh allowlist: Bengaluru identity that stays on purpose, one line each.
 # Format: <tag> | <path> | <line text, trimmed>. Keyed on text, not line numbers.
 #
-# unit2     Sign and mural text (Kannada script and its English sub-lines) and the district-layout
-#           header comments in the geometry-verified files. The 3D reskin rewrites them; delete each
-#           entry as its line changes. check-city fails on entries that match nothing.
 # upstream  Notes that credit or describe upstream People of Bengaluru. They stay.
 
 # --- upstream ---
 upstream | src/app/api/apply/checkout/route.ts | // application goes straight to a reviewer. People of Bengaluru's paid checkout isn't part of it; plug in your payment
 upstream | src/lib/server/dodo.ts | // FILLER (People of City). People of Bengaluru takes an application fee through its payment provider; payments aren't
 upstream | src/lib/server/email/send.ts | // FILLER (People of City). People of Bengaluru sends its emails (application received, approved, connect requests,
-
-# --- unit2 ---
-unit2 | src/game/world/Portal.tsx | spec={{ title: 'TRAVEL', zh: 'ಪ್ರಯಾಣ', sub: 'HSR · BELLANDUR · WHITEFIELD · DOMLUR · KORAMANGALA', bg: '#2B2F45', fg: '#FFB020' }}

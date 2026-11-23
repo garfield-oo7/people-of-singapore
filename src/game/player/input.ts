@@ -1,4 +1,5 @@
 import { useGame } from '../store'
+import { active } from '../districts/active'
 import { isTouch } from '../device'
 
 // Keyboard + mouse-look state, read every frame by the player controller.
@@ -11,6 +12,8 @@ export const isTyping = (e: KeyboardEvent) => {
   return !!t && (t.tagName === 'INPUT' || t.tagName === 'TEXTAREA' || t.isContentEditable)
 }
 export const look = { yaw: 0, pitch: 0.22, dragging: false }
+/** The look pitch kept between how far up the district lets you look and a fixed limit looking down. */
+export const clampPitch = (p: number) => Math.min(0.8, Math.max(active.def.pitchMin ?? -0.2, p))
 
 /** Virtual joystick (touch): x = strafe, y = forward, both -1..1; run when pushed far. */
 export const stick = { x: 0, y: 0, run: false }
@@ -18,7 +21,6 @@ export const stick = { x: 0, y: 0, run: false }
 /** The game camera (for touch hit-tests from the DOM layer). */
 export const camRef = { current: null as import('three').Camera | null }
 
-const clamp = (v: number, a: number, b: number) => Math.min(b, Math.max(a, v))
 
 let installed = false
 
@@ -42,7 +44,7 @@ export function installInput() {
     if (g.phase !== 'play' || g.searchOpen || g.statusOpen || g.connectOpen || g.invitesOpen || g.profileOpen || g.openId || g.paused) return
     if (!document.pointerLockElement && !look.dragging) return
     look.yaw -= e.movementX * 0.0024
-    look.pitch = clamp(look.pitch + e.movementY * 0.0018, -0.2, 0.8)
+    look.pitch = clampPitch(look.pitch + e.movementY * 0.0018)
   }
   const release = () => {
     look.dragging = false

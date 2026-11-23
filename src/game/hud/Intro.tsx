@@ -14,6 +14,7 @@ export function Intro() {
   const phase = useGame((s) => s.phase)
   const ready = useGame((s) => s.ready)
   const enter = useGame((s) => s.enter)
+  const district = useGame((s) => s.district)
   const me = useDirectory((s) => s.me)
   const { progress } = useProgress()
   const pct = ready ? 100 : Math.min(99, Math.round(progress))
@@ -80,7 +81,7 @@ export function Intro() {
             </>
           ) : (
             <button className="btn-primary slant" onClick={start} autoFocus>
-              <span className="unslant">{me ? `ENTER ${districtInfo(homeDistrict(me.location)).title} AS ${me.name.split(' ')[0].toUpperCase()} ▸` : 'ENTER TANJONG PAGAR ▸'}</span>
+              <span className="unslant">{me ? `ENTER ${districtInfo(homeDistrict(me.location)).title} AS ${me.name.split(' ')[0].toUpperCase()} ▸` : `ENTER ${districtInfo(district).title} ▸`}</span>
             </button>
           )
         ) : (

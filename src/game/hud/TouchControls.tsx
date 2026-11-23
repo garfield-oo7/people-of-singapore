@@ -3,7 +3,7 @@
 import * as THREE from 'three'
 import { useEffect, useRef, useState } from 'react'
 import { isTouch } from '../device'
-import { camRef, look, stick } from '../player/input'
+import { camRef, clampPitch, look, stick } from '../player/input'
 import { bodies } from '../people/bodies'
 import { useGame } from '../store'
 
@@ -100,7 +100,7 @@ export function TouchControls() {
     } else if (lookTouch.current && e.pointerId === lookTouch.current.id) {
       const lt = lookTouch.current
       look.yaw -= (e.clientX - lt.x) * LOOK_X
-      look.pitch = Math.min(0.8, Math.max(-0.2, look.pitch + (e.clientY - lt.y) * LOOK_Y))
+      look.pitch = clampPitch(look.pitch + (e.clientY - lt.y) * LOOK_Y)
       lt.x = e.clientX
       lt.y = e.clientY
     }

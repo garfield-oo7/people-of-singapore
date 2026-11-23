@@ -13,7 +13,7 @@ npm install
 npm run dev
 ```
 
-Open **http://localhost:3000** and press **Enter**. With no configuration, you walk Tanjong Pagar as a guest with sample residents, and a portal links the built districts. The clock runs on Singapore time (SGT, UTC+8). Add `?time=20:30` to the URL to see the city at night.
+Open **http://localhost:3000** and press **Enter**. With no configuration, you walk Tanjong Pagar as a guest with sample residents, and a portal takes you to Raffles Place. The clock runs on Singapore time (SGT, UTC+8). Add `?time=20:30` to the URL to see the city at night.
 
 For accounts and the social layer, set up Supabase as [Getting started](#getting-started) describes. The schema is `supabase/schema.sql`.
 
@@ -47,9 +47,9 @@ It saves `title-1200.png`, `city-1200.png`, `title-2030.png` and `city-2030.png`
 | Tiong Bahru | 中峇鲁 | Coming soon |
 | one-north | 纬壹 | Coming soon |
 | Kampong Glam | 甘榜格南 | Coming soon |
-| Raffles Place | 莱佛士坊 | Coming soon |
+| Raffles Place | 莱佛士坊 | Built |
 
-The districts are listed in `src/game/districts/registry.ts`. Tanjong Pagar is built from OpenStreetMap data (© OpenStreetMap contributors, ODbL) by `scripts/osm/`.
+The districts are listed in `src/game/districts/registry.ts`. Both built districts are generated from OpenStreetMap data (© OpenStreetMap contributors, ODbL) by `scripts/osm/build.ts`.
 
 ---
 
@@ -125,7 +125,7 @@ Everything here exists in this codebase today.
 
 **The city** (runs with no backend at all)
 - **A stylised 3D neighbourhood you can walk through.** Tanjong Pagar, built in code from OpenStreetMap footprints and a kit of bevelled pieces: shophouse rows with five-foot ways, a kopitiam, HDB slabs and a void deck, bus stops, trees and street furniture (`src/game/sg/`).
-- **Districts through a portal:** a portal ring in each built district, with a travel transition between them (`src/game/world/Portal.tsx`).
+- **A second district through a portal:** Raffles Place (`src/game/sg/raffles/`): the park between MRT exits A and B, the towers around it and Boat Quay on the Singapore River, with a travel transition between them.
 - **Day and night on the city's real clock.** The sky, sun, street lights and night windows follow the local time (`src/game/scene/`).
 - **Cinematic look:** post-processing with ambient occlusion, bloom, filmic tone mapping and a vignette, scaled down on phones.
 - **Sound:** generative music and ambience, synthesised live in the browser, plus UI sounds (`src/game/audio/`).

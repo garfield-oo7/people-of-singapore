@@ -22,10 +22,14 @@ export const DISTRICTS: DistrictInfo[] = [
   { id: 'tiongbahru', name: 'Tiong Bahru', title: 'TIONG BAHRU', zh: '中峇鲁', identity: 'Indie · Café · Builder district', accent: '#1F8A70', built: false },
   { id: 'onenorth', name: 'one-north', title: 'ONE-NORTH', zh: '纬壹', identity: 'Tech · Research district', accent: C.BMTC_BLUE, built: false },
   { id: 'kampongglam', name: 'Kampong Glam', title: 'KAMPONG GLAM', zh: '甘榜格南', identity: 'Old meets new', accent: C.TERRACOTTA, built: false },
-  { id: 'raffles', name: 'Raffles Place', title: 'RAFFLES PLACE', zh: '莱佛士坊', identity: 'Finance · Enterprise district', accent: '#3E5C8A', built: false },
+  { id: 'raffles', name: 'Raffles Place', title: 'RAFFLES PLACE', zh: '莱佛士坊', identity: 'Finance · Enterprise district', accent: '#3E5C8A', built: true },
 ]
 
 export const districtInfo = (id: DistrictId) => DISTRICTS.find((d) => d.id === id)!
+
+/** Where a guest starts: the built district named by ?district=, else Tanjong Pagar (the game is client-only). */
+export const START_DISTRICT: DistrictId =
+  DISTRICTS.find((d) => d.built && typeof window !== 'undefined' && d.id === new URLSearchParams(window.location.search).get('district'))?.id ?? 'tanjongpagar'
 
 /** Where a person lives in the game. Unknown / legacy locations count as Tanjong Pagar. */
 export function districtOfLocation(location: string): DistrictInfo {

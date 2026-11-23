@@ -300,7 +300,8 @@ export function Player() {
     } else if (game.phase === 'intro') {
       const a = t * 0.05 + 0.5
       const [ox, oy, oz] = active.def.orbit
-      v.goal.set(ox + Math.sin(a) * 42, 23 + Math.sin(t * 0.13) * 2, oz + 2 + Math.cos(a) * 42)
+      const r = active.def.orbitR ?? 42
+      v.goal.set(ox + Math.sin(a) * r, 23 + Math.sin(t * 0.13) * 2, oz + 2 + Math.cos(a) * r)
       if (!s.initialised) {
         s.camPos.copy(v.goal)
         s.initialised = true
@@ -312,7 +313,9 @@ export function Player() {
       const sinceStage = stage === 'walk' || stage === 'found' ? stageT : Infinity
       const blend = Math.min(since, sinceStage)
       const rate = THREE.MathUtils.lerp(2.2, 14, THREE.MathUtils.smoothstep(blend, 0, 2.2))
-      const pitch = look.pitch
+      // Looking up past -0.2 the ground would stop the orbit: keep the camera there and tilt the aim
+      // from shoulder height instead, so the towers stay in view without clipping the avatar.
+      const pitch = Math.max(-0.2, look.pitch)
       v.head.set(s.pos.x, s.pos.y + 1.5, s.pos.z).addScaledVector(v.right, 0.55)
       v.dir.set(Math.sin(yaw) * Math.cos(pitch), Math.sin(pitch), Math.cos(yaw) * Math.cos(pitch))
       const want = running && speed > 4 ? 4.6 : 3.9
@@ -320,6 +323,7 @@ export function Player() {
       const dist = Math.max(0.9, Math.min(want, hit - 0.35))
       v.goal.copy(v.head).addScaledVector(v.dir, dist)
       v.goal.y = Math.max(v.goal.y, s.pos.y + 0.4)
+      v.head.y += dist * Math.tan(pitch - look.pitch)
       s.camPos.lerp(v.goal, 1 - Math.exp(-rate * dt))
       s.lookAt.lerp(v.head, 1 - Math.exp(-Math.max(rate, 6) * 1.4 * dt))
       camera.fov = damp(camera.fov, running && speed > 4 ? 60 : 56, 4, dt)

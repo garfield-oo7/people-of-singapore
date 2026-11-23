@@ -33,6 +33,10 @@ export type DistrictDef = {
   radio: [number, number, number] | null
   /** Camera orbit centre for the intro screen. */
   orbit: [number, number, number]
+  /** Intro orbit radius, m (default 42); a district boxed in by towers circles closer. */
+  orbitR?: number
+  /** How far up you can look (the lowest look pitch, default -0.2); a district of towers lets you look up at them. */
+  pitchMin?: number
 }
 
 const registry = new Map<DistrictId, DistrictDef>()
