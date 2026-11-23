@@ -1,5 +1,31 @@
 # CLAUDE.md
 
+# PEOPLE OF SINGAPORE (fork of People of City)
+
+This repo is **People of Singapore** (peopleofsingapore.com), a fork of the open People of City foundation
+(github.com/peopleofcity/peopleofcity, remote `upstream`, AGPL-3.0). Upstream built it as People of Bengaluru, so
+the long spec below still describes Bengaluru in places. Read every Bengaluru reference as "the Singapore
+equivalent": Koramangala/HSR become Singapore districts, Kannada becomes Chinese (with Malay and Tamil where
+signs call for them), darshini becomes kopitiam/hawker centre, BMTC/autos become buses and the MRT, IST
+(UTC+5:30) becomes SGT (UTC+8, no DST). Never invent real brands, logos or real businesses on signs.
+
+## Agent roles for this project (owner, 2026-11-23)
+
+Work in pstack poteto-mode (see ~/.claude/AGENTS.md). For this project these roles override
+~/.claude/rules/pstack-models.md:
+
+- **Build (features, fixes, refactors):** Claude Opus 5.5, effort high.
+- **Council (interrogate / design and review panels) and code reviews:** two seats, GPT-6.2 Sol
+  (`gpt-6.2-sol`, Codex, reasoningEffort xhigh) and Gemini 4 Neon (`gemini-4-neon`, Antigravity,
+  thought_level high). Run them through T3 `delegate_task` with `target.projectId` set to this project.
+- **Hillclimb attempts:** Sol xhigh and Gemini Neon high in parallel worktrees, one hypothesis each; Opus 5.5
+  high reviews and lands the winner.
+
+Gates for every change: `npm test`, `npx tsc --noEmit -p .`, `npm --prefix realtime run typecheck`,
+`npm run build`.
+
+---
+
 # BENGALURU — A LIVING GAME WORLD
 
 You are building a beautiful, game-quality 3D social world set in Bengaluru.
