@@ -18,3 +18,9 @@ describe('Raffles Place seat walls', () => {
     }
   })
 })
+
+it('leaves the ground-floor approach open beside the curved portico and stops at the recessed glass', () => {
+  const blocked = (x: number) => colliders.some((b) => x >= b.min[0] && x <= b.max[0] && 12 >= b.min[2] && 12 <= b.max[2] && b.max[1] >= 2)
+  expect(blocked(23)).toBe(false)
+  expect(blocked(28)).toBe(true)
+})

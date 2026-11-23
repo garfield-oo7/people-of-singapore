@@ -1,10 +1,16 @@
 import { portalColliders, type AABB } from '../../layout'
 import type { Seat } from '../../sit/seat'
 import type { Pt } from '../osm'
-import { towerOverrides } from './overrides'
+import { podiumCornerOverrides, towerOverrides } from './overrides'
 import { RAFFLES_OSM } from './osm.generated'
 
-const { buildings, entrances, roads } = RAFFLES_OSM
+const { entrances, roads } = RAFFLES_OSM
+export const buildings = RAFFLES_OSM.buildings.map((building) => {
+  const corner = podiumCornerOverrides[building.id]
+  if (!corner) return building
+  const poly = building.poly.flatMap((p) => (p[0] === corner.vertex[0] && p[1] === corner.vertex[1] ? corner.replacement : [p]))
+  return { ...building, poly }
+})
 
 export const pavilionIds = [106193387, 106193391]
 export const parkYaw = -0.098

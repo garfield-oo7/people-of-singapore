@@ -1,3 +1,4 @@
+import type { Pt } from '../osm'
 import { R } from './palette'
 
 // Dossier R8–R13. These keys are OSM building-part IDs; podium 407705492
@@ -29,3 +30,13 @@ for (const id of [
 ])
   towerOverrides[id] = { finish: 'stone', color: R.UOB_STONE }
 for (const id of [463857990, 463857991, 463857992]) towerOverrides[id] = { finish: 'glass', color: R.DARK_GLASS }
+
+// Dossier R7: the mapped ground-floor podium encloses the park-facing
+// portico. Set back its western corner behind the piers of part 106193388.
+// Retain the mapped frontage north of the portico. The recess is approximate.
+export const podiumCornerOverrides: Record<number, { vertex: Pt; replacement: Pt[] } | undefined> = {
+  171999336: {
+    vertex: [19.31, 24.5],
+    replacement: [[35, 27.3], [37, -3.3], [22.07, -4.4]],
+  },
+}

@@ -5,11 +5,11 @@ import { useMemo, useEffect } from 'react'
 import { lights } from '../../materials'
 import type { OsmBuilding, Pt } from '../osm'
 import { RAFFLES_OSM } from './osm.generated'
-import { foot, lobbyOutline, pavilionIds, porticoColumns } from './layout'
+import { buildings, foot, lobbyOutline, pavilionIds, porticoColumns } from './layout'
 import { R } from './palette'
 import { towerOverrides } from './overrides'
 
-const { areas, buildings, roads } = RAFFLES_OSM
+const { areas, roads } = RAFFLES_OSM
 /** Boat Quay's shophouse row on the river */
 const onQuay = (b: OsmBuilding) => ['boat quay', 'circular road', 'circuilar road'].includes(b.street?.toLowerCase() ?? '')
 
