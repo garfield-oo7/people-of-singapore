@@ -1,0 +1,119 @@
+import { beforeEach, describe, expect, it, vi } from 'vitest'
+
+// this repo's vitest has no path aliases; point them at the real modules
+vi.mock('@/lib/palette', () => import('../../lib/palette'))
+vi.mock('@shared/net/config', () => import('../../../shared/net/config'))
+vi.mock('@/lib/supabase', () => ({ supabase: null }))
+import type * as THREE from 'three'
+import '../districts'
+import { active, getDistrict } from '../districts/active'
+import type { DistrictId } from '../districts/registry'
+import { approach, findPath } from '../nav'
+import { bodies } from '../people/bodies'
+import { useGame } from '../store'
+import { goTo, walkable } from './goTo'
+import type { MapPlace } from './target'
+
+// Where WALK TO / GO takes you: places you can walk to start the fly-over here, places you can't are
+// refused with a toast, and anyone or anything in another district goes by way of the portal.
+
+const at = (district: DistrictId, x: number, z: number, name = 'Somewhere'): MapPlace => ({ id: `test:${name}`, district, name, kind: 'landmark', x, z, rank: 5 })
+
+const raffles = getDistrict('raffles')
+const blocked = (x: number, z: number) => raffles.colliders.some((b) => b.min[1] < 1.6 && b.max[1] > 0.3 && x > b.min[0] && x < b.max[0] && z > b.min[2] && z < b.max[2])
+
+/** The middle of Raffles Place's biggest building: a shop or office the map could name. */
+const tower = (() => {
+  const area = (b: (typeof raffles.colliders)[number]) => (b.max[0] - b.min[0]) * (b.max[2] - b.min[2])
+  const b = raffles.colliders
+    .filter((c) => c.min[1] < 0.3 && c.max[1] > 1.6 && Math.abs((c.min[0] + c.max[0]) / 2) < raffles.bounds - 5 && Math.abs((c.min[2] + c.max[2]) / 2) < raffles.bounds - 5)
+    .sort((p, q) => area(q) - area(p))[0]
+  return at('raffles', (b.min[0] + b.max[0]) / 2, (b.min[2] + b.max[2]) / 2, 'Tower Lobby Cafe')
+})()
+
+beforeEach(() => {
+  active.def = raffles
+  bodies.clear()
+  useGame.setState({ district: 'raffles', trip: null, trackStage: null, toast: null })
+})
+
+describe('walkable', () => {
+  it('takes you right to a place in the open', () => {
+    const p = at('raffles', raffles.spawn.x, raffles.spawn.z)
+    expect(walkable(p)).toBe(true)
+    expect(approach('raffles', p.x, p.z)).toEqual([p.x, p.z])
+  })
+
+  it('takes you to the pavement outside a place inside a building', () => {
+    expect(blocked(tower.x, tower.z)).toBe(true)
+    expect(walkable(tower)).toBe(true)
+    const [x, z] = approach('raffles', tower.x, tower.z)!
+    expect(blocked(x, z)).toBe(false)
+    expect(Math.hypot(x - tower.x, z - tower.z)).toBeLessThanOrEqual(30)
+  })
+
+  it('refuses places outside the walkable square and in districts that are not built', () => {
+    expect(walkable(at('raffles', raffles.bounds + 3, 0))).toBe(false)
+    expect(walkable(at('raffles', 0, -raffles.bounds - 0.5))).toBe(false)
+    expect(walkable(at('tiongbahru', 0, 0))).toBe(false)
+  })
+
+  it('judges a place in the other district against that district, not the one you are in', () => {
+    const tp = getDistrict('tanjongpagar')
+    // inside Tanjong Pagar's bigger square, outside Raffles Place's
+    const p = at('tanjongpagar', tp.arrival.x, tp.arrival.z)
+    expect(walkable(p)).toBe(true)
+    expect(walkable(at('tanjongpagar', tp.bounds + 1, 0))).toBe(false)
+  })
+})
+
+describe('routing', () => {
+  it('finds a way from the spawn to the door of a place inside a building', () => {
+    const [x, z] = approach('raffles', tower.x, tower.z)!
+    const path = findPath(raffles.spawn.x, raffles.spawn.z, x, z)
+    expect(path).not.toBeNull()
+    const [ex, ez] = path!.at(-1)!
+    expect(Math.hypot(ex - x, ez - z)).toBeLessThan(1.5)
+  })
+})
+
+describe('goTo', () => {
+  it('starts the fly-over to a place you can walk to', () => {
+    const p = at('raffles', raffles.spawn.x + 4, raffles.spawn.z, 'Raffles Place Park')
+    goTo({ kind: 'place', place: p })
+    const g = useGame.getState()
+    expect(g.trip).toEqual({ target: { kind: 'place', place: p }, via: null })
+    expect(g.trackStage).toBe('fly')
+  })
+
+  it('refuses a place outside the district with a toast, and starts nothing', () => {
+    goTo({ kind: 'place', place: at('raffles', 200, 0, 'Marina Bay Sands') })
+    const g = useGame.getState()
+    expect(g.trip).toBeNull()
+    expect(g.trackStage).toBeNull()
+    expect(g.toast?.tone).toBe('bad')
+    expect(g.toast?.msg).toContain('MARINA BAY SANDS')
+  })
+
+  it('goes by way of the portal to a place in the other district', () => {
+    const tp = getDistrict('tanjongpagar')
+    goTo({ kind: 'place', place: at('tanjongpagar', tp.arrival.x, tp.arrival.z) })
+    expect(useGame.getState().trip?.via).toBe('tanjongpagar')
+  })
+
+  it('goes by way of the portal to someone who lives in the other district and is not here', () => {
+    goTo({ kind: 'person', id: 'weiling' }) // Tan Wei Ling, Tanjong Pagar
+    expect(useGame.getState().trip).toEqual({ target: { kind: 'person', id: 'weiling' }, via: 'tanjongpagar' })
+  })
+
+  it('walks straight to them when they are in this district, wherever they live', () => {
+    bodies.set('weiling', { x: 1, y: 0, z: 2 } as THREE.Vector3)
+    goTo({ kind: 'person', id: 'weiling' })
+    expect(useGame.getState().trip?.via).toBeNull()
+  })
+
+  it('walks to the portal itself without going through it', () => {
+    goTo({ kind: 'portal' })
+    expect(useGame.getState().trip).toEqual({ target: { kind: 'portal' }, via: null })
+  })
+})

@@ -1,19 +1,25 @@
-import { active } from './districts/active'
+import { active, getDistrict, type DistrictDef } from './districts/active'
+import type { DistrictId } from './districts/registry'
 
-// Walkability grid + A* over the district, for "take me to them".
+// Walkability grid + A* over the district, for "take me there".
 
 const CELL = 0.75
 const INFLATE = 0.45
+/** How far from a place (m) its approach point may be: a shop deep inside a tower still has a door on the street. */
+const REACH = 30
 
-/** One district's grid: `n` × `n` cells covering its ±`half` walkable square. */
-type Grid = { cells: Uint8Array; half: number; n: number }
-const grids = new Map<string, Grid>()
+/**
+ * One district's grid: `n` × `n` cells covering its ±`half` walkable square. `cells` is 1 where a
+ * collider blocks; `reach` is 1 on the free cells you can walk to from the district's spawn.
+ */
+type Grid = { cells: Uint8Array; reach: Uint8Array; half: number; n: number }
+const grids = new Map<DistrictId, Grid>()
 
-function build(): Grid {
-  const half = active.def.bounds
+function build(def: DistrictDef): Grid {
+  const half = def.bounds
   const n = Math.ceil((half * 2) / CELL)
-  const g: Grid = { cells: new Uint8Array(n * n), half, n }
-  for (const b of active.def.colliders) {
+  const g: Grid = { cells: new Uint8Array(n * n), reach: new Uint8Array(n * n), half, n }
+  for (const b of def.colliders) {
     if (b.min[1] > 1.6 || b.max[1] < 0.3) continue
     const i0 = Math.max(0, cell(g, b.min[0] - INFLATE))
     const i1 = Math.min(n - 1, cell(g, b.max[0] + INFLATE))
@@ -21,6 +27,37 @@ function build(): Grid {
     const j1 = Math.min(n - 1, cell(g, b.max[2] + INFLATE))
     for (let j = j0; j <= j1; j++) for (let i = i0; i <= i1; i++) g.cells[j * n + i] = 1
   }
+  // flood the free cells reachable from the spawn (4-way, so it never squeezes between diagonal corners)
+  const s = nearestFree(g, cell(g, def.spawn.x), cell(g, def.spawn.z))
+  if (s) {
+    const queue = [s[1] * n + s[0]]
+    g.reach[queue[0]] = 1
+    while (queue.length) {
+      const c = queue.pop()!
+      const i = c % n
+      const j = (c - i) / n
+      for (const [di, dj] of STEPS4) {
+        if (!free(g, i + di, j + dj)) continue
+        const k = (j + dj) * n + i + di
+        if (g.reach[k]) continue
+        g.reach[k] = 1
+        queue.push(k)
+      }
+    }
+  }
+  return g
+}
+
+const STEPS4 = [
+  [1, 0],
+  [-1, 0],
+  [0, 1],
+  [0, -1],
+] as const
+
+function gridOf(def: DistrictDef): Grid {
+  let g = grids.get(def.id)
+  if (!g) grids.set(def.id, (g = build(def)))
   return g
 }
 
@@ -49,10 +86,45 @@ function lineOfSight(g: Grid, ax: number, az: number, bx: number, bz: number) {
   return true
 }
 
+const approaches = new Map<string, readonly [number, number] | null>()
+
+/**
+ * Where you walk to reach (x, z) in `district`: the point itself when you can stand there, else the
+ * nearest spot within REACH that you can walk to from the district's spawn (the pavement outside a
+ * shop inside a tower). null when there is none: outside the district, unbuilt, or walled off.
+ */
+export function approach(district: DistrictId, x: number, z: number): readonly [number, number] | null {
+  const key = `${district}:${x}:${z}`
+  if (approaches.has(key)) return approaches.get(key)!
+  const def = getDistrict(district) as DistrictDef | undefined
+  let out: readonly [number, number] | null = null
+  if (def && Math.abs(x) <= def.bounds && Math.abs(z) <= def.bounds) {
+    const g = gridOf(def)
+    const ci = Math.min(g.n - 1, cell(g, x))
+    const cj = Math.min(g.n - 1, cell(g, z))
+    const ok = (i: number, j: number) => i >= 0 && j >= 0 && i < g.n && j < g.n && g.reach[j * g.n + i] === 1
+    if (ok(ci, cj)) out = [x, z]
+    else {
+      // rings outward; keep the nearest reachable cell centre in the first ring that has one
+      let best = Infinity
+      for (let r = 1; r * CELL <= REACH && !out; r++)
+        for (let dj = -r; dj <= r; dj++)
+          for (let di = -r; di <= r; di++) {
+            if (Math.max(Math.abs(di), Math.abs(dj)) !== r || !ok(ci + di, cj + dj)) continue
+            const px = center(g, ci + di)
+            const pz = center(g, cj + dj)
+            const d = Math.hypot(px - x, pz - z)
+            if (d < best && d <= REACH) [best, out] = [d, [px, pz]]
+          }
+    }
+  }
+  approaches.set(key, out)
+  return out
+}
+
 /** Grid A* (8-way, no corner cutting) + line-of-sight smoothing. Returns world XZ waypoints. */
 export function findPath(fx: number, fz: number, tx: number, tz: number): [number, number][] | null {
-  let g = grids.get(active.def.id)
-  if (!g) grids.set(active.def.id, (g = build()))
+  const g = gridOf(active.def)
   const N = g.n
   const s = nearestFree(g, cell(g, fx), cell(g, fz))
   const e = nearestFree(g, cell(g, tx), cell(g, tz))

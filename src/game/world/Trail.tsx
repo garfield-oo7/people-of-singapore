@@ -4,12 +4,13 @@ import * as THREE from 'three'
 import { useMemo, useRef } from 'react'
 import { useFrame } from '@react-three/fiber'
 import { active } from '../districts/active'
-import { route } from '../tracking'
+import { player } from '../people/bodies'
+import { useRoute } from '../travel/route'
 
 const MAX = 90
 const SPACING = 0.9
 
-/** Marching saffron dots along the route to whoever you're tracking. */
+/** Marching saffron dots along the walk-to route, from your feet to where you're heading. */
 export function Trail() {
   const ref = useRef<THREE.InstancedMesh>(null!)
   const geo = useMemo(() => new THREE.CircleGeometry(0.15, 16).rotateX(-Math.PI / 2), [])
@@ -20,13 +21,14 @@ export function Trail() {
   const m = useMemo(() => new THREE.Matrix4(), [])
 
   useFrame((state) => {
-    const path = route.path
+    const path = useRoute.getState().points
+    const me = player.pos
     let n = 0
-    if (path.length > 1) {
+    if (path.length > 1 && me) {
       let carry = SPACING - ((state.clock.elapsedTime * 1.8) % SPACING)
       let travelled = 0
       for (let i = 0; i < path.length - 1 && n < MAX; i++) {
-        const [ax, az] = path[i]
+        const [ax, az] = i === 0 ? [me.x, me.z] : path[i]
         const [bx, bz] = path[i + 1]
         const len = Math.hypot(bx - ax, bz - az)
         let d = carry

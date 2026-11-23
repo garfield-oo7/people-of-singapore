@@ -13,6 +13,7 @@ import { rayDistance } from '../player/collision'
 import { bodies, player } from '../people/bodies'
 import { isTyping } from '../player/input'
 import { useGame } from '../store'
+import { legEnd } from '../travel/trip'
 import { useConnect } from '../connect'
 import { useInvites } from '../invites'
 import { useMissions } from '../missionsStore'
@@ -66,7 +67,7 @@ export function AudioDirector() {
         sfx.scanOpen()
         prevFindCount = -1
       }
-      if (!s.searchOpen && p.searchOpen && !s.trackId) sfx.scanClose()
+      if (!s.searchOpen && p.searchOpen && !s.trip) sfx.scanClose()
       if (s.connectOpen && !p.connectOpen) sfx.profileOpen()
       if (!s.connectOpen && !s.invitesOpen && !s.profileOpen && p.connectOpen) sfx.profileClose()
       if (s.paused && !p.paused) sfx.pauseOpen()
@@ -179,9 +180,9 @@ export function AudioDirector() {
       }
     }
 
-    // "hear where they are": a pulse from the person you're heading to, faster as you close in
+    // "hear where they are": a pulse from where you're heading, faster as you close in
     const g = useGame.getState()
-    const target = g.trackId && g.trackStage === 'walk' ? bodies.get(g.trackId) : undefined
+    const target = g.trip && g.trackStage === 'walk' ? legEnd(g.trip) : undefined
     if (target && player.pos && !g.paused) {
       const d = Math.hypot(target.x - player.pos.x, target.z - player.pos.z)
       pulseT.current -= dt

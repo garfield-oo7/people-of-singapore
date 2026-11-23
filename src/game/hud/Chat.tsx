@@ -8,6 +8,7 @@ import { getPeople, useDirectory } from '../people/directory'
 import { getCharacter } from '../characters/roster'
 import { placeName } from '../districts/registry'
 import { useGame } from '../store'
+import { goTo } from '../travel/goTo'
 import { isTouch } from '../device'
 
 // CHAT (CLAUDE.md Phase 5G) — one thread per match, inside the Connections panel.
@@ -139,7 +140,7 @@ export function Thread({ c, onBack }: { c: Conn; onBack: () => void }) {
               className="ch-menu-item"
               onClick={() => {
                 useGame.getState().setConnectOpen(false)
-                useGame.getState().track(c.other.id)
+                goTo({ kind: 'person', id: c.other.id })
               }}
             >
               FIND {first.toUpperCase()} IN THE CITY ▸

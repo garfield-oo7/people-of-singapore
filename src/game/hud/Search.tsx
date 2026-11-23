@@ -7,6 +7,7 @@ import { usePeople } from '../people/directory'
 import { look, isTyping } from '../player/input'
 import { CATEGORIES, searchPeople, whereIs, type Category } from '../search'
 import { useGame } from '../store'
+import { goTo } from '../travel/goTo'
 import { activeStatus } from '../status'
 import { isTouch } from '../device'
 import { districtInfo, homeDistrict } from '../districts/registry'
@@ -51,7 +52,6 @@ export function Search() {
   const phase = useGame((s) => s.phase)
   const open = useGame((s) => s.searchOpen)
   const setSearch = useGame((s) => s.setSearch)
-  const track = useGame((s) => s.track)
   const [query, setQuery] = useState('')
   const [cat, setCat] = useState<Category>('all')
   const [sel, setSel] = useState(0)
@@ -102,16 +102,8 @@ export function Search() {
 
   if (phase !== 'play' || !open) return null
 
-  // someone in another district → walk to the portal, go through, then find them
-  const choose = (id: string) => {
-    const person = people.find((x) => x.id === id)
-    const g = useGame.getState()
-    const there = person ? homeDistrict(person.location) : g.district
-    if (there === g.district) return track(id)
-    g.setSearch(false)
-    g.setPortalFor({ id, district: there })
-    track('portal')
-  }
+  // someone in another district → goTo walks you to the portal, through, then to them
+  const choose = (id: string) => goTo({ kind: 'person', id })
   const onKeyDown = (e: React.KeyboardEvent) => {
     if (e.key === 'ArrowDown') {
       e.preventDefault()
