@@ -2,6 +2,10 @@
 // New world colours go here or in the shared palette, never inline.
 
 export const SG = {
+  ORCHID_TOWER: '#9d9ba7',
+  ORCHID_PODIUM: '#1f1e30',
+  GUOCO_GLASS: '#546472',
+  OASIA_SCREEN: '#e8907d',
   // signs
   SIGN_NAVY: '#1F3E73',
   SIGN_HERBAL_GREEN: '#2F4A3A',

@@ -5,8 +5,7 @@ import { seatBlocks } from '../../sit/places'
 import { insidePoly } from '../field'
 import type { Pt } from '../osm'
 import { TP_OSM } from './osm.generated'
-import { curb, HEROES, KOPI_TABLES, KOPITIAM, kerbsAt, MRT_SIGN, nearestRoad, onArcade, STONE_TABLES, STOPS, stopPose, tpColliders, tpGround, TP_BOUNDS, TP_PORTAL, VOID_CORE } from './layout'
-import { TP_SEATS, TP_TABLES } from './seats'
+import { curb, HEROES, KOPI_TABLES, KOPITIAM, kerbsAt, MRT_SIGN, nearestRoad, onArcade, STONE_TABLES, STOPS, stopPose, tpColliders, tpGround, TP_BOUNDS, TP_PORTAL, TP_SEATS, TP_TABLES, VOID_CORE } from './layout'
 
 // Tanjong Pagar — the first Singapore district, built from OpenStreetMap.
 
@@ -82,7 +81,7 @@ registerDistrict({
       label: 'BUS STOP',
       blurb: `Waiting at ${STOPS[0].ref}, ${STOPS[0].name}`,
       // clear of the shelter's back panel and bench, on the kerb side
-      slots: [stopSlot(-2.5, 0.75), stopSlot(0.5, 0.65), stopSlot(-0.8, 0.9)],
+      slots: [stopSlot(-1.3, 1.0), stopSlot(1.25, 1.0), stopSlot(-4.0, 0.7)],
     },
     'tp-voiddeck': {
       label: 'VOID DECK',
@@ -90,7 +89,7 @@ registerDistrict({
       slots: [
         atStone(STONE_TABLES[0], 3.84),
         atStone(STONE_TABLES[1], 2.27),
-        [VOID_CORE[0] + 0.5, VOID_CORE[1] - 5.5, 0],
+        atStone(STONE_TABLES[1], 3.84),
       ],
     },
     'tp-plaza': {
