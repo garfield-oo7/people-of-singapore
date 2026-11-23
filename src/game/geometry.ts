@@ -118,20 +118,6 @@ export function torus(r: number, tube: number) {
   return cached(`to|${f(r)}|${f(tube)}`, () => new THREE.TorusGeometry(r, tube, 10, 20))
 }
 
-/** Triangular gable end, lying in the XY plane, extruded along Z. */
-export function gable(w: number, rise: number, thick: number) {
-  return cached(`gb|${f(w)}|${f(rise)}|${f(thick)}`, () => {
-    const s = new THREE.Shape()
-    s.moveTo(-w / 2, 0)
-    s.lineTo(w / 2, 0)
-    s.lineTo(0, rise)
-    s.closePath()
-    const g = new THREE.ExtrudeGeometry(s, { depth: thick, bevelEnabled: false })
-    g.translate(0, 0, -thick / 2)
-    return g
-  })
-}
-
 const smooth = (a: number, b: number, x: number) => {
   const t = Math.min(1, Math.max(0, (x - a) / (b - a)))
   return t * t * (3 - 2 * t)

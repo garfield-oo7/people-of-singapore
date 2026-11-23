@@ -7,7 +7,7 @@
 // --secret is required: the live city is members only, and bots are members on dev/staging only.
 
 import WebSocket from 'ws'
-import { BOUNDS, CLOSE, SEND_HZ, WALK } from '../../shared/net/config'
+import { BOUNDS, CLOSE, SEND_HZ, WALK, parseRoom } from '../../shared/net/config'
 import { Op, decodeServer, encodeHello, encodePos } from '../../shared/net/protocol'
 
 const arg = (k: string, d: string) => {
@@ -18,6 +18,7 @@ const base = arg('url', 'http://localhost:8787').replace(/\/$/, '')
 const n = Number(arg('n', '20'))
 const secret = arg('secret', '')
 const room = arg('room', 'tanjongpagar#1')
+const bound = BOUNDS[parseRoom(room)?.district ?? 'tanjongpagar']
 const seconds = Number(arg('seconds', '60'))
 const origin = arg('origin', 'http://localhost:3000')
 const spread = Number(arg('spread', '30')) // bots walk inside ±spread m, so most are within each other's radius
@@ -56,8 +57,8 @@ function bot(i: number) {
         const dz = tz - z
         const d = Math.hypot(dx, dz)
         if (d < 0.5) {
-          tx = Math.max(-BOUNDS + 1, Math.min(BOUNDS - 1, cx + (Math.random() * 2 - 1) * spread))
-          tz = Math.max(-BOUNDS + 1, Math.min(BOUNDS - 1, cz + (Math.random() * 2 - 1) * spread))
+          tx = Math.max(-bound + 1, Math.min(bound - 1, cx + (Math.random() * 2 - 1) * spread))
+          tz = Math.max(-bound + 1, Math.min(bound - 1, cz + (Math.random() * 2 - 1) * spread))
         } else {
           const step = Math.min(d, WALK / SEND_HZ)
           x += (dx / d) * step

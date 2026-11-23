@@ -9,7 +9,7 @@ import { MOTIF } from './sfx'
 //
 // Modes:  title   — full beat (intro screen)
 //         create  — no kick/snare, soft rim + keys (become visible)
-//         explore — the beat leaks from the darshini's radio; the street stays
+//         explore — the beat leaks from the kopitiam's radio; the street stays
 //                   mostly city sound, with sparse quiet keys (§20 silence matters)
 
 export type MusicMode = 'off' | 'title' | 'create' | 'explore'
@@ -63,7 +63,7 @@ function build() {
   g.global = c.createGain()
   g.mix.connect(g.global).connect(out('music'))
 
-  // The darshini radio: the same beat, gently band-limited (clean — no distortion), placed in the world.
+  // The kopitiam radio: the same beat, gently band-limited (clean — no distortion), placed in the world.
   const [rx, ry, rz] = active.def.radio ?? [0, -50, 0]
   g.radioEm = emitter(rx, ry, rz, 'music', 6, 1.6)
   const hp = c.createBiquadFilter()

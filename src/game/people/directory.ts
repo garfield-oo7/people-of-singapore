@@ -47,15 +47,21 @@ export function rowStatus(r: ProfileRow): Status | undefined {
   return { text: r.note_text ?? '', emoji: r.note_emoji ?? '', expiresAt: r.note_expires_at ? Date.parse(r.note_expires_at) : null }
 }
 
-/** Deterministic placement: everyone at a spot gets the next free slot, oldest first; overflow fans out around it. */
+type Placed = { id: string; location: string; spot: string }
+const samplePlaces = (): Placed[] => SAMPLES.map((p) => ({ id: p.id, location: p.location, spot: p.hangout }))
+
+/**
+ * Deterministic placement: everyone at a spot gets the next free slot, the sample cast first, then members
+ * oldest first; overflow fans out around it.
+ */
 function place(rows: ProfileRow[]) {
-  const bySpot = new Map<string, ProfileRow[]>()
-  for (const r of [...rows].sort((a, b) => a.created_at.localeCompare(b.created_at))) {
+  const bySpot = new Map<string, Placed[]>()
+  for (const r of [...samplePlaces(), ...[...rows].sort((a, b) => a.created_at.localeCompare(b.created_at))]) {
     // spots belong to the district the person appears in; unknown → that district's first spot
     const spots = getDistrict(homeDistrict(r.location)).spots
     const id = r.spot in spots ? r.spot : Object.keys(spots)[0]
     const key = `${homeDistrict(r.location)}|${id}`
-    bySpot.set(key, [...(bySpot.get(key) ?? []), r])
+    bySpot.set(key, [...(bySpot.get(key) ?? []), { id: r.id, location: r.location, spot: id }])
   }
   const out = new Map<string, [number, number, number]>()
   for (const [key, list] of bySpot) {
@@ -73,11 +79,22 @@ function place(rows: ProfileRow[]) {
 
 let samplesVisible = true
 
+let sampleCast: Profile[] | null = null
+/** The sample cast at their slots (placed once: they come first, so members never move them). */
+function samples() {
+  if (sampleCast) return sampleCast
+  const slots = place([])
+  return (sampleCast = SAMPLES.map(({ hangout: _, ...p }) => {
+    const [x, z, face] = slots.get(p.id)!
+    return { ...p, spot: { x, z, face }, sample: true }
+  }))
+}
+
 /** Everyone you can meet in the district (never includes you). */
 export function getPeople(): Profile[] {
   const { real } = useDirectory.getState()
   samplesVisible = real.length < RETIRE_SAMPLES_AT
-  return samplesVisible ? [...SAMPLES.map((p) => ({ ...p, sample: true })), ...real] : real
+  return samplesVisible ? [...samples(), ...real] : real
 }
 
 export function usePeople(): Profile[] {

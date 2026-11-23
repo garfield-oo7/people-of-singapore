@@ -73,11 +73,11 @@ public/audio/             sound files (see CREDITS.md)
 ## Rendering and the 3D environment
 
 - **The root.** `src/game/Game.tsx` mounts one React Three Fiber `<Canvas>` with the sky (`scene/Sky.tsx`), lighting (`scene/Lighting.tsx`), the current district (`world/DistrictWorld.tsx`), the player, the people, the audio director and post-processing (`scene/Effects.tsx`). The HUD is ordinary React DOM layered over the canvas.
-- **Built in code.** Buildings are not 3D files. They're assembled from a kit of bevelled pieces in `world/kit.tsx` (`Box`, `Win`, `Balcony`, `Sign`, `Awning`, …). Placement data lives in `game/layout.ts` (Tanjong Pagar).
+- **Built in code from the map.** Buildings are not 3D files. Each district is generated from an OpenStreetMap snapshot (`scripts/osm/`, ODbL) into a typed module (`sg/<district>/osm.generated.ts`), then built from the shared Singapore kit in `sg/` (`kit.tsx` shophouse facades and street furniture, `build.ts` geometry, `field.ts` the road field) and the base pieces in `world/kit.tsx` (`Box`, `Cyl`, `Sign`, …).
 - **Draw-call merging.** Thousands of kit pieces would be thousands of draw calls. `world/StaticMerge.tsx` bakes every static mesh into one merged mesh per material per chunk of the map once it mounts.
 - **Light and time.** `scene/time.ts` keeps the city's clock (the real local time, or `?time=HH:MM`). `scene/daylight.ts` turns the hour into a look (sun, sky, fog, window lights), which the lights and materials read every frame.
 - **Post-processing.** Ambient occlusion (N8AO), bloom, ACES filmic tone mapping, SMAA and a vignette, scaled by a quality level per device (`game/device.ts`). Phones get a lighter profile.
-- **Textures.** Asphalt, pavers, grass, shutters, rangoli and every shop sign are drawn on canvases at runtime (`game/textures.ts`), with no image files.
+- **Textures.** Asphalt, pavers, grass, shutters and every shop sign are drawn on canvases at runtime (`game/textures.ts`), with no image files.
 
 ## Districts
 

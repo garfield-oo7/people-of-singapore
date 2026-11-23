@@ -5,7 +5,6 @@ import { useMemo } from 'react'
 import { C } from '@/lib/palette'
 import { canopyGeo, cyl } from '../geometry'
 import { leafMat, mat } from '../materials'
-import { BASE, TREES } from '../layout'
 import { rng } from '../textures'
 import { Cyl, type V3 } from './kit'
 
@@ -22,20 +21,6 @@ function rainBlobs(seed: number) {
     b.push([Math.cos(a) * 1.6, 6.3 + r() * 0.4, Math.sin(a) * 1.6, 2.0 + r() * 0.4])
   }
   b.push([0, 6.9, 0, 2.0])
-  return b
-}
-
-function gulmoharBlobs(seed: number) {
-  const r = rng(seed)
-  const b: number[][] = []
-  for (let i = 0; i < 7; i++) {
-    const a = (i / 7) * Math.PI * 2 + r() * 0.4
-    b.push([Math.cos(a) * 2.3, 4.5 + r() * 0.5, Math.sin(a) * 2.3, 1.45 + r() * 0.35])
-  }
-  for (let i = 0; i < 3; i++) {
-    const a = (i / 3) * Math.PI * 2 + r()
-    b.push([Math.cos(a) * 1.0, 5.2 + r() * 0.3, Math.sin(a) * 1.0, 1.6])
-  }
   return b
 }
 
@@ -78,29 +63,6 @@ export function RainTree({ p, s = 1, seed, detail = 4 }: { p: V3; s?: number; se
   )
 }
 
-/** Gulmohar — flame-orange blossoms over green. */
-export function Gulmohar({ p, s = 1, seed }: { p: V3; s?: number; seed: number }) {
-  const geo = useMemo(
-    () =>
-      canopyGeo(gulmoharBlobs(seed), {
-        seed,
-        deep: C.LEAF_DEEP,
-        mid: C.LEAF_MID,
-        light: C.LEAF_LIGHT,
-        flower: C.FLAME,
-        flowerAmt: 0.9,
-      }),
-    [seed],
-  )
-  return (
-    <group position={p} scale={s}>
-      <Cyl rt={0.2} rb={0.34} h={3.0} p={[0, 1.5, 0]} c={C.TRUNK} rough={0.9} />
-      <Branches seed={seed} n={3} y={2.6} len={2.2} rad={0.16} tilt={0.85} />
-      <mesh geometry={geo} material={leafMat()} castShadow receiveShadow />
-    </group>
-  )
-}
-
 export function Bush({ p, s = 1, seed, flower }: { p: V3; s?: number; seed: number; flower?: string }) {
   const geo = useMemo(() => {
     const r = rng(seed)
@@ -112,18 +74,4 @@ export function Bush({ p, s = 1, seed, flower }: { p: V3; s?: number; seed: numb
     return canopyGeo(blobs, { seed, deep: C.LEAF_DEEP, mid: C.LEAF_MID, light: C.LEAF_LIGHT, flower, flowerAmt: 0.9, detail: 3 })
   }, [seed, flower])
   return <mesh geometry={geo} material={leafMat()} position={p} scale={s} castShadow receiveShadow />
-}
-
-export function StreetTrees() {
-  return (
-    <>
-      {TREES.map((t) =>
-        t.kind === 'rain' ? (
-          <RainTree key={t.seed} p={[t.x, BASE, t.z]} s={t.s} seed={t.seed} />
-        ) : (
-          <Gulmohar key={t.seed} p={[t.x, BASE, t.z]} s={t.s} seed={t.seed} />
-        ),
-      )}
-    </>
-  )
 }

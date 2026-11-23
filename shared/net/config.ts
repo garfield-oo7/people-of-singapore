@@ -19,8 +19,8 @@ export const INTEREST_DROP_R = 44
 export const ROOM_CAP = 150
 export const ROOM_HARD_CAP = 160
 
-/** Every district is the same square (src/game/layout.ts). */
-export const BOUNDS = 46
+/** Half-size of each district's walkable square, m. The game keeps the player inside it; the room rejects moves outside it. */
+export const BOUNDS: Record<RoomDistrict, number> = { tanjongpagar: 56 }
 
 /** Player speeds, m/s (src/game/player/Player.tsx). */
 export const WALK = 3.0

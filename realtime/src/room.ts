@@ -12,6 +12,7 @@ import {
   MAX_MSG_BYTES,
   ROOM_HARD_CAP,
   TICK_MS,
+  parseRoom,
 } from '../../shared/net/config'
 import {
   Op,
@@ -136,9 +137,11 @@ export class Room extends DurableObject<Env> {
     if (!m) return
     if (m.op === Op.Hello) return this.hello(ws, seat, m.token)
     if (!seat.hello) return
+    const district = parseRoom(this.name)?.district
+    if (!district) return
 
     const now = Date.now()
-    const next = seat.move ? checkMove(seat.move, m.x, m.z, now) : firstMove(m.x, m.z, now)
+    const next = seat.move ? checkMove(district, seat.move, m.x, m.z, now) : firstMove(district, m.x, m.z, now)
     if (!next) {
       if (seat.move) send(ws, encodeCorrect(seat.move.x, seat.move.z))
       return

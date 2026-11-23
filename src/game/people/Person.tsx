@@ -71,10 +71,10 @@ export function Person({ p }: { p: Profile }) {
   const plate = useRef<HTMLDivElement>(null)
   const avatar = useRef<AvatarState>({ mode: 'idle', speed: 0, waveUntil: 0 })
   const camera = useThree((s) => s.camera)
-  const start = p.spot ? [p.spot.x, p.spot.z] : p.path![0]
+  const start = [p.spot.x, p.spot.z]
   const st = useRef({
     pos: new THREE.Vector3(start[0], 0, start[1]),
-    facing: p.spot?.face ?? 0,
+    facing: p.spot.face,
     occT: Math.random() * 0.2,
     occluded: false,
     engaged: false,
@@ -86,7 +86,7 @@ export function Person({ p }: { p: Profile }) {
   })
   // offline: the character keeps walking around their neighbourhood
   const walkerRef = useRef<Wanderer | null>(null)
-  walkerRef.current ??= new Wanderer(start[0], start[1], p.spot?.face ?? 0, p.location)
+  walkerRef.current ??= new Wanderer(start[0], start[1], p.spot.face, p.location)
   const ring = useRef<THREE.Mesh>(null!)
   const marker = useRef<THREE.Group>(null!)
   const markerMat = useMemo(

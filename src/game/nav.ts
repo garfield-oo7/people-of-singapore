@@ -1,34 +1,34 @@
-import { BOUNDS } from './layout'
 import { active } from './districts/active'
 
 // Walkability grid + A* over the district, for "take me to them".
 
 const CELL = 0.75
-const HALF = BOUNDS
-const N = Math.ceil((HALF * 2) / CELL)
 const INFLATE = 0.45
 
-const grids = new Map<string, Uint8Array>()
+/** One district's grid: `n` × `n` cells covering its ±`half` walkable square. */
+type Grid = { cells: Uint8Array; half: number; n: number }
+const grids = new Map<string, Grid>()
 
-function build() {
-  const g = new Uint8Array(N * N)
+function build(): Grid {
+  const half = active.def.bounds
+  const n = Math.ceil((half * 2) / CELL)
+  const g: Grid = { cells: new Uint8Array(n * n), half, n }
   for (const b of active.def.colliders) {
     if (b.min[1] > 1.6 || b.max[1] < 0.3) continue
-    const i0 = Math.max(0, cell(b.min[0] - INFLATE))
-    const i1 = Math.min(N - 1, cell(b.max[0] + INFLATE))
-    const j0 = Math.max(0, cell(b.min[2] - INFLATE))
-    const j1 = Math.min(N - 1, cell(b.max[2] + INFLATE))
-    for (let j = j0; j <= j1; j++) for (let i = i0; i <= i1; i++) g[j * N + i] = 1
+    const i0 = Math.max(0, cell(g, b.min[0] - INFLATE))
+    const i1 = Math.min(n - 1, cell(g, b.max[0] + INFLATE))
+    const j0 = Math.max(0, cell(g, b.min[2] - INFLATE))
+    const j1 = Math.min(n - 1, cell(g, b.max[2] + INFLATE))
+    for (let j = j0; j <= j1; j++) for (let i = i0; i <= i1; i++) g.cells[j * n + i] = 1
   }
   return g
 }
 
-const cell = (v: number) => Math.floor((v + HALF) / CELL)
-const center = (i: number) => -HALF + (i + 0.5) * CELL
-const inside = (i: number, j: number) => i >= 0 && j >= 0 && i < N && j < N
-const free = (g: Uint8Array, i: number, j: number) => inside(i, j) && g[j * N + i] === 0
+const cell = (g: Grid, v: number) => Math.floor((v + g.half) / CELL)
+const center = (g: Grid, i: number) => -g.half + (i + 0.5) * CELL
+const free = (g: Grid, i: number, j: number) => i >= 0 && j >= 0 && i < g.n && j < g.n && g.cells[j * g.n + i] === 0
 
-function nearestFree(g: Uint8Array, i: number, j: number): [number, number] | null {
+function nearestFree(g: Grid, i: number, j: number): [number, number] | null {
   if (free(g, i, j)) return [i, j]
   for (let r = 1; r < 8; r++)
     for (let dj = -r; dj <= r; dj++)
@@ -39,12 +39,12 @@ function nearestFree(g: Uint8Array, i: number, j: number): [number, number] | nu
   return null
 }
 
-function lineOfSight(g: Uint8Array, ax: number, az: number, bx: number, bz: number) {
+function lineOfSight(g: Grid, ax: number, az: number, bx: number, bz: number) {
   const d = Math.hypot(bx - ax, bz - az)
   const steps = Math.ceil(d / (CELL * 0.4))
   for (let k = 1; k < steps; k++) {
     const t = k / steps
-    if (!free(g, cell(ax + (bx - ax) * t), cell(az + (bz - az) * t))) return false
+    if (!free(g, cell(g, ax + (bx - ax) * t), cell(g, az + (bz - az) * t))) return false
   }
   return true
 }
@@ -53,8 +53,9 @@ function lineOfSight(g: Uint8Array, ax: number, az: number, bx: number, bz: numb
 export function findPath(fx: number, fz: number, tx: number, tz: number): [number, number][] | null {
   let g = grids.get(active.def.id)
   if (!g) grids.set(active.def.id, (g = build()))
-  const s = nearestFree(g, cell(fx), cell(fz))
-  const e = nearestFree(g, cell(tx), cell(tz))
+  const N = g.n
+  const s = nearestFree(g, cell(g, fx), cell(g, fz))
+  const e = nearestFree(g, cell(g, tx), cell(g, tz))
   if (!s || !e) return null
   const start = s[1] * N + s[0]
   const goal = e[1] * N + e[0]
@@ -126,7 +127,7 @@ export function findPath(fx: number, fz: number, tx: number, tz: number): [numbe
   if (came[goal] === -1 && goal !== start) return null
 
   const raw: [number, number][] = []
-  for (let c = goal; c !== -1; c = came[c]) raw.push([center(c % N), center(Math.floor(c / N))])
+  for (let c = goal; c !== -1; c = came[c]) raw.push([center(g, c % N), center(g, Math.floor(c / N))])
   raw.reverse()
   raw[0] = [fx, fz]
 

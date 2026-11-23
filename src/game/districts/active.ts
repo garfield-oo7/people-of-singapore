@@ -10,6 +10,8 @@ export type Spot = { label: string; blurb: string; slots: [number, number, numbe
 
 export type DistrictDef = {
   id: DistrictId
+  /** Half-size of the walkable square, m (BOUNDS in shared/net/config.ts, which the room server checks too). */
+  bounds: number
   colliders: AABB[]
   ground: (x: number, z: number) => number
   surface: (x: number, z: number) => Surface

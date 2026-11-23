@@ -166,23 +166,6 @@ export function roofTileTex() {
   })
 }
 
-/** Two-color canvas awning stripes — one tile covers 1m. */
-export function stripeTex(a: string, b: string) {
-  return once(`stripe|${a}|${b}`, () => {
-    const [c, ctx] = canvas(256, 64)
-    ctx.fillStyle = a
-    ctx.fillRect(0, 0, 128, 64)
-    ctx.fillStyle = b
-    ctx.fillRect(128, 0, 128, 64)
-    const g = ctx.createLinearGradient(0, 0, 0, 64)
-    g.addColorStop(0, 'rgba(255,255,255,0.06)')
-    g.addColorStop(1, 'rgba(0,0,0,0.1)')
-    ctx.fillStyle = g
-    ctx.fillRect(0, 0, 256, 64)
-    return toTex(c)
-  })
-}
-
 /** Rolling shop shutter — horizontal corrugation. */
 export function shutterTex() {
   return once('shutter', () => {
@@ -195,30 +178,6 @@ export function shutterTex() {
       ctx.fillStyle = g
       ctx.fillRect(0, i * 8, 64, 8)
     }
-    return toTex(c)
-  })
-}
-
-/** Simplified window grid for distant blocks — one tile is 2 bays x 2 floors. */
-export function farFacadeTex(wall: string) {
-  return once(`far|${wall}`, () => {
-    const [c, ctx] = canvas(128, 128)
-    ctx.fillStyle = wall
-    ctx.fillRect(0, 0, 128, 128)
-    for (let y = 0; y < 2; y++)
-      for (let x = 0; x < 2; x++) {
-        const px = x * 64 + 18
-        const py = y * 64 + 16
-        ctx.fillStyle = 'rgba(255,255,255,0.35)'
-        ctx.fillRect(px - 4, py - 4, 36, 40)
-        ctx.fillStyle = shade(C.GLASS, 0.05)
-        ctx.fillRect(px, py, 28, 32)
-        ctx.fillStyle = 'rgba(0,0,0,0.12)'
-        ctx.fillRect(px - 8, py - 10, 44, 5)
-      }
-    ctx.fillStyle = 'rgba(0,0,0,0.08)'
-    ctx.fillRect(0, 60, 128, 4)
-    ctx.fillRect(0, 124, 128, 4)
     return toTex(c)
   })
 }
@@ -322,116 +281,3 @@ export function signTexture(spec: SignSpec, w: number, h: number) {
 // Ground decals (alpha-tested)
 // ---------------------------------------------------------------------------
 
-function decalTex(c: HTMLCanvasElement) {
-  const t = new THREE.CanvasTexture(c)
-  t.colorSpace = THREE.SRGBColorSpace
-  t.anisotropy = 8
-  return t
-}
-
-/** Chalk kolam drawn at a doorstep each morning — dots, petals and loops. */
-export function rangoliTex(seed: number) {
-  return once(`rangoli|${seed}`, () => {
-    const S = 512
-    const [c, ctx] = canvas(S, S)
-    const r = rng(seed)
-    const cx = S / 2
-    const accent = [C.FLAME, C.KERB_YELLOW, C.WALL_PINK, C.AUTO_GREEN][Math.floor(r() * 4)]
-    ctx.lineCap = 'round'
-    ctx.lineJoin = 'round'
-    // coloured fill petals
-    const petals = 8
-    for (let i = 0; i < petals; i++) {
-      const a = (i / petals) * Math.PI * 2
-      ctx.save()
-      ctx.translate(cx, cx)
-      ctx.rotate(a)
-      ctx.fillStyle = i % 2 ? accent : C.KERB_YELLOW
-      ctx.beginPath()
-      ctx.ellipse(0, -120, 34, 70, 0, 0, Math.PI * 2)
-      ctx.fill()
-      ctx.restore()
-    }
-    ctx.fillStyle = accent
-    ctx.beginPath()
-    ctx.arc(cx, cx, 60, 0, Math.PI * 2)
-    ctx.fill()
-    // white chalk outlines
-    ctx.strokeStyle = '#F7F1E4'
-    ctx.lineWidth = 9
-    for (let i = 0; i < petals; i++) {
-      const a = (i / petals) * Math.PI * 2
-      ctx.save()
-      ctx.translate(cx, cx)
-      ctx.rotate(a)
-      ctx.beginPath()
-      ctx.ellipse(0, -120, 34, 70, 0, 0, Math.PI * 2)
-      ctx.stroke()
-      ctx.restore()
-    }
-    for (const rad of [60, 200, 232]) {
-      ctx.beginPath()
-      ctx.arc(cx, cx, rad, 0, Math.PI * 2)
-      ctx.stroke()
-    }
-    // dot ring
-    ctx.fillStyle = '#F7F1E4'
-    for (let i = 0; i < 32; i++) {
-      const a = (i / 32) * Math.PI * 2
-      ctx.beginPath()
-      ctx.arc(cx + Math.cos(a) * 216, cx + Math.sin(a) * 216, 7, 0, Math.PI * 2)
-      ctx.fill()
-    }
-    // chalky breakup
-    ctx.globalCompositeOperation = 'destination-out'
-    for (let i = 0; i < 2600; i++) {
-      ctx.fillStyle = `rgba(0,0,0,${0.25 + r() * 0.5})`
-      ctx.fillRect(r() * S, r() * S, 2 + r() * 4, 2 + r() * 4)
-    }
-    return decalTex(c)
-  })
-}
-
-/** Fallen gulmohar petals under the tree. */
-export function petalsTex() {
-  return once('petals', () => {
-    const S = 512
-    const [c, ctx] = canvas(S, S)
-    const r = rng(404)
-    for (let i = 0; i < 520; i++) {
-      const a = r() * Math.PI * 2
-      const d = Math.pow(r(), 0.7) * S * 0.47
-      const x = S / 2 + Math.cos(a) * d
-      const y = S / 2 + Math.sin(a) * d
-      ctx.fillStyle = r() > 0.25 ? C.FLAME : C.KERB_YELLOW
-      ctx.beginPath()
-      ctx.ellipse(x, y, 4 + r() * 4, 2.5 + r() * 2, r() * Math.PI, 0, Math.PI * 2)
-      ctx.fill()
-    }
-    return decalTex(c)
-  })
-}
-
-/** Dust and tyre grime collecting along the kerb. */
-export function grimeTex() {
-  return once('grime', () => {
-    const [c, ctx] = canvas(256, 64)
-    const g = ctx.createLinearGradient(0, 0, 0, 64)
-    g.addColorStop(0, 'rgba(120,104,82,0.55)')
-    g.addColorStop(0.35, 'rgba(110,96,78,0.28)')
-    g.addColorStop(1, 'rgba(110,96,78,0)')
-    ctx.fillStyle = g
-    ctx.fillRect(0, 0, 256, 64)
-    const r = rng(17)
-    ctx.globalCompositeOperation = 'destination-out'
-    for (let i = 0; i < 300; i++) {
-      ctx.fillStyle = `rgba(0,0,0,${r() * 0.5})`
-      ctx.beginPath()
-      ctx.arc(r() * 256, r() * 64, 2 + r() * 10, 0, Math.PI * 2)
-      ctx.fill()
-    }
-    const t = decalTex(c)
-    t.wrapS = THREE.RepeatWrapping
-    return t
-  })
-}

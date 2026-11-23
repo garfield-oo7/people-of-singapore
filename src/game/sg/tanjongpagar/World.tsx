@@ -1,0 +1,307 @@
+'use client'
+
+import * as THREE from 'three'
+import { useMemo } from 'react'
+import { useFrame } from '@react-three/fiber'
+import { C } from '@/lib/palette'
+import { BASE } from '../../layout'
+import { applyGroundGrade, lights } from '../../materials'
+import { asphaltTex, grassTex, paverTex, repeated, roofTileTex } from '../../textures'
+import { Box } from '../../world/kit'
+import { Portal } from '../../world/Portal'
+import { RainTree } from '../../world/Trees'
+import { StaticMerge } from '../../world/StaticMerge'
+import { insidePoly } from '../field'
+import { Angsana, Beacon, Bollard, BusShelter, KopiTable, Linkway, MrtEntrance, NightLights, ShophouseFacade, SignBoard, SignGlow, StoneTable, StreetLamp, StreetName, type FacadeSpec, type ShopFront } from '../kit'
+import type { Pt } from '../osm'
+import { facadeTex, grateTex, towerTex, type SgSign } from '../textures'
+import { buildCity } from './city'
+import { TP_OSM } from './osm.generated'
+import { ARC, FIELD_HALF, GF, HEROES, KOPI_OPEN, KOPI_TABLES, KOPITIAM, MRT, STOPS, stopPose, TP_BOUNDS, TP_PORTAL, UF, VOID_COLUMNS, VOID_CORE, VOID_H, ZEBRA, curb, kerbsAt, type Frontage } from './layout'
+import { DebugCam } from '../DebugCam'
+
+const INK = '#2B2F45'
+
+// Invented shops: Chinese, Korean (Tanjong Pagar is the city's Koreatown), Tamil and Malay where natural.
+const SHOP_SIGNS: SgSign[] = [
+  { en: 'HUP SENG CLAYPOT', zh: '合成瓦煲饭', bg: C.SIGN_RED, fg: C.WALL_BUTTER },
+  { en: 'HAN RIVER BBQ', zh: '한강 숯불구이', bg: '#1F3E73', fg: '#FFF6E5' },
+  { en: 'KIM HOCK TAILOR', zh: '金福裁缝', bg: C.WALL_BUTTER, fg: INK },
+  { en: 'FIVE FOOT STUDIO', sub: 'DESIGN · PRINT · RISO', bg: INK, fg: C.KERB_YELLOW },
+  { en: 'NAM SENG PROVISION', zh: '南成杂货', bg: C.RAIL_GREEN, fg: '#FFF6E5' },
+  { en: 'SINAR CLINIC', zh: '星光诊所', sub: 'GP · FAMILY MEDICINE', bg: '#FFFFFF', fg: '#2F6F84' },
+  { en: 'SOJU HOUSE', zh: '소주 하우스', bg: C.FLAME, fg: '#FFF6E5' },
+  { en: 'CHOP TECK HIN', zh: '德兴号', sub: 'HARDWARE SINCE 1952', bg: C.TERRACOTTA, fg: '#FFF6E5' },
+  { en: 'PAGAR HERBAL TEA', zh: '巴葛凉茶', bg: '#2F4A3A', fg: C.WALL_BUTTER },
+  { en: 'SRI MURUGAN FLOWERS', zh: 'ஸ்ரீ முருகன் பூக்கடை', bg: C.KERB_YELLOW, fg: C.SIGN_RED },
+  { en: 'WAN LI ARCHITECTS', bg: '#F3EDE1', fg: INK },
+  { en: 'YONG HUAT TRAVEL', zh: '永发旅行社', bg: '#2F6F84', fg: '#FFF6E5' },
+  { en: 'KAYA & KOPI BAKERY', zh: '咖椰面包', bg: C.WALL_BUTTER, fg: C.SIGN_RED },
+  { en: 'MAKAN CORNER', sub: 'NASI PADANG · MEE REBUS', bg: C.AUTO_GREEN, fg: '#FFF6E5' },
+  { en: 'GOLDEN LOTUS KARAOKE', zh: '金莲卡拉OK', bg: '#8A3B2E', fg: C.KERB_YELLOW },
+  { en: 'TIONG BAHRU PRESS', sub: 'BOOKS · ZINES', bg: '#F3EDE1', fg: C.SIGN_RED },
+]
+const KOPI_SIGN: SgSign = { en: 'HONG HENG KOPITIAM', zh: '鸿兴咖啡店', bg: '#FFF6E5', fg: C.SIGN_RED }
+const STALLS: SgSign[] = [
+  { en: 'CHICKEN RICE', zh: '海南鸡饭', bg: '#FFF6E5', fg: C.SIGN_RED, style: 'light' },
+  { en: 'DRINKS', zh: '饮料 · KOPI · TEH', bg: C.KERB_YELLOW, fg: INK, style: 'light' },
+  { en: 'CHAR KWAY TEOW', zh: '炒粿条', bg: '#FFF6E5', fg: '#1F3E73', style: 'light' },
+  { en: 'NASI LEMAK', sub: 'SAMBAL · OTAH · IKAN BILIS', bg: C.AUTO_GREEN, fg: '#FFF6E5', style: 'light' },
+]
+
+const FRONTS: ShopFront[] = ['glass', 'pintu', 'shutter', 'glass', 'pintu']
+
+/** Which side of the street and how far along it, for handing out signs in walking order. */
+function facadeSpecs(): Map<Frontage, FacadeSpec> {
+  const order = [...HEROES].sort((a, b) => Math.sign(a.out[0]) - Math.sign(b.out[0]) || a.o[1] - b.o[1])
+  const out = new Map<Frontage, FacadeSpec>()
+  let n = 0
+  order.forEach((f, i) => {
+    const kopi = f === KOPITIAM
+    // calm gaps: every third unit has no board
+    const sign = kopi ? KOPI_SIGN : i % 3 === 2 ? null : SHOP_SIGNS[n++ % SHOP_SIGNS.length]
+    out.set(f, {
+      width: f.width,
+      levels: f.b.levels,
+      gf: GF,
+      uf: UF,
+      arc: ARC,
+      wall: f.wall,
+      trim: f.trim,
+      shutter: f.shutter,
+      front: kopi ? 'open' : FRONTS[f.seed % FRONTS.length],
+      sign,
+      seed: f.seed,
+    })
+  })
+  return out
+}
+
+function useCityMaterials() {
+  return useMemo(() => {
+    const painted = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.85 })
+    applyGroundGrade(painted)
+    const towers = new THREE.MeshStandardMaterial({ vertexColors: true, map: towerTex(false), emissive: '#FFFFFF', emissiveMap: towerTex(true), emissiveIntensity: 0, roughness: 0.8 })
+    const fronts = new THREE.MeshStandardMaterial({ vertexColors: true, map: facadeTex(), roughness: 0.85 })
+    const roofs = new THREE.MeshStandardMaterial({ map: roofTileTex(), color: '#D9B8A6', roughness: 0.8 })
+    const flats = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.9 })
+    const plain = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.8 })
+    const paint = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.85, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 })
+    const pavers = new THREE.MeshStandardMaterial({ map: paverTex(), roughness: 0.9 })
+    const asphalt = new THREE.MeshStandardMaterial({ map: repeated(asphaltTex(), (FIELD_HALF * 2) / 10, (FIELD_HALF * 2) / 10), roughness: 0.92 })
+    const outer = new THREE.MeshStandardMaterial({ color: '#B4A98F', roughness: 0.95 })
+    const grass = new THREE.MeshStandardMaterial({ map: grassTex(), roughness: 0.95 })
+    return { grass, painted, towers, fronts, roofs, flats, plain, paint, pavers, asphalt, outer }
+  }, [])
+}
+
+function TowerNight({ m }: { m: THREE.MeshStandardMaterial }) {
+  useFrame(() => {
+    m.emissiveIntensity = lights.value * 1.15
+  })
+  return null
+}
+
+/** Lamps every ~24 m along the kerbs inside the window, set back on the pavement, arms over the road. */
+function lampPoses(loops: Pt[][]) {
+  const poses: { x: number; z: number; yaw: number }[] = []
+  const blocked = (x: number, z: number) =>
+    TP_OSM.buildings.some((b) => insidePoly(x, z, b.poly)) ||
+    STOPS.some((s) => Math.hypot(s.x - x, s.z - z) < 6) ||
+    Math.hypot(ZEBRA.x - x, ZEBRA.z - z) < 6 ||
+    Math.hypot(MRT.x - x, MRT.z - z) < 7
+  for (const l of loops) {
+    let acc = 12
+    for (let i = 0; i < l.length; i++) {
+      const a = l[i]
+      const b = l[(i + 1) % l.length]
+      const len = Math.hypot(b[0] - a[0], b[1] - a[1])
+      if (len < 1e-3) continue
+      const nx = (b[1] - a[1]) / len
+      const nz = -(b[0] - a[0]) / len
+      for (let t = 0; t < len; t += 1) {
+        acc += 1
+        if (acc < 24) continue
+        const x = a[0] + ((b[0] - a[0]) * t) / len - nx * 0.7
+        const z = a[1] + ((b[1] - a[1]) * t) / len - nz * 0.7
+        if (Math.abs(x) > TP_BOUNDS - 1 || Math.abs(z) > TP_BOUNDS - 1 || blocked(x, z) || curb(x, z) < 0.4) continue
+        poses.push({ x, z, yaw: Math.atan2(nx, nz) })
+        acc = 0
+      }
+    }
+  }
+  return poses
+}
+
+const poolGeo = new THREE.CircleGeometry(4.6, 32)
+function poolMaterial() {
+  const c = document.createElement('canvas')
+  c.width = c.height = 128
+  const g = c.getContext('2d')!
+  const grad = g.createRadialGradient(64, 64, 0, 64, 64, 64)
+  grad.addColorStop(0, 'rgba(255,255,255,1)')
+  grad.addColorStop(0.4, 'rgba(255,255,255,0.5)')
+  grad.addColorStop(1, 'rgba(255,255,255,0)')
+  g.fillStyle = grad
+  g.fillRect(0, 0, 128, 128)
+  const t = new THREE.CanvasTexture(c)
+  t.colorSpace = THREE.SRGBColorSpace
+  return new THREE.MeshBasicMaterial({ color: '#FFE2B0', map: t, transparent: true, opacity: 0, blending: THREE.AdditiveBlending, depthWrite: false, fog: false })
+}
+
+function Kopitiam() {
+  const f = KOPITIAM
+  const W = f.width
+  // stalls along the back of the open floor, facing the street
+  const n = Math.min(STALLS.length, Math.max(2, Math.floor(W / 2.4)))
+  return (
+    <group position={[f.o[0], 0, f.o[1]]} rotation={[0, f.yaw, 0]}>
+      {Array.from({ length: n }, (_, i) => {
+        const x = (W * (i + 0.5)) / n
+        return (
+          <group key={i} position={[x, 0, -KOPI_OPEN - 0.2]}>
+            <Box s={[W / n - 0.2, 1.05, 0.9]} p={[0, 0.68, 0.45]} c="#DCD6CA" rough={0.4} grade={false} />
+            <Box s={[W / n - 0.2, 0.06, 1.0]} p={[0, 1.22, 0.5]} c={C.STEEL} metal={0.5} rough={0.35} grade={false} />
+            <SignBoard spec={STALLS[i % STALLS.length]} w={W / n - 0.4} h={0.55} p={[0, 2.85, 0.12]} frame={C.STEEL} depth={0.06} />
+          </group>
+        )
+      })}
+      <Box s={[W - 0.4, 0.04, KOPI_OPEN - ARC]} p={[W / 2, 0.165, -(ARC + KOPI_OPEN) / 2]} c="#D9D2C3" rough={0.5} grade={false} shadow={false} />
+      {/* ceiling fans */}
+      {[0.3, 0.7].map((u) => (
+        <group key={u} position={[W * u, GF - 0.5, -5.5]}>
+          <Box s={[1.3, 0.04, 0.16]} c={C.WOOD} grade={false} shadow={false} />
+          <Box s={[0.16, 0.04, 1.3]} c={C.WOOD} grade={false} shadow={false} />
+          <Box s={[0.06, 0.5, 0.06]} p={[0, 0.25, 0]} c={C.GRILLE} grade={false} shadow={false} />
+        </group>
+      ))}
+    </group>
+  )
+}
+
+function VoidDeck() {
+  const [cx, cz] = VOID_CORE
+  return (
+    <>
+      {VOID_COLUMNS.map(([x, z], i) => (
+        <Box key={i} s={[0.8, VOID_H, 0.8]} p={[x, VOID_H / 2, z]} c={C.WALL_WHITE} />
+      ))}
+      {/* lift lobby core with the letterbox wall and notice board */}
+      <Box s={[5.2, VOID_H, 4.4]} p={[cx, VOID_H / 2, cz]} c={C.WALL_BUTTER} />
+      <Box s={[3.4, 1.4, 0.12]} p={[cx, 1.25, cz - 2.24]} c={C.STEEL} metal={0.4} rough={0.45} grade={false} />
+      <SignBoard spec={{ en: 'BLK 2 · LIFT LOBBY', zh: '第二座 电梯', bg: '#1F3E73', fg: '#FFFFFF', style: 'plate' }} w={2.2} h={0.5} p={[cx, 2.6, cz - 2.26]} frame={null} depth={0.02} />
+      <SignBoard spec={{ en: 'NOTICE BOARD', zh: '布告栏', sub: 'RESIDENTS’ COMMITTEE', bg: C.RAIL_GREEN, fg: '#FFF6E5' }} w={1.4} h={0.6} p={[cx + 2.64, 1.6, cz]} r={[0, Math.PI / 2, 0]} frame={C.WOOD} depth={0.04} />
+      <StoneTable p={[cx - 4, 0.15, cz - 4]} />
+      <StoneTable p={[cx + 4, 0.15, cz - 4.5]} />
+    </>
+  )
+}
+
+function Plaza() {
+  const [, eastK] = kerbsAt(28, -8)
+  return (
+    <>
+      <group position={[MRT.x, BASE, MRT.z]} rotation={[0, MRT.rot, 0]}>
+        <MrtEntrance />
+      </group>
+      <Linkway a={[MRT.x + 1, MRT.z - 5.5]} b={[MRT.x + 1, 21.5]} />
+      <Angsana p={[-30, BASE, 26]} s={1.05} seed={901} />
+      <Angsana p={[-21, BASE, 41]} s={0.9} seed={902} />
+      <RainTree p={[-52, BASE, 20]} s={1.1} seed={903} />
+      {[0, 1, 2, 3, 4].map((i) => (
+        <Bollard key={i} p={[eastK - 0.6 - 14.5, BASE, 24 + i * 1.6]} />
+      ))}
+    </>
+  )
+}
+
+function Crossing() {
+  const { x, z, n, u, a, b } = ZEBRA
+  return (
+    <>
+      {[a - 0.6, b + 0.6].map((s) => (
+        <group key={s} position={[x + n[0] * s - u[0] * 2, BASE, z + n[1] * s - u[1] * 2]}>
+          <Beacon />
+        </group>
+      ))}
+    </>
+  )
+}
+
+function Drains({ loops }: { loops: Pt[][] }) {
+  // grated monsoon drains along the west kerb of Tanjong Pagar Road, between the stops and the corner
+  const m = useMemo(() => new THREE.MeshStandardMaterial({ map: grateTex(), roughness: 0.6, metalness: 0.3 }), [])
+  const [x0] = kerbsAt(-2)
+  return (
+    <mesh position={[x0 - 0.55, BASE + 0.006, -2]} rotation={[-Math.PI / 2, 0, Math.PI / 2]} material={m} receiveShadow>
+      <planeGeometry args={[34, 0.45]} />
+    </mesh>
+  )
+}
+
+export function TanjongPagarWorld() {
+  const city = useMemo(buildCity, [])
+  const m = useCityMaterials()
+  const specs = useMemo(facadeSpecs, [])
+  const lamps = useMemo(() => lampPoses(city.kerbLoops), [city])
+  const pool = useMemo(poolMaterial, [])
+  const corner = kerbsAt(10)
+  return (
+    <>
+      <mesh geometry={useMemo(() => new THREE.PlaneGeometry(1600, 1600).rotateX(-Math.PI / 2), [])} material={m.outer} position={[0, -0.06, 0]} receiveShadow />
+      <mesh geometry={useMemo(() => new THREE.PlaneGeometry(FIELD_HALF * 2, FIELD_HALF * 2).rotateX(-Math.PI / 2), [])} material={m.asphalt} receiveShadow />
+      <mesh geometry={city.farRoads} material={m.plain} receiveShadow />
+      <mesh geometry={city.pavement} material={m.pavers} receiveShadow />
+      <mesh geometry={city.parks} material={m.grass} receiveShadow />
+      <mesh geometry={city.kerbs} material={m.plain} receiveShadow castShadow />
+      <mesh geometry={city.paint} material={m.paint} receiveShadow />
+      <mesh geometry={city.walls} material={m.painted} castShadow receiveShadow />
+      <mesh geometry={city.roofs} material={m.roofs} castShadow receiveShadow />
+      <mesh geometry={city.fronts} material={m.fronts} castShadow receiveShadow />
+      <mesh geometry={city.towers} material={m.towers} castShadow receiveShadow />
+      <mesh geometry={city.flats} material={m.flats} castShadow receiveShadow />
+      <StaticMerge>
+        {HEROES.map((f) => (
+          <group key={f.b.id} position={[f.o[0], 0, f.o[1]]} rotation={[0, f.yaw, 0]}>
+            <ShophouseFacade s={specs.get(f)!} />
+          </group>
+        ))}
+        <Kopitiam />
+        {KOPI_TABLES.map(([x, z], i) => (
+          <KopiTable key={i} p={[x, BASE, z]} />
+        ))}
+        {STOPS.map((s) => {
+          const p = stopPose(s)
+          return (
+            <group key={s.id} position={[p.x, BASE, p.z]} rotation={[0, p.yaw, 0]}>
+              <BusShelter code={s.ref ?? ''} name={(s.name ?? '').toUpperCase().replace('ROAD', 'RD')} />
+            </group>
+          )
+        })}
+        <VoidDeck />
+        <Plaza />
+        <Crossing />
+        {lamps.map((l, i) => (
+          <group key={i} position={[l.x, BASE, l.z]} rotation={[0, l.yaw, 0]}>
+            <StreetLamp />
+          </group>
+        ))}
+        <group position={[corner[0] - 1.2, BASE, 12.5]} rotation={[0, Math.PI / 2, 0]}>
+          <StreetName en="Tanjong Pagar Rd" />
+        </group>
+        <group position={[corner[0] - 3.4, BASE, 13.2]}>
+          <StreetName en="Craig Rd" />
+        </group>
+        <Drains loops={city.kerbLoops} />
+      </StaticMerge>
+      {lamps.map((l, i) => (
+        <mesh key={i} geometry={poolGeo} material={pool} position={[l.x + Math.sin(l.yaw) * 1.85, 0.03, l.z + Math.cos(l.yaw) * 1.85]} rotation={[-Math.PI / 2, 0, 0]} />
+      ))}
+      <NightLights pools={[pool]} />
+      <SignGlow />
+      <TowerNight m={m.towers} />
+      <Portal pose={TP_PORTAL} />
+      <DebugCam />
+    </>
+  )
+}

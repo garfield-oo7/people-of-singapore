@@ -16,19 +16,18 @@ export type Profile = {
   links: { portfolio?: string; linkedin?: string; x?: string }
   /** Character style from the roster. */
   character: string
-  /** Where they spend time in the district. Either a fixed spot or a looping walk. */
-  spot?: { x: number; z: number; face: number }
-  path?: [number, number][]
-  pause?: number
+  /** Where they start in their district (a slot of one of its spots). */
+  spot: { x: number; z: number; face: number }
   /** Fictional sample person (not a real profile). */
   sample?: boolean
   /** Their status above the nameplate (Phase 5F): a short line + emoji. */
   status?: Status
 }
 
-const PI = Math.PI
+/** A sample person names the spot they hang out at; the directory gives them a slot there, as it does real members. */
+export type SampleProfile = Omit<Profile, 'spot'> & { hangout: string }
 
-export const PEOPLE: Profile[] = [
+export const PEOPLE: SampleProfile[] = [
   {
     id: 'weiling',
     status: { emoji: '☕', text: 'Up for a kopi chat about design systems', expiresAt: null },
@@ -42,7 +41,7 @@ export const PEOPLE: Profile[] = [
     openToWork: false,
     links: {},
     character: 'designer',
-    spot: { x: 11, z: -5.85, face: PI },
+    hangout: 'tp-kopitiam',
   },
   {
     id: 'nurul',
@@ -56,7 +55,7 @@ export const PEOPLE: Profile[] = [
     openToWork: false,
     links: {},
     character: 'founder',
-    spot: { x: 14.0, z: -5.95, face: PI - 0.5 },
+    hangout: 'tp-fivefoot',
   },
   {
     id: 'marcus',
@@ -68,7 +67,7 @@ export const PEOPLE: Profile[] = [
     openToWork: false,
     links: {},
     character: 'investor',
-    spot: { x: 15.15, z: -6.95, face: -0.97 },
+    hangout: 'tp-voiddeck',
   },
   {
     id: 'arvind',
@@ -81,7 +80,7 @@ export const PEOPLE: Profile[] = [
     openToWork: true,
     links: {},
     character: 'developer',
-    spot: { x: -19, z: 9.8, face: PI },
+    hangout: 'tp-plaza',
   },
   {
     id: 'darren',
@@ -95,28 +94,22 @@ export const PEOPLE: Profile[] = [
     openToWork: true,
     links: {},
     character: 'rockstar',
-    path: [
-      [13, 13],
-      [27, 13],
-      [27, 27],
-      [13, 27],
-    ],
-    pause: 0.8,
+    hangout: 'tp-fivefoot',
   },
   {
     id: 'kavitha',
     status: { emoji: '💼', text: 'Hiring two product designers this month!', expiresAt: null },
     name: 'KAVITHA RAJ',
     role: 'Brand Designer',
-    company: 'Peepal Labs',
+    company: 'Tembusu Labs',
     location: 'Tanjong Pagar',
-    building: 'Peepal Labs rebrand',
+    building: 'Tembusu Labs rebrand',
     previously: 'Studio Kopi',
     skills: ['Branding', 'Illustration', 'Identity'],
     openToWork: false,
     links: {},
     character: 'creative',
-    spot: { x: -16.2, z: 7.15, face: PI },
+    hangout: 'tp-kopitiam',
   },
   {
     id: 'hafiz',
@@ -130,7 +123,7 @@ export const PEOPLE: Profile[] = [
     openToWork: false,
     links: {},
     character: 'maker',
-    spot: { x: -36, z: 9.4, face: 0 },
+    hangout: 'tp-fivefoot',
   },
   {
     id: 'joel',
@@ -143,11 +136,7 @@ export const PEOPLE: Profile[] = [
     openToWork: false,
     links: {},
     character: 'pm',
-    path: [
-      [-6.4, -11],
-      [-6.4, -30],
-    ],
-    pause: 3,
+    hangout: 'tp-voiddeck',
   },
   {
     id: 'shuhui',
@@ -160,7 +149,7 @@ export const PEOPLE: Profile[] = [
     openToWork: true,
     links: {},
     character: 'hero',
-    spot: { x: 20, z: 10.6, face: 0 },
+    hangout: 'tp-voiddeck',
   },
   {
     id: 'amira',
@@ -174,7 +163,7 @@ export const PEOPLE: Profile[] = [
     openToWork: false,
     links: {},
     character: 'moonshot',
-    spot: { x: 6.6, z: 16.6, face: 0 },
+    hangout: 'tp-plaza',
   },
   {
     id: 'ryan',
@@ -187,6 +176,6 @@ export const PEOPLE: Profile[] = [
     openToWork: true,
     links: {},
     character: 'bot',
-    spot: { x: 17.5, z: 23, face: -0.6 },
+    hangout: 'tp-kopitiam',
   },
 ]

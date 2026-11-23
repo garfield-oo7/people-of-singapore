@@ -83,7 +83,7 @@ export const useGame = create<GameState>((set) => ({
   phase: 'intro',
   ready: false,
   enteredAt: 0,
-  landmark: '5TH BLOCK',
+  landmark: '',
   pointerLocked: false,
   focusId: null,
   openId: null,
