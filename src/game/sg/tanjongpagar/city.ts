@@ -111,12 +111,12 @@ function tower(b: OsmBuilding, g: { towers: Geo; flats: Geo }) {
   const y0 = b === VOID_DECK ? VOID_H : b.minHeight
   g.towers.color(b.height > 140 && b.levels > 55 ? '#AFC3D2' : TOWER_WALLS[h % TOWER_WALLS.length])
   const [tw, th] = TOWER_TILE
-  walls(g.towers, b.poly, y0, () => b.height, { uv: (along, y) => [along / tw, y / th] })
+  for (const ring of [b.poly, ...(b.holes ?? [])]) walls(g.towers, ring, y0, () => b.height, { uv: (along, y) => [along / tw, y / th] })
   g.flats.color(C.CONCRETE_AGED)
-  cap(g.flats, b.poly, b.height, true)
+  cap(g.flats, b.poly, b.height, true, undefined, b.holes)
   if (y0 > 0.5) {
     g.flats.color(C.WALL_WHITE)
-    cap(g.flats, b.poly, y0, false)
+    cap(g.flats, b.poly, y0, false, undefined, b.holes)
   }
 }
 

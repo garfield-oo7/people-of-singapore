@@ -29,6 +29,10 @@ export type OsmBuilding = {
   no: string | null
   /** simplified footprint, counter-clockwise seen from above (+Y), no repeated last point */
   poly: Pt[]
+  /** courtyards cut out of a multipolygon's footprint, clockwise */
+  holes?: Pt[][]
+  /** building:colour, as #rrggbb */
+  colour?: string
 }
 
 export type RoadKind = 'primary' | 'secondary' | 'tertiary' | 'residential' | 'service' | 'pedestrian' | 'footway'
@@ -50,7 +54,7 @@ export type OsmPoint = { id: number; x: number; z: number }
 export type OsmBusStop = OsmPoint & { ref: string | null; name: string | null }
 export type OsmEntrance = OsmPoint & { ref: string | null; station: string | null }
 export type OsmCrossing = OsmPoint & { kind: 'zebra' | 'signals' | 'plain' }
-export type OsmArea = { id: number; kind: 'park' | 'grass'; poly: Pt[] }
+export type OsmArea = { id: number; kind: 'park' | 'grass' | 'water'; poly: Pt[] }
 
 export type OsmDistrict = {
   /** "© OpenStreetMap contributors, ODbL" */
