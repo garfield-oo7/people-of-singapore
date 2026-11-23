@@ -64,22 +64,35 @@ const lobbyX = porticoCenter(0),
 export const lobbyOutline: Pt[] = porticoTower.poly.map(([x, z]) => [lobbyX + (x - lobbyX) * 0.83, lobbyZ + (z - lobbyZ) * 0.83])
 export const porticoColumns = porticoTower.poly.filter(([x]) => x < 32)
 
-// The engine accepts axis-aligned solids. Slice each angled footprint in the
-// playable window so the sloping shopfronts leave their five-foot ways open.
+// Include the shoulder offset and the running camera arm beyond the walking limit.
+const cameraBuffer = 6
+const stripDepth = 0.75
 export const colliders: AABB[] = []
 for (const b of [...buildings, { ...porticoTower, poly: lobbyOutline, minHeight: 0, height: porticoTower.minHeight }]) {
-  if (b.minHeight > 2 || pavilionIds.includes(b.id) || b.poly.every((p) => p[1] > maxZ + 2) || b.poly.every((p) => p[1] < minZ - 2)) continue
-  for (let z = minZ - 2; z < maxZ + 2; z += 1.5) {
-    const cuts = [b.poly, ...(b.holes ?? [])].flatMap((ring) => ring
-      .flatMap(([x1, z1], i) => {
-        const [x2, z2] = ring[(i + 1) % ring.length]
-        const mid = z + 0.75
-        return z1 > mid !== z2 > mid ? [x1 + ((x2 - x1) * (mid - z1)) / (z2 - z1)] : []
-      }))
-      .sort((a, b) => a - b)
+  if (b.minHeight > 2 || pavilionIds.includes(b.id)) continue
+  const rings = [b.poly, ...(b.holes ?? [])]
+  const zs = b.poly.map((p) => p[1])
+  const from = Math.max(minZ - cameraBuffer, Math.min(...zs))
+  const to = Math.min(maxZ + cameraBuffer, Math.max(...zs))
+  if (from >= to || b.poly.every(([x]) => x < minX - cameraBuffer) || b.poly.every(([x]) => x > maxX + cameraBuffer)) continue
+  const edges = rings.flatMap((ring) => ring.map((p, i) => [p, ring[(i + 1) % ring.length]] as const))
+  // Split at every vertex so the order of the intersecting edges is constant
+  // within each strip. Enclose both ends to keep acute corners solid.
+  const breaks = new Set([from, to])
+  for (let z = from + stripDepth; z < to; z += stripDepth) breaks.add(z)
+  for (const [[, z]] of edges) if (z > from && z < to) breaks.add(z)
+  const rows = [...breaks].sort((a, b) => a - b)
+  for (let j = 1; j < rows.length; j++) {
+    const z0 = rows[j - 1], z1 = rows[j], mid = (z0 + z1) / 2
+    const cuts = edges.flatMap(([[ax, az], [bx, bz]]) => {
+      if ((az > mid) === (bz > mid)) return []
+      const slope = (bx - ax) / (bz - az)
+      return [{ lo: ax + (z0 - az) * slope, hi: ax + (z1 - az) * slope }]
+    }).sort((a, b) => (a.lo + a.hi) - (b.lo + b.hi))
     for (let i = 0; i + 1 < cuts.length; i += 2) {
-      if (cuts[i] < maxX + 2 && cuts[i + 1] > minX - 2)
-        colliders.push({ min: [cuts[i], 0, z], max: [cuts[i + 1], towerOverrides[b.id]?.height ?? b.height, z + 1.5] })
+      const left = Math.min(cuts[i].lo, cuts[i].hi), right = Math.max(cuts[i + 1].lo, cuts[i + 1].hi)
+      if (left < maxX + cameraBuffer && right > minX - cameraBuffer)
+        colliders.push({ min: [left, 0, z0], max: [right, towerOverrides[b.id]?.height ?? b.height, z1] })
     }
   }
 }

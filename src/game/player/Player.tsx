@@ -319,11 +319,10 @@ export function Player() {
       v.head.set(s.pos.x, s.pos.y + 1.5, s.pos.z).addScaledVector(v.right, 0.55)
       v.dir.set(Math.sin(yaw) * Math.cos(pitch), Math.sin(pitch), Math.cos(yaw) * Math.cos(pitch))
       const want = running && speed > 4 ? 4.6 : 3.9
+      // Walking stops at WALK_RECT. The camera can orbit a shoulder beyond it until a wall intervenes.
       const hit = rayDistance(v.head, v.dir, want + 0.4)
       const dist = Math.max(0.9, Math.min(want, hit - 0.35))
       v.goal.copy(v.head).addScaledVector(v.dir, dist)
-      v.goal.x = THREE.MathUtils.clamp(v.goal.x, b.minX, b.maxX)
-      v.goal.z = THREE.MathUtils.clamp(v.goal.z, b.minZ, b.maxZ)
       v.goal.y = Math.max(v.goal.y, s.pos.y + 0.4)
       v.head.y += dist * Math.tan(pitch - look.pitch)
       s.camPos.lerp(v.goal, 1 - Math.exp(-rate * dt))
