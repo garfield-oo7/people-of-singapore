@@ -31,10 +31,10 @@ export const CONTACT_EMAIL = 'hello@peopleofsingapore.com'
 /** The open foundation this site is built on. */
 export const UPSTREAM_URL = 'https://github.com/peopleofcity/peopleofcity'
 
-// TODO(owner): point this at this fork's public repository before deploying. The AGPL asks a network
+// TODO(owner): set this to this fork's public repository before deploying. The AGPL asks a network
 // service to offer its users the modified source, and the upstream repo doesn't hold our changes.
-/** Where this site's own source code lives. */
-export const SOURCE_URL = UPSTREAM_URL
+/** Where this site's own source code lives. Empty: the terms page names only the upstream foundation. */
+export const SOURCE_URL: string = ''
 
 /** Google Analytics 4 measurement ID, e.g. 'G-XXXXXXXXXX'. Empty: no analytics. Loads only on production (see ANALYTICS_ON). */
 export const GA_ID = ''

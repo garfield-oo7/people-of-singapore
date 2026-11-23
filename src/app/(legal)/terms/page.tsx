@@ -51,7 +51,13 @@ export default function Terms() {
       <h2>Open source</h2>
       <p>
         {SITE_NAME} is built on <a href={UPSTREAM_URL}>People of City</a> by its contributors, and is licensed under the GNU
-        Affero General Public License v3.0. The source code for this site is at <a href={SOURCE_URL}>{SOURCE_URL.replace('https://', '')}</a>.
+        Affero General Public License v3.0.
+        {SOURCE_URL && (
+          <>
+            {' '}
+            The source code for this site is at <a href={SOURCE_URL}>{SOURCE_URL.replace('https://', '')}</a>.
+          </>
+        )}
         The character models are CC0, by Quaternius and by Tomás Laulhé and Don McCurdy; the footstep and impact sounds
         are CC0, by Kenney.
       </p>

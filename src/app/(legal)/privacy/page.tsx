@@ -14,7 +14,7 @@ export default function Privacy() {
       <p>
         {SITE_NAME} ({SITE_URL.replace('https://', '')}) is a stylised 3D Singapore you can walk through, where the characters
         are designers and builders. This page says what we collect, who sees it and what you can ask us to do with it. We
-        handle personal data in line with Singapore’s Personal Data Protection Act 2012 (PDPA). Questions go to {mail}.
+        are subject to Singapore’s Personal Data Protection Act 2012 (PDPA) for the personal data we hold. Questions go to {mail}.
       </p>
 
       <h2>Walking around as a guest</h2>
