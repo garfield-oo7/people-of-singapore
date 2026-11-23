@@ -5,6 +5,7 @@ import { districtInfo, districtOfLocation } from '../districts/registry'
 import { getPeople } from '../people/directory'
 import { requestLook } from '../player/input'
 import { useGame } from '../store'
+import { goTo } from '../travel/goTo'
 
 // panels: 0.6s each, staggered 0.05s → fully closed at ~0.8s. Swap only once they all are.
 const COVER = 900
@@ -50,7 +51,7 @@ export function Travel() {
       id = setTimeout(() => {
         setTravelStage(null)
         requestLook()
-        if (travel.findId) setTimeout(() => useGame.getState().track(travel.findId!), 350)
+        if (travel.then) setTimeout(() => goTo(travel.then!), 350)
         else useGame.getState().showToast(`WELCOME TO ${districtInfo(travel.to).title}`, 'info')
       }, REVEAL)
     return () => clearTimeout(id)

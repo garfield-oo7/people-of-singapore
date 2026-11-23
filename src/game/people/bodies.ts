@@ -12,7 +12,6 @@ const BODY_R = 0.35
 
 export function resolveBodies(pos: THREE.Vector3, r: number) {
   for (const [id, b] of bodies) {
-    if (id === 'portal') continue // a travel target, not a person
     const dx = pos.x - b.x
     const dz = pos.z - b.z
     const min = r + BODY_R

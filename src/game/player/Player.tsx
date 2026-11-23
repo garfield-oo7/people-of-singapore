@@ -4,15 +4,16 @@ import * as THREE from 'three'
 import { Suspense, useEffect, useMemo, useRef } from 'react'
 import { useFrame, useThree } from '@react-three/fiber'
 import { Html } from '@react-three/drei'
-import { RUN, WALK } from '@shared/net/config'
+import { RUN, WALK, WALK_RECT, type RoomDistrict } from '@shared/net/config'
 import { active } from '../districts/active'
 import { useGame } from '../store'
 import { Avatar, type AvatarState } from '../characters/Avatar'
 import { camRef, installInput, keys, look, stick } from './input'
 import { rayDistance, resolveCircle } from './collision'
 import { bodies, player, resolveBodies } from '../people/bodies'
-import { findPath } from '../nav'
-import { route } from '../tracking'
+import { routeTo } from '../nav'
+import { FLY, HOLD, REPATH, legEnd, nextStage, type Trip } from '../travel/trip'
+import { useRoute } from '../travel/route'
 import { useDirectory } from '../people/directory'
 import { stepsFor, useOnboarding } from '../onboarding'
 import { useAccess } from '../access'
@@ -24,9 +25,6 @@ import { isSeated, leaveSeat, sitStep, useSit, type SitFrame } from '../sit/me'
 const RADIUS = 0.38
 const spawnOf = () => new THREE.Vector3(active.def.spawn.x, 0, active.def.spawn.z)
 const TALK_RANGE = 2.7
-const ARRIVE = 2.3
-const FLY = 2.4 // seconds: camera arcs over the city to them
-const HOLD = 1.6 // seconds: camera holds on them
 const ease = (t: number) => (t < 0.5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2)
 
 const damp = (a: number, b: number, rate: number, dt: number) => THREE.MathUtils.lerp(a, b, 1 - Math.exp(-rate * dt))
@@ -92,6 +90,9 @@ export function Player() {
     phase: '' as string,
     manual: false,
     repathT: 0,
+    /** The walk's waypoints, world XZ; [0] follows you. Published to useRoute when they change. */
+    path: [] as [number, number][],
+    trip: null as Trip | null,
     lookAt: new THREE.Vector3(6, 3, -4),
     landmarkT: 0,
     initialised: false,
@@ -100,6 +101,15 @@ export function Player() {
   })
 
   useEffect(() => installInput(), [])
+
+  // a trip that ends (X, FOUND, travel, a new trip) leaves no route behind, even before the next frame
+  useEffect(
+    () =>
+      useGame.subscribe((g, prev) => {
+        if (prev.trip && g.trip !== prev.trip) useRoute.getState().set({ target: null, points: [], at: null })
+      }),
+    [],
+  )
 
   useEffect(() => {
     player.pos = st.current.pos
@@ -149,7 +159,7 @@ export function Player() {
     const s = st.current
     const game = useGame.getState()
     const talking = game.openId ? bodies.get(game.openId) : undefined
-    const tracking = game.trackId ? bodies.get(game.trackId) : undefined
+    const tracking = game.trip ? legEnd(game.trip) : undefined
     const stage = tracking ? game.trackStage : null
     const cinematic = stage === 'fly' || stage === 'hold'
     const play = game.phase === 'play' && !talking && !game.searchOpen && !game.paused && !cinematic && !game.portalOpen && !game.travel
@@ -167,7 +177,7 @@ export function Player() {
         s.camPos.set(p.x - Math.sin(p.face) * 4.2, 2.2, p.z - Math.cos(p.face) * 4.2)
         s.lookAt.set(p.x, 1.5, p.z)
       }
-      route.path = []
+      s.path = []
       s.district = game.district
       leaveSeat()
     }
@@ -190,7 +200,14 @@ export function Player() {
         s.flyLook.copy(s.lookAt)
       }
     }
-    if (!tracking && game.trackId) game.stopTracking()
+    if (!tracking && game.trip) game.stopTracking() // they left the district
+    // the trip's route for the map and minimap: set on a new trip, cleared however the trip ends
+    if (game.trip !== s.trip) {
+      s.trip = game.trip
+      s.path = []
+      s.repathT = 0
+      useRoute.getState().set({ target: game.trip?.target ?? null, points: [], at: tracking ? [tracking.x, tracking.z] : null })
+    }
 
     // --- movement --------------------------------------------------------
     let ix = 0
@@ -212,31 +229,46 @@ export function Player() {
     v.wish.set(0, 0, 0).addScaledVector(v.fwd, iz).addScaledVector(v.right, ix)
     if (ix || iz) s.manual = true // WASD takes over from auto-travel
 
-    // --- auto-travel to the tracked person --------------------------------
-    if (tracking && stage === 'walk') {
+    // --- the trip: fly → hold → walk → found ------------------------------
+    if (tracking && stage) {
       const dTarget = Math.hypot(tracking.x - s.pos.x, tracking.z - s.pos.z)
-      if (dTarget < ARRIVE) {
-        game.setTrackStage('found')
-        route.path = []
-      } else {
-        s.repathT -= dt
-        if (s.repathT <= 0 || !route.path.length) {
-          s.repathT = 1.2
-          route.path = findPath(s.pos.x, s.pos.z, tracking.x, tracking.z) ?? []
+      const next = nextStage(stage, stageT, dTarget)
+      if (next === null) game.stopTracking()
+      else if (next !== stage) game.setTrackStage(next)
+      s.repathT -= dt
+      if (stage === 'walk' && next === 'walk') {
+        let changed = false
+        if (s.repathT <= 0) {
+          s.repathT = REPATH
+          s.path = routeTo(s.pos.x, s.pos.z, tracking.x, tracking.z)
+          changed = true
         }
         // drop waypoints we've reached
-        while (route.path.length > 1 && Math.hypot(route.path[1][0] - s.pos.x, route.path[1][1] - s.pos.z) < 0.7) route.path.shift()
-        route.path[0] = [s.pos.x, s.pos.z]
-        if (play && !s.manual && route.path.length > 1) {
-          const [nx, nz] = route.path[1]
+        while (s.path.length > 1 && Math.hypot(s.path[1][0] - s.pos.x, s.path[1][1] - s.pos.z) < 0.7) {
+          s.path.shift()
+          changed = true
+        }
+        s.path[0] = [s.pos.x, s.pos.z]
+        if (changed) useRoute.getState().set({ points: s.path.slice(), at: [tracking.x, tracking.z] })
+        if (play && !s.manual && s.path.length > 1) {
+          const [nx, nz] = s.path[1]
           v.wish.set(nx - s.pos.x, 0, nz - s.pos.z)
           running = true
           // ease the camera round behind the direction of travel
           look.yaw = dampAngle(look.yaw, Math.atan2(-v.wish.x, -v.wish.z), 2.2, dt)
         }
+      } else {
+        if (s.path.length) {
+          s.path = []
+          useRoute.getState().set({ points: [] })
+        }
+        // keep the target ring on someone who's moving
+        if (s.repathT <= 0) {
+          s.repathT = REPATH
+          useRoute.getState().set({ at: [tracking.x, tracking.z] })
+        }
       }
-    } else if (stage !== 'walk' && route.path.length) route.path = []
-    if (stage === 'found' && stageT > 2.2) game.stopTracking()
+    }
 
     // --- sitting: E near a free seat, up again on E or a fresh move -----
     const held = !!(ix || iz) || stage === 'walk'
@@ -260,9 +292,9 @@ export function Player() {
       resolveBodies(s.pos, RADIUS)
       resolveCircle(s.pos, RADIUS)
     }
-    const b = active.def.bounds
-    s.pos.x = THREE.MathUtils.clamp(s.pos.x, -b, b)
-    s.pos.z = THREE.MathUtils.clamp(s.pos.z, -b, b)
+    const w = WALK_RECT[active.def.id as RoomDistrict]
+    s.pos.x = THREE.MathUtils.clamp(s.pos.x, w.minX, w.maxX)
+    s.pos.z = THREE.MathUtils.clamp(s.pos.z, w.minZ, w.maxZ)
     s.pos.y = damp(s.pos.y, active.def.ground(s.pos.x, s.pos.z), 20, dt)
 
     const speed = Math.hypot(s.vel.x, s.vel.z)
@@ -293,6 +325,19 @@ export function Player() {
       v.face.normalize()
       v.goal.set(tracking.x - v.face.x * 6.5, tracking.y + 3.6, tracking.z - v.face.z * 6.5)
       v.head.set(tracking.x, tracking.y + 1.3, tracking.z)
+      const t = game.trip?.target
+      const inside = t?.kind === 'place' && !game.trip?.via && Math.hypot(t.place.x - tracking.x, t.place.z - tracking.z) > 0.5 ? t.place : null
+      if (inside) {
+        // a place inside a building: you stop on the pavement outside it. Back out from the place through
+        // that spot, up over the street furniture, and look at the building (from where you are, the
+        // line can cross a tower); a wall behind the street stops the camera short of it.
+        v.dir.set(tracking.x - inside.x, 0, tracking.z - inside.z).normalize()
+        v.dir.y = 0.75
+        v.dir.normalize()
+        v.goal.set(tracking.x, tracking.y + 1.6, tracking.z)
+        v.goal.addScaledVector(v.dir, THREE.MathUtils.clamp(rayDistance(v.goal, v.dir, 11.9) - 0.4, 2, 11.5))
+        v.head.set(inside.x, tracking.y + 3, inside.z)
+      }
       if (stage === 'fly') {
         const k = ease(Math.min(1, stageT / FLY))
         v.mid.addVectors(s.flyFrom, v.goal).multiplyScalar(0.5)
@@ -301,13 +346,11 @@ export function Player() {
         v.p.copy(s.flyFrom).multiplyScalar((1 - k) * (1 - k)).addScaledVector(v.mid, 2 * (1 - k) * k).addScaledVector(v.goal, k * k)
         s.camPos.copy(v.p)
         s.lookAt.lerpVectors(s.flyLook, v.head, ease(Math.min(1, stageT / (FLY * 0.6))))
-        if (stageT > FLY) game.setTrackStage('hold')
       } else {
-        const a = stageT * 0.25
+        const a = THREE.MathUtils.clamp(stageT, 0, HOLD) * 0.25 // a stalled frame doesn't spin it round
         v.p.set(v.goal.x - tracking.x, 0, v.goal.z - tracking.z).applyAxisAngle(THREE.Object3D.DEFAULT_UP, a)
         s.camPos.set(tracking.x + v.p.x, v.goal.y, tracking.z + v.p.z)
         s.lookAt.copy(v.head)
-        if (stageT > HOLD) game.setTrackStage('walk')
       }
       camera.fov = damp(camera.fov, 50, 3, dt)
       camera.updateProjectionMatrix()

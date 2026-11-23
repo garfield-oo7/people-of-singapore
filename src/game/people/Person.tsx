@@ -118,7 +118,7 @@ export function Person({ p }: { p: Profile }) {
     const s = st.current
 
     const g = useGame.getState()
-    const tracked = g.trackId === p.id
+    const tracked = g.trip?.target.kind === 'person' && g.trip.target.id === p.id && !g.trip.via
     const engaged = g.focusId === p.id || g.openId === p.id || (tracked && g.trackStage === 'found')
     const pose = poseOf(p.id)
     let speed = 0

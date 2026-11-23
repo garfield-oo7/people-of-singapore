@@ -96,7 +96,7 @@ A district is a `DistrictDef` (`districts/active.ts`): its colliders, ground hei
 - **Life on the street.** Offline residents wander between hangout spots (`people/wander.ts`, `people/spots.ts`); online residents are driven by their live positions.
 - **Name plates.** `people/plates.ts` shows the name, role and status over each head, with less detail further away (`near` / `mid` / `far`) so a busy street stays readable.
 - **Interaction.** `hud/Interaction.tsx` shows the prompt when you're near someone (`E`), and their profile panel opens with CONNECT.
-- **Find someone.** `hud/Search.tsx` and `game/search.ts` (`F`); `game/tracking.ts` draws a route to the person.
+- **Find someone and walk-to.** `hud/Search.tsx` and `game/search.ts` (`F`). GO, the map's WALK TO, a chat's FIND and the missions all call `goTo` (`travel/goTo.ts`): the camera flies over to the person, place or portal and you walk there by yourself (`travel/trip.ts`, driven by `player/Player.tsx`; paths from `nav.ts`), through the portal when it is in another district. The live route is in `travel/route.ts` for the map, minimap and trail.
 - **Social.** Status (`game/status.ts`), connect (`game/connect.ts`, `hud/Connections.tsx`), chat (`game/chat.ts`, `hud/Chat.tsx`), invites (`game/invites.ts`), getting in (`game/access.ts`, `hud/Create.tsx`), and Day Zero missions (`game/missions.ts`).
 
 ## The live city

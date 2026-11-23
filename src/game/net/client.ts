@@ -130,9 +130,11 @@ async function connect() {
     const t = await token()
     if (my !== gen) return
     if (!t) throw new Error('signed out')
-    const track = useGame.getState().trackId
+    // heading to someone (here, or through the portal): ask for their shard
+    const g = useGame.getState()
+    const to = g.trip?.target ?? g.travel?.then
     const q = new URLSearchParams({ d: district })
-    if (track && /^[0-9a-f-]{36}$/i.test(track)) q.set('with', track)
+    if (to?.kind === 'person' && /^[0-9a-f-]{36}$/i.test(to.id)) q.set('with', to.id)
     const res = await fetch(`${BASE}/assign?${q}`, { headers: { Authorization: `Bearer ${t}` } })
     if (res.status === 401) return notMember()
     if (!res.ok) throw new Error(`assign ${res.status}`)

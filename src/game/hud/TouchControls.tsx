@@ -57,7 +57,6 @@ export function TouchControls() {
     let best: string | null = null
     let bestD = 80
     for (const [id, b] of bodies) {
-      if (id === 'portal') continue
       if (cam.position.distanceTo(b) > 26) continue
       v.set(b.x, b.y + 1.2, b.z).project(cam)
       if (v.z > 1) continue
