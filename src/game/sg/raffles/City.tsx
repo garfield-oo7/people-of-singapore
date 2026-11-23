@@ -85,12 +85,14 @@ class Faces {
     this.colors.push(...color.toArray(), ...color.toArray(), ...color.toArray())
     this.uv.push(...uv)
   }
-  roof(p: readonly Pt[], y: number, c: THREE.Color) {
+  cap(p: readonly Pt[], y: number, c: THREE.Color, facing: 'up' | 'down' = 'up') {
     for (const [a, b, d] of THREE.ShapeUtils.triangulateShape(
       p.map(([x, z]) => new THREE.Vector2(x, -z)),
       [],
     )) {
-      this.tri([p[a][0], y, p[a][1]], [p[b][0], y, p[b][1]], [p[d][0], y, p[d][1]], c)
+      const second = p[facing === 'down' ? d : b]
+      const third = p[facing === 'down' ? b : d]
+      this.tri([p[a][0], y, p[a][1]], [second[0], y, second[1]], [third[0], y, third[1]], c)
     }
   }
   // The longest party wall runs inland. Split the roof across it at
@@ -196,6 +198,7 @@ function makeCity() {
     }
     if (override?.finish === 'bands') {
       // The curved west end continues down to a recessed glass rotunda.
+      batch.cap(ring, bottom, trim, 'down')
       const lobby = winding ? lobbyOutline : [...lobbyOutline].reverse()
       band(lobby, lobby, 0, bottom, new THREE.Color(R.SEA_GLASS), true)
       for (const [x, z] of porticoColumns) {
@@ -224,7 +227,7 @@ function makeCity() {
             [fx + (cx - fx) * 0.2, fz + (cz - fz) * 0.2],
           ]
           band(rib, rib, top, top + 1.85, trim)
-          batch.roof(rib, top + 1.85, trim)
+          batch.cap(rib, top + 1.85, trim)
         }
       }
     }
@@ -270,7 +273,8 @@ function makeCity() {
           [ex + 2.5, ez],
           [x + 2.5, z],
         ]
-        batch.roof(awning, 4.2, trim)
+        batch.cap(awning, 4.2, trim)
+        batch.cap(awning, 3.9, trim, 'down')
         band(awning, awning, 3.9, 4.2, trim)
       }
     }
@@ -279,10 +283,10 @@ function makeCity() {
     } else {
       const cap = upper !== ring ? upper : inset(0.985)
       band(upper, cap, wallTop, top, trim)
-      batch.roof(cap, top, trim)
+      batch.cap(cap, top, trim)
     }
   }
-  for (const a of areas) terrain.roof(a.poly, a.kind === 'water' ? 0.08 : 0.015, new THREE.Color(a.kind === 'water' ? R.RIVER : R.LAWN))
+  for (const a of areas) terrain.cap(a.poly, a.kind === 'water' ? 0.08 : 0.015, new THREE.Color(a.kind === 'water' ? R.RIVER : R.LAWN))
   for (const r of roads) {
     const pedestrian = foot(r.kind),
       y = pedestrian ? 0.055 : 0.045

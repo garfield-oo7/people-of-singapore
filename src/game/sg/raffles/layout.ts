@@ -41,8 +41,10 @@ export const RAFFLES_SEATS: Seat[] = lawnBeds.map(({ u, v, width, length }) => {
   // Between entrances people sit facing the axial path. Beside the solid
   // station walls they face the outer promenade across the lawn edge.
   const facing = Math.abs(v) > 20 ? Math.sign(u) : -Math.sign(u)
-  const [x, z] = inPark(u + (facing * width) / 2, v)
-  return { x, z, h: 0.51, yaw: parkYaw + (facing * Math.PI) / 2, w: length }
+  // End the southwest wall before the travel gate and its stone pillars.
+  const w = u < 0 && v > 20 ? 13.5 : length
+  const [x, z] = inPark(u + (facing * width) / 2, v - (length - w) / 2)
+  return { x, z, h: 0.51, yaw: parkYaw + (facing * Math.PI) / 2, w }
 })
 export const portal = { x: -20, z: 39, face: 1.6 }
 export const foot = (k: string) => ['path', 'steps', 'footway', 'pedestrian', 'cycleway', 'corridor', 'crossing'].includes(k)
