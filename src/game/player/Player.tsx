@@ -209,11 +209,11 @@ export function Player() {
         let changed = false
         if (s.repathT <= 0) {
           s.repathT = REPATH
-          // no way through (walled off): head straight for it and let the collisions slide you along
-          s.path = findPath(s.pos.x, s.pos.z, tracking.x, tracking.z) ?? [
-            [s.pos.x, s.pos.z],
-            [tracking.x, tracking.z],
-          ]
+          // the grid path ends on the nearest open cell, which can be out of reach of someone standing
+          // against a wall: finish with a straight step to them and let the collisions slide you along
+          s.path = findPath(s.pos.x, s.pos.z, tracking.x, tracking.z) ?? [[s.pos.x, s.pos.z]]
+          const [ex, ez] = s.path[s.path.length - 1]
+          if (Math.hypot(ex - tracking.x, ez - tracking.z) > 0.5) s.path.push([tracking.x, tracking.z])
           changed = true
         }
         // drop waypoints we've reached

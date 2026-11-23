@@ -66,7 +66,8 @@ const snapshot = (page) =>
 async function shot(page, name, extra = {}) {
   const s = await snapshot(page)
   const png = join(out, `${name}.png`)
-  await page.screenshot({ path: png, timeout: 120_000 })
+  // finish entrance animations: on a slow frame the first shot after the banner mounts catches it at opacity 0
+  await page.screenshot({ path: png, timeout: 120_000, animations: 'disabled' })
   const row = { name, png, ...s, ...extra }
   log.push(row)
   console.log(JSON.stringify(row))
@@ -225,15 +226,17 @@ try {
   expect(card.card.kicker === 'ARRIVING IN' && card.card.title === 'TANJONG PAGAR', `card ${JSON.stringify(card.card)}`)
   await waitFor(page, () => ['reveal', undefined].includes(window.__game.getState().travel?.stage), null, 'the reveal')
   await shot(page, '4-travel-reveal')
-  const leg = summary(await drain(page))
+  const legSeen = await drain(page)
+  const leg = summary(legSeen)
   console.log(JSON.stringify({ trip: 'portal leg', stages: leg }))
   expect(leg.filter((r) => r.stage && r.district === 'raffles').every((r) => r.tags.every((t) => t === 'TO THE PORTAL → TANJONG PAGAR')), `portal leg banners ${JSON.stringify(leg)}`)
   expect(['cover', 'card', 'reveal'].every((s) => leg.some((r) => r.travel === s)), `the wipe ${JSON.stringify(leg)}`)
   const { rows: there, seen: thereSeen } = await stages(page, '4-tp-person')
-  const p4 = summary(thereSeen)
+  // the slow reveal screenshot can let the trip there start before the leg's recording was drained
+  const p4 = summary([...legSeen, ...thereSeen]).filter((r) => r.district === 'tanjongpagar' && r.stage)
   console.log(JSON.stringify({ trip: 'person in Tanjong Pagar', stages: p4 }))
   expect(there.found.district === 'tanjongpagar' && there.found.via === null, `after arrival ${JSON.stringify(there.found)}`)
-  expect(tagOf(p4, 'walk') === 'HEADING TO' && tagOf(p4, 'found') === 'FOUND' && thereSeen.some((e) => e.banner?.name === 'TAN WEI LING'), `found her ${JSON.stringify(p4)}`)
+  expect(tagOf(p4, 'walk') === 'HEADING TO' && tagOf(p4, 'found') === 'FOUND' && [...legSeen, ...thereSeen].some((e) => e.banner?.name === 'TAN WEI LING'), `found her ${JSON.stringify(p4)}`)
 
   if (errors.length) fail(`the page threw: ${errors.join(' | ')}`)
 } catch (e) {
