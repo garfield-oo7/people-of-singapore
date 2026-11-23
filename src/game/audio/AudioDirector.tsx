@@ -140,7 +140,8 @@ export function AudioDirector() {
         if (e.key.length === 1 || e.key === 'Backspace') sfx.typing()
         return
       }
-      if (e.code === 'KeyM') useAudio.getState().set({ muted: !useAudio.getState().muted })
+      // M opens the map; Shift+M mutes
+      if (e.code === 'KeyM' && e.shiftKey) useAudio.getState().set({ muted: !useAudio.getState().muted })
     }
     const errorWatch = new MutationObserver((muts) => {
       for (const m of muts) for (const n of m.addedNodes) if ((n as Element).classList?.contains('cr-error')) sfx.error()

@@ -6,6 +6,7 @@ import { isTouch } from '../device'
 import { camRef, clampPitch, look, stick } from '../player/input'
 import { bodies } from '../people/bodies'
 import { useGame } from '../store'
+import { openMap, useMap } from '../map/state'
 
 const R = 56 // joystick radius (px)
 const LOOK_X = 0.0065
@@ -20,12 +21,13 @@ const LOOK_Y = 0.0045
 export function TouchControls() {
   const phase = useGame((s) => s.phase)
   const blocked = useGame((s) => !!s.openId || s.searchOpen || s.statusOpen || s.connectOpen || s.invitesOpen || s.profileOpen || s.paused || s.portalOpen || !!s.travel)
+  const mapOpen = useMap((s) => s.open)
   const [joy, setJoy] = useState<{ x: number; y: number; kx: number; ky: number; run: boolean } | null>(null)
   const joyId = useRef<number | null>(null)
   const lookTouch = useRef<{ id: number; x: number; y: number; sx: number; sy: number; t: number } | null>(null)
   const layer = useRef<HTMLDivElement>(null)
 
-  const active = isTouch && phase === 'play' && !blocked
+  const active = isTouch && phase === 'play' && !blocked && !mapOpen
   const [portrait, setPortrait] = useState(false)
   const firstPlay = useRef(0)
   if (phase === 'play' && !firstPlay.current) firstPlay.current = performance.now()
@@ -140,6 +142,11 @@ export function TouchControls() {
           </span>
           {portrait && <span className="rotate-hint">↻ TURN SIDEWAYS FOR THE BEST VIEW</span>}
         </>
+      )}
+      {!blocked && !mapOpen && (
+        <button className="touch-map slant" onClick={openMap} aria-label="Map">
+          <span className="unslant">MAP</span>
+        </button>
       )}
       {!blocked && (
         <button className="touch-pause slant" onClick={() => useGame.getState().setPaused(true)} aria-label="Pause">

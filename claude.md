@@ -785,7 +785,7 @@ Rules:
 - Music is generative lofi synthesized in code (src/game/audio/music.ts). While exploring it plays from the kopitiam's radio, not everywhere — silence and city sound are part of the design.
 - UI sounds are synthesized; recordings only where synthesis can't fake it. Every audio file must be CC0 or owned, and listed in public/audio/CREDITS.md.
 - Discovery cue: once per person per approach, never more than one every 5 seconds. Hover sounds are rate-limited and menu-only.
-- Sound starts after the first click. M mutes. Volume lives in the pause menu. Audio suspends when the tab is hidden.
+- Sound starts after the first click. Shift+M mutes (M opens the map). Volume lives in the pause menu. Audio suspends when the tab is hidden.
 - Menus muffle the world; UI stays crisp. Stingers duck the music.
 
 ---

@@ -7,6 +7,7 @@ import { InvitesHud } from './Invites'
 import { Missions } from './Missions'
 import { useClock } from '../scene/time'
 import { clockText, phaseAt } from '../scene/daylight'
+import { Minimap } from '../map/Minimap'
 
 function Keycap({ k, wide }: { k: string; wide?: boolean }) {
   return <span className={`keycap${wide ? ' keycap--wide' : ''}`}>{k}</span>
@@ -74,9 +75,14 @@ export function HUD() {
           <Keycap k="F" /> FIND
         </div>
         <div className="hud-key">
+          <Keycap k="M" /> MAP
+        </div>
+        <div className="hud-key">
           <Keycap k="ESC" wide /> PAUSE
         </div>
       </div>
+
+      <Minimap hidden={talking} />
 
       {/* the districts are built from OpenStreetMap: ODbL asks for credit where people see the map */}
       <a className="hud-osm" href="https://www.openstreetmap.org/copyright" target="_blank" rel="noreferrer">

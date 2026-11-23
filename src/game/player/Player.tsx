@@ -19,6 +19,7 @@ import { useAccess } from '../access'
 import { DraftPlate } from '../hud/DraftPlate'
 import { MyStatusBubble } from '../hud/MyStatusBubble'
 import { footstep } from '../audio/footsteps'
+import { isMapOpen } from '../map/state'
 
 const RADIUS = 0.38
 const spawnOf = () => new THREE.Vector3(active.def.spawn.x, 0, active.def.spawn.z)
@@ -123,7 +124,7 @@ export function Player() {
     const tracking = game.trackId ? bodies.get(game.trackId) : undefined
     const stage = tracking ? game.trackStage : null
     const cinematic = stage === 'fly' || stage === 'hold'
-    const play = game.phase === 'play' && !talking && !game.searchOpen && !game.paused && !cinematic && !game.portalOpen && !game.travel
+    const play = game.phase === 'play' && !talking && !game.searchOpen && !game.paused && !cinematic && !game.portalOpen && !game.travel && !isMapOpen()
     const select = game.phase === 'create'
     if (game.district !== s.district) {
       // arrived in a district: step out of its portal (or start at its spawn)
