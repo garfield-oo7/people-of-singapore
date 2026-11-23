@@ -1,7 +1,8 @@
+import { inWalk } from '@shared/net/config'
 import type { AABB } from '../../layout'
 import type { Seat } from '../../sit/seat'
 import { KOPI_STOOLS, shelterSeat, STONE_STOOLS, stoolsAround, tableBlock } from '../furniture'
-import { inWindow, KOPI_TABLES, STONE_TABLES, STOPS, stopPose } from './layout'
+import { KOPI_TABLES, STONE_TABLES, STOPS, stopPose } from './layout'
 
 // Every place to sit in Tanjong Pagar: the kopitiam stools, the void deck's stone stools and the bus shelter
 // benches. Add new seats here; index.ts makes each one solid and sittable.
@@ -14,7 +15,7 @@ export const TP_SEATS: Seat[] = [
     return shelterSeat(p.x, p.z, p.yaw)
   }),
   // stopPose puts stop 05429's shelter at x -89, beyond the walkable square: no seat there
-].filter((s) => inWindow(s.x, s.z, -1.5))
+].filter((s) => inWalk('tanjongpagar', s.x, s.z, -1.5))
 
 /** The tables the stools stand round. */
 export const TP_TABLES: AABB[] = [
