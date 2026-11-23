@@ -4,8 +4,9 @@ import type { OsmDistrict } from './osm'
 import { RAFFLES_OSM } from './raffles/osm.generated'
 import { TP_OSM } from './tanjongpagar/osm.generated'
 
-// The map data keeps names only for streets, stops, parks and MRT exits (scripts/osm/build.ts):
-// no bank, brand or business name ever reaches a sign or a label.
+// What the 3D world draws keeps names only for streets, stops, parks and MRT exits (scripts/osm/build.ts):
+// no bank, brand or business name ever reaches a sign or a label. The city map's `places` carry real
+// names, businesses included (owner, 2026-11-24), from their own snapshot; places.test.ts covers them.
 
 const BANNED = ['UOB', 'OCBC', 'HSBC', 'DBS', 'MAYBANK', 'CITIBANK', 'STANDARD CHARTERED', 'BANK OF CHINA', 'CIMB', 'PRUDENTIAL', 'AIA', 'SAMSUNG', 'HITACHI', 'CHEVRON', 'STARBUCKS', 'MCDONALD']
 
@@ -20,7 +21,7 @@ describe.each(districts)('%s map data', (id, d) => {
     expect(d.attribution).toContain('ODbL')
   })
 
-  it('has no building names, and no brand in any name it keeps', () => {
+  it('has no building names, and no brand in any name the 3D world draws', () => {
     for (const b of d.buildings) expect(Object.keys(b)).not.toContain('name')
     const names = [...d.roads.map((r) => r.name), ...d.busStops.map((s) => s.name), ...d.entrances.map((e) => e.station)].filter((n): n is string => !!n)
     expect(names.length).toBeGreaterThan(0)

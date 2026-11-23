@@ -5,18 +5,23 @@
 //   node scripts/osm/build.ts raffles --refresh      fetch a fresh snapshot first (Overpass, then the OSM API)
 //   node scripts/osm/build.ts raffles --raw f.json   take a saved Overpass JSON response (or a snapshot, to strip
 //                                                    it again) as the district's snapshot
+//   node scripts/osm/build.ts raffles --places       fetch a fresh places snapshot first (same chain)
+//   node scripts/osm/build.ts --check                fail if a generated module differs from what its snapshots make
 //
-// The game never fetches: it imports the generated module. A snapshot keeps only the tags the game
-// uses, and names only for streets, parks and MRT exits (no business names), so a rebuild is
-// reproducible offline.
+// The game never fetches: it imports the generated modules, so a rebuild is reproducible offline.
+// Two snapshots per district, each with its own module:
+// - <id>.snapshot.json → osm.generated.ts, the 3D world: only the tags the game uses, and names only for
+//   streets, parks and MRT exits (no business names, so no bank or brand reaches a sign).
+// - <id>.places.json → places.generated.ts, the city map's named places: real names, businesses included
+//   (owner, 2026-11-24), plus the tags that classify a place. The 3D world never reads it.
 // Data © OpenStreetMap contributors, ODbL 1.0 (https://www.openstreetmap.org/copyright).
 
 import { setDefaultResultOrder } from 'node:dns'
-import { readFileSync, writeFileSync, mkdirSync } from 'node:fs'
+import { existsSync, readFileSync, writeFileSync, mkdirSync } from 'node:fs'
 import { setDefaultAutoSelectFamilyAttemptTimeout } from 'node:net'
 import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
-import type { BuildingKind, OsmArea, OsmBuilding, OsmBusStop, OsmCrossing, OsmDistrict, OsmEntrance, OsmPoint, OsmRoad, Pt, RoadKind } from '../../src/game/sg/osm'
+import type { BuildingKind, OsmArea, OsmBuilding, OsmBusStop, OsmCrossing, OsmDistrict, OsmEntrance, OsmPlace, OsmPlaces, OsmPoint, OsmRoad, Pt, RoadKind } from '../../src/game/sg/osm'
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..', '..')
 
@@ -106,16 +111,65 @@ const KEEP_TAGS = new Set([
 const keepsName = (t: Tags, streets: Set<string>) =>
   t.highway === 'bus_stop' ? [...streets].some((s) => t.name.includes(s)) : !!(t.highway || t.railway || t.leisure === 'park')
 
+// --- the places layer: named points of interest for the city map ------------------------------
+
+const placesQuery = (d: District) => `[out:json][timeout:120][bbox:${d.bbox.join(',')}];
+(
+  nwr["name"]["amenity"];
+  nwr["name"]["shop"];
+  nwr["name"]["office"];
+  nwr["name"]["tourism"];
+  nwr["name"]["leisure"];
+  nwr["name"]["historic"];
+  nwr["name"]["railway"~"^(station|subway_entrance)$"];
+  nwr["name"]["public_transport"="station"];
+  node["name"]["highway"="bus_stop"];
+  nwr["name"]["building"];
+);
+out body;
+>;
+out skel qt;`
+
+/** The tags a place keeps: its names, what it is, and what makes a building notable. */
+const PLACE_TAGS = new Set([
+  'name', 'name:zh', 'amenity', 'shop', 'office', 'tourism', 'leisure', 'historic', 'railway', 'public_transport', 'highway', 'ref',
+  'building', 'building:levels', 'height', 'heritage', 'wikidata',
+])
+/** Mapped with a name, but not somewhere you'd meet: parking, street furniture, taxi stands. */
+const NOT_PLACES = new Set([
+  'amenity=atm', 'amenity=bench', 'amenity=bicycle_parking', 'amenity=charging_station', 'amenity=clock', 'amenity=drinking_water', 'amenity=loading_dock',
+  'amenity=motorcycle_parking', 'amenity=parking', 'amenity=parking_entrance', 'amenity=parking_space', 'amenity=post_box', 'amenity=recycling',
+  'amenity=shelter', 'amenity=taxi', 'amenity=telephone', 'amenity=toilets', 'amenity=vending_machine', 'amenity=waste_basket', 'amenity=waste_disposal',
+  'shop=vacant', 'tourism=information', 'leisure=swimming_pool', 'leisure=pitch', 'leisure=track',
+])
+/** A named building is a place when it is notable: on Wikidata, heritage-listed, or a tower. */
+const notableBuilding = (t: Tags) => !!(t.wikidata || t.heritage) || (num(t.height) ?? 0) >= 30 || (num(t['building:levels']) ?? 0) >= 8
+/** What a named element is, as "key=value", most specific tag first; null when it is not a place. */
+function placeClass(t: Tags): string | null {
+  if (!t.name) return null
+  if (t.railway === 'station' || t.railway === 'subway_entrance') return `railway=${t.railway}`
+  if (t.public_transport === 'station') return 'railway=station'
+  if (t.highway === 'bus_stop') return 'highway=bus_stop'
+  for (const k of ['amenity', 'tourism', 'historic', 'leisure', 'shop', 'office']) if (t[k] && !NOT_PLACES.has(`${k}=${t[k]}`)) return `${k}=${t[k]}`
+  if (t.building && t.building !== 'no' && notableBuilding(t)) return `building=${t.building}`
+  return null
+}
+
 type Tags = Record<string, string>
 type El =
   | { type: 'node'; id: number; lat: number; lon: number; tags?: Tags }
   | { type: 'way'; id: number; nodes: number[]; tags?: Tags }
   | { type: 'relation'; id: number; members: { type: string; ref: number; role: string }[]; tags?: Tags }
 type Snapshot = { timestamp: string; elements: El[] }
+/** A place stands at one point: a way or relation at the mean of its nodes. */
+type PlaceEl = { type: El['type']; id: number; lat: number; lon: number; tags: Tags }
+type PlacesSnapshot = { timestamp: string; elements: PlaceEl[] }
 type Raw = { timestamp: string; elements: El[] }
 
 const snapshotPath = (d: District) => join(ROOT, `scripts/osm/data/${d.id}.snapshot.json`)
+const placesPath = (d: District) => join(ROOT, `scripts/osm/data/${d.id}.places.json`)
 const outPath = (d: District) => join(ROOT, `src/game/sg/${d.id}/osm.generated.ts`)
+const placesOutPath = (d: District) => join(ROOT, `src/game/sg/${d.id}/places.generated.ts`)
 
 // --- fetching -------------------------------------------------------------------------------
 
@@ -127,21 +181,22 @@ const UA = { 'User-Agent': 'osm-district-pipeline/1.0' }
 setDefaultResultOrder('ipv4first')
 setDefaultAutoSelectFamilyAttemptTimeout(5000)
 
-async function overpass(d: District): Promise<Raw | null> {
+/** Overpass, from whichever server answers; a response older than `notBefore` (a stale mirror) counts as a failure. */
+async function overpass(q: string, notBefore = ''): Promise<Raw | null> {
   for (let attempt = 0; attempt < 4; attempt++) {
     const url = OVERPASS[attempt % OVERPASS.length]
     try {
       const res = await fetch(url, {
         method: 'POST',
         headers: { 'Content-Type': 'application/x-www-form-urlencoded', ...UA },
-        body: new URLSearchParams({ data: query(d) }),
+        body: new URLSearchParams({ data: q }),
         signal: AbortSignal.timeout(150_000),
       })
       if (res.ok) {
         const raw = (await res.json()) as { osm3s: { timestamp_osm_base: string }; elements: El[] }
-        return { timestamp: raw.osm3s.timestamp_osm_base, elements: raw.elements }
-      }
-      console.warn(`${url}: HTTP ${res.status}`)
+        if (raw.osm3s.timestamp_osm_base >= notBefore) return { timestamp: raw.osm3s.timestamp_osm_base, elements: raw.elements }
+        console.warn(`${url}: data from ${raw.osm3s.timestamp_osm_base}, older than ${notBefore}`)
+      } else console.warn(`${url}: HTTP ${res.status}`)
     } catch (e) {
       console.warn(`${url}: ${(e as Error).message}`)
     }
@@ -182,6 +237,40 @@ function saveSnapshot(d: District, raw: Raw) {
   mkdirSync(dirname(snapshotPath(d)), { recursive: true })
   writeFileSync(snapshotPath(d), JSON.stringify(snap) + '\n')
   console.log(`${d.id} snapshot: ${elements.length} elements @ ${snap.timestamp}`)
+}
+
+/** Keep the named places from a response, each at one point, with only the tags that say what it is. */
+function savePlaces(d: District, raw: Raw) {
+  const nodes = new Map<number, [number, number]>()
+  const ways = new Map<number, number[]>()
+  for (const e of raw.elements) {
+    if (e.type === 'node') nodes.set(e.id, [e.lat, e.lon])
+    if (e.type === 'way') ways.set(e.id, e.nodes)
+  }
+  const mean = (ids: number[]): [number, number] | null => {
+    const pts = [...new Set(ids)].map((id) => nodes.get(id)).filter((p) => !!p)
+    if (!pts.length) return null
+    return [pts.reduce((s, p) => s + p[0], 0) / pts.length, pts.reduce((s, p) => s + p[1], 0) / pts.length]
+  }
+  const r7 = (v: number) => Math.round(v * 1e7) / 1e7
+  const [south, west, north, east] = d.bbox
+  const elements: PlaceEl[] = []
+  for (const e of raw.elements) {
+    if (!e.tags || !placeClass(e.tags)) continue
+    const at =
+      e.type === 'node'
+        ? ([e.lat, e.lon] as [number, number])
+        : e.type === 'way'
+          ? mean(e.nodes)
+          : mean(e.members.flatMap((m) => (m.type === 'way' && m.role !== 'inner' ? (ways.get(m.ref) ?? []) : [])))
+    if (!at || at[0] < south || at[0] > north || at[1] < west || at[1] > east) continue
+    const tags: Tags = {}
+    for (const [k, v] of Object.entries(e.tags)) if (PLACE_TAGS.has(k)) tags[k] = v
+    elements.push({ type: e.type, id: e.id, lat: r7(at[0]), lon: r7(at[1]), tags })
+  }
+  elements.sort((a, b) => (a.type === b.type ? a.id - b.id : a.type < b.type ? -1 : 1))
+  writeFileSync(placesPath(d), JSON.stringify({ timestamp: raw.timestamp, elements } satisfies PlacesSnapshot) + '\n')
+  console.log(`${d.id} places snapshot: ${elements.length} places @ ${raw.timestamp}`)
 }
 
 // --- geometry -------------------------------------------------------------------------------
@@ -281,7 +370,7 @@ function num(v: string | undefined) {
   return Number.isFinite(n) ? n : null
 }
 
-function build(d: District, snap: Snapshot): OsmDistrict {
+function build(d: District, snap: Snapshot, placesSnap: PlacesSnapshot): [OsmDistrict, OsmPlaces] {
   const KX = 111320 * Math.cos((d.origin.lat * Math.PI) / 180)
   const KZ = 110574
   /** Equirectangular around the origin: metres east, metres south. */
@@ -476,8 +565,20 @@ function build(d: District, snap: Snapshot): OsmDistrict {
   }
   for (const list of [trees, busStops, entrances, crossings, lamps, signals, areas] as { id: number }[][]) list.sort((a, b) => a.id - b.id)
 
-  return {
-    attribution: '© OpenStreetMap contributors, ODbL',
+  // --- named places, for the map
+  const places: OsmPlace[] = []
+  for (const e of placesSnap.elements) {
+    const cls = placeClass(e.tags)
+    const [x, z] = pt(local(project(e.lat, e.lon)))
+    if (!cls || !near([x, z])) continue
+    // an MRT exit's name is often only its station's ("Tanjong Pagar (EWL)"): add the exit letter
+    const exit = cls === 'railway=subway_entrance' && e.tags.ref && !/\bexit\b/i.test(e.tags.name) ? ` Exit ${e.tags.ref}` : ''
+    places.push({ id: `${e.type[0]}${e.id}`, name: e.tags.name.trim() + exit, cls, ...(e.tags.wikidata ? { notable: true as const } : {}), x, z })
+  }
+
+  const attribution = '© OpenStreetMap contributors, ODbL'
+  return [{
+    attribution,
     snapshot: snap.timestamp,
     origin: { lat: d.origin.lat, lon: d.origin.lon },
     rotation: Math.round(rotation * 1e5) / 1e5,
@@ -490,7 +591,7 @@ function build(d: District, snap: Snapshot): OsmDistrict {
     lamps,
     signals,
     areas,
-  }
+  }, { attribution, snapshot: placesSnap.timestamp, places }]
 }
 
 /** Frontage gaps along each named carriageway in the window, for setting `widths` by hand. */
@@ -528,7 +629,7 @@ function frontage(o: OsmDistrict) {
   }
 }
 
-function emit(d: District, o: OsmDistrict) {
+function emit(d: District, o: OsmDistrict): string {
   const j = (v: unknown) => JSON.stringify(v)
   const turn = d.hero ? `turned ${((o.rotation * 180) / Math.PI).toFixed(2)}° so ${d.hero.name} runs along +Z` : 'not turned (north is -Z)'
   const lines = [
@@ -561,8 +662,27 @@ function emit(d: District, o: OsmDistrict) {
     '}',
     '',
   ]
-  mkdirSync(dirname(outPath(d)), { recursive: true })
-  writeFileSync(outPath(d), lines.join('\n'))
+  return lines.join('\n')
+}
+
+function emitPlaces(d: District, p: OsmPlaces): string {
+  const j = (v: unknown) => JSON.stringify(v)
+  return [
+    '// GENERATED by scripts/osm/build.ts — do not edit; rerun the script.',
+    `// Map data © OpenStreetMap contributors, ODbL 1.0 (https://www.openstreetmap.org/copyright). Places snapshot ${p.snapshot}.`,
+    `// Named places for the city map, in the frame of ${d.constName} (osm.generated.ts). No sign in the 3D world paints these names.`,
+    '',
+    "import type { OsmPlaces } from '../osm'",
+    '',
+    `export const ${d.constName.replace(/_OSM$/, '_PLACES')}: OsmPlaces = {`,
+    `  attribution: ${j(p.attribution)},`,
+    `  snapshot: ${j(p.snapshot)},`,
+    '  places: [',
+    ...p.places.map((x) => `    ${j(x)},`),
+    '  ],',
+    '}',
+    '',
+  ].join('\n')
 }
 
 const args = process.argv.slice(2)
@@ -582,13 +702,29 @@ for (const d of chosen) {
     // an Overpass response, or a snapshot to strip again
     const raw = JSON.parse(readFileSync(rawFile, 'utf8')) as { osm3s?: { timestamp_osm_base: string }; timestamp?: string; elements: El[] }
     saveSnapshot(d, { timestamp: raw.osm3s?.timestamp_osm_base ?? raw.timestamp!, elements: raw.elements })
-  } else if (args.includes('--refresh')) saveSnapshot(d, (await overpass(d)) ?? (await osmApi(d)))
-  const o = build(d, JSON.parse(readFileSync(snapshotPath(d), 'utf8')) as Snapshot)
-  emit(d, o)
+  } else if (args.includes('--refresh')) saveSnapshot(d, (await overpass(query(d))) ?? (await osmApi(d)))
+  const snap = JSON.parse(readFileSync(snapshotPath(d), 'utf8')) as Snapshot
+  // no older than the 3D world's snapshot, so the map never shows places that have since closed
+  if (args.includes('--places')) savePlaces(d, (await overpass(placesQuery(d), snap.timestamp)) ?? (await osmApi(d)))
+  const [o, places] = build(d, snap, JSON.parse(readFileSync(placesPath(d), 'utf8')) as PlacesSnapshot)
+  const out: [string, string][] = [
+    [outPath(d), emit(d, o)],
+    [placesOutPath(d), emitPlaces(d, places)],
+  ]
+  if (args.includes('--check')) {
+    for (const [path, text] of out) {
+      const same = existsSync(path) && readFileSync(path, 'utf8') === text
+      console.log(`${path}: ${same ? 'matches its snapshots' : 'STALE, rerun the script'}`)
+      if (!same) process.exitCode = 1
+    }
+    continue
+  }
+  mkdirSync(dirname(outPath(d)), { recursive: true })
+  for (const [path, text] of out) writeFileSync(path, text)
   const kinds = o.buildings.reduce<Record<string, number>>((a, b) => ((a[b.kind] = (a[b.kind] ?? 0) + 1), a), {})
   console.log(`wrote ${outPath(d)}`)
   console.log(
-    `  turned ${((o.rotation * 180) / Math.PI).toFixed(2)}°; buildings ${JSON.stringify(kinds)}; roads ${o.roads.length}; trees ${o.trees.length}; stops ${o.busStops.length}; entrances ${o.entrances.length}; crossings ${o.crossings.length}; lamps ${o.lamps.length}; signals ${o.signals.length}; areas ${o.areas.length}`,
+    `  turned ${((o.rotation * 180) / Math.PI).toFixed(2)}°; buildings ${JSON.stringify(kinds)}; roads ${o.roads.length}; trees ${o.trees.length}; stops ${o.busStops.length}; entrances ${o.entrances.length}; crossings ${o.crossings.length}; lamps ${o.lamps.length}; signals ${o.signals.length}; areas ${o.areas.length}; places ${places.places.length}`,
   )
   frontage(o)
 }
