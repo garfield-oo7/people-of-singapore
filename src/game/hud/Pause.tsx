@@ -14,6 +14,7 @@ import { activeStatus, useMyStatus } from '../status'
 import { useCanSetStatus } from './StatusEditor'
 import { isTouch } from '../device'
 import { useMissions } from '../missionsStore'
+import { isMapOpen, openMap, useMap } from '../map/state'
 import { fullscreenMode, iphoneBrowser, isFullscreen, toggleFullscreen, type FullscreenMode } from '../fullscreen'
 
 /** The keys that apply to you right now (keyboard only: phones have no CONTROLS section). */
@@ -30,7 +31,8 @@ function controlsFor(o: { member: boolean; hasProfile: boolean; signedIn: boolea
     ...(o.member ? ([[['I'], 'INVITES']] as [string[], string][]) : []),
     ...(o.member ? ([[['J'], 'MISSIONS']] as [string[], string][]) : []),
     ...(!o.signedIn ? ([[['L'], 'SIGN IN']] as [string[], string][]) : []),
-    [['M'], 'MUTE'],
+    [['M'], 'MAP'],
+    [['SHIFT', 'M'], 'MUTE'],
     [['ESC'], 'PAUSE'],
   ]
 }
@@ -79,11 +81,14 @@ export function Pause() {
       const now = s.portalOpen || s.searchOpen || s.statusOpen || s.connectOpen || s.invitesOpen || s.profileOpen || !!s.openId
       if (was && !now) overlayClosedAt = performance.now()
     })
+    const unsubMap = useMap.subscribe((s, p) => {
+      if (p.open && !s.open) overlayClosedAt = performance.now()
+    })
     const plain = () => {
       const g = useGame.getState()
       const cinematic = g.trackStage === 'fly' || g.trackStage === 'hold'
       return (
-        g.phase === 'play' && !g.openId && !g.searchOpen && !g.statusOpen && !g.connectOpen && !g.invitesOpen && !g.profileOpen && !g.paused && !cinematic && !g.portalOpen && !g.travel && performance.now() - overlayClosedAt > 700
+        g.phase === 'play' && !g.openId && !g.searchOpen && !g.statusOpen && !g.connectOpen && !g.invitesOpen && !g.profileOpen && !g.paused && !cinematic && !g.portalOpen && !g.travel && !isMapOpen() && performance.now() - overlayClosedAt > 700
       )
     }
 
@@ -107,6 +112,7 @@ export function Pause() {
     document.addEventListener('pointerlockchange', onLock)
     return () => {
       unsub()
+      unsubMap()
       window.removeEventListener('keydown', onKey, true)
       document.removeEventListener('pointerlockchange', onLock)
     }
@@ -187,6 +193,11 @@ export function Pause() {
           <button className="pause-row" onClick={profile}>
             <span className="pause-label">{me ? 'YOUR PROFILE' : 'BECOME VISIBLE'}</span>
             <span className="keycap">V</span>
+          </button>
+
+          <button className="pause-row" onClick={openMap}>
+            <span className="pause-label">MAP</span>
+            <span className="keycap">M</span>
           </button>
 
           {canStatus && (
