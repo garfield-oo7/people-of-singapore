@@ -4,6 +4,8 @@ A practical guide to turning this foundation into **People of _your_ city**. Eve
 
 > **Be honest with yourself about the starting point.** The foundation was built as People of Bengaluru, and much of the city's identity is **hardcoded**, not configurable. Bengaluru appears in about 35 places in `src/`, from Kannada street names to the clock. This guide lists every place you'll change. The [last section](#a-future-city-config) proposes a single config file to replace them.
 
+> **In People of Singapore.** This fork has already done sections 1 and 2, and the paths below use upstream's names. `scripts/rename-districts.mjs` renamed `koramangala` to `tanjongpagar`, `districts/hsr/` to `districts/tiongbahru/`, the sign field `kn` to `zh`, and the Kannada font to Noto Sans SC. `bengaluruHour` is now `cityHour`. `scripts/check-city.sh` lists what is still left from Bengaluru.
+
 Before you start, read [`design.md`](design.md) and [`sounddesign.md`](sounddesign.md): they explain *why* the city looks and sounds the way it does. A new city keeps the rules (stylised, readable, a consistent palette) and changes the place.
 
 ---

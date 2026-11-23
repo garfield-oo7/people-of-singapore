@@ -1,3 +1,60 @@
+# People of Singapore
+
+People of Singapore ([peopleofsingapore.com](https://peopleofsingapore.com)) is a stylised 3D Singapore that you walk through in the browser. The characters are the city's designers and builders. Walk up to someone to see what they are building and what they are looking for, then connect.
+
+Built on People of City ([github.com/peopleofcity/peopleofcity](https://github.com/peopleofcity/peopleofcity)) by its contributors, AGPL-3.0.
+
+## Run it
+
+You need Node.js 22 or newer.
+
+```bash
+npm install
+npm run dev
+```
+
+Open **http://localhost:3000** and press **Enter**. With no configuration, you walk Tanjong Pagar as a guest with sample residents, and a portal takes you to Tiong Bahru. The clock runs on Singapore time (SGT, UTC+8). Add `?time=20:30` to the URL to see the city at night.
+
+For accounts and the social layer, set up Supabase as [Getting started](#getting-started) describes. The schema is `supabase/schema.sql`.
+
+## Checks
+
+Run these before every change:
+
+```bash
+npm test
+npx tsc --noEmit -p .
+npm --prefix realtime run typecheck
+npm run build
+scripts/check-city.sh
+```
+
+`scripts/check-city.sh` fails when Bengaluru identity from upstream is left in `src`, `shared`, `realtime` or `supabase`. The lines that stay on purpose are listed in `scripts/check-city.allow`.
+
+To screenshot the city at noon and at night and print its renderer stats, start the site, then run:
+
+```bash
+node scripts/shot.mjs http://localhost:3000 shots/
+```
+
+It saves `title-1200.png`, `city-1200.png`, `title-2030.png` and `city-2030.png`, and prints one JSON line for each time (draw calls, triangles, geometries, textures).
+
+## Districts
+
+| District | Chinese | Status |
+|---|---|---|
+| Tanjong Pagar | 丹戎巴葛 | Built |
+| Tiong Bahru | 中峇鲁 | Built |
+| one-north | 纬壹 | Coming soon |
+| Kampong Glam | 甘榜格南 | Coming soon |
+| Raffles Place | 莱佛士坊 | Coming soon |
+
+The districts are listed in `src/game/districts/registry.ts`. The two built districts still use upstream's Bengaluru street layouts and signs. A reskin replaces those next.
+
+---
+
+*The rest of this file is the People of City README from upstream. It describes the foundation that this site is built on.*
+
 <div align="center">
 
 <img src="docs/banner.webp" alt="People of City: a crew of residents standing on a city street at sunset, beside the portal" width="100%">
@@ -68,7 +125,7 @@ Everything here exists in this codebase today.
 
 **The city** (runs with no backend at all)
 - **A stylised 3D neighbourhood you can walk through.** Koramangala 5th Block, built in code from a hand-arranged kit of bevelled pieces: buildings, a darshini, a shop row, a park, a bus stop, trees, poles and street life (`src/game/world/`).
-- **A second district through a portal:** HSR Layout (`src/game/districts/hsr/`), with a travel transition between them.
+- **A second district through a portal:** HSR Layout (in this fork, `src/game/districts/tiongbahru/`), with a travel transition between them.
 - **Day and night on the city's real clock.** The sky, sun, street lights and night windows follow the local time (`src/game/scene/`).
 - **Cinematic look:** post-processing with ambient occlusion, bloom, filmic tone mapping and a vignette, scaled down on phones.
 - **Sound:** generative music and ambience, synthesised live in the browser, plus UI sounds (`src/game/audio/`).
@@ -187,7 +244,7 @@ The app is a standard Next.js app and deploys to [Vercel](https://vercel.com) or
 This is what the foundation is for. The short version:
 
 1. **Name it.** Change the site's name, title, description and address in `src/lib/site.ts`, and the city name in the HUD (`src/game/hud/HUD.tsx`) and the web app manifest (`src/app/manifest.ts`).
-2. **Set the clock.** The day/night cycle follows Bengaluru time. Change the offset in `bengaluruHour()` in `src/game/scene/daylight.ts`.
+2. **Set the clock.** The day/night cycle follows the city's time. Change the offset in `cityHour()` in `src/game/scene/daylight.ts`.
 3. **Draw your districts.** Each district lives in `src/game/districts/`, and the list of districts with their names and colours is in `src/game/districts/registry.ts`.
 4. **Build your streets.** Buildings are assembled from the kit in `src/game/world/kit.tsx` (walls, windows, balconies, signs, awnings and more) and placed in `src/game/layout.ts`.
 5. **Paint it.** The whole city's colours are one palette in `src/lib/palette.ts`.
