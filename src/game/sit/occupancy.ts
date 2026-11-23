@@ -51,3 +51,7 @@ export function placeAt(x: number, z: number): Place | null {
   for (const p of placesIn()) if (Math.hypot(p.x - x, p.z - z) < 0.1) return p
   return null
 }
+
+if (process.env.NODE_ENV !== 'production' && typeof window !== 'undefined') {
+  ;(window as unknown as { __sit?: unknown }).__sit = { places: () => placesIn().map((p) => ({ ...p, stand: standOf(p), free: isFree(p, null) })) }
+}

@@ -39,9 +39,10 @@ const HAIR = '#1F1A18'
 const INK = '#2B2F45'
 const CREAM = '#F3EDE1'
 
-export const CLIPS: Record<Rig, { idle: string; walk: string; run: string; wave: string }> = {
+/** `sit`: a seated clip, when the rig has one (otherwise the legs are bent in code, characters/Avatar.tsx). */
+export const CLIPS: Record<Rig, { idle: string; walk: string; run: string; wave: string; sit?: string }> = {
   modular: { idle: 'CharacterArmature|Idle', walk: 'CharacterArmature|Walk', run: 'CharacterArmature|Run', wave: 'CharacterArmature|Wave' },
-  robot: { idle: 'Idle', walk: 'Walking', run: 'Running', wave: 'Wave' },
+  robot: { idle: 'Idle', walk: 'Walking', run: 'Running', wave: 'Wave', sit: 'Sitting' },
 }
 
 export const ROSTER: CharacterDef[] = [

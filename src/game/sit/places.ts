@@ -6,7 +6,7 @@ import type { Seat } from './seat'
 
 export const PLACE_W = 0.6
 /** Each place's solid block is a square this wide, whichever way the seat faces (a turned rectangle's bounding box would wall in the stools round a table). */
-const BLOCK = 0.5
+const BLOCK = 0.6
 /** A seat block always rises this far above the ground, so walking (which ignores anything under 0.3 m) bumps into it. */
 const MIN_TOP = 0.6
 /** The player's radius (src/game/player/Player.tsx). */

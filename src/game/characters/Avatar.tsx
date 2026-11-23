@@ -9,12 +9,17 @@ import { mergeGeometries, toCreasedNormals } from 'three/examples/jsm/utils/Buff
 import { useGame } from '../store'
 import { ALL_FILES, CLIPS, getCharacter, type CharacterDef, type Rig } from './roster'
 import { lights } from '../materials'
+import { findLegs, seatLegs } from '../sit/pose'
 
 export type AvatarState = {
   mode: 'idle' | 'walk' | 'run'
   speed: number
   /** performance.now() until which the character waves (when idle). */
   waveUntil: number
+  /** Sitting down: 0 standing, 1 seated. */
+  sit?: number
+  /** The seat's height above their feet, m (while sit > 0). */
+  seat?: number
 }
 
 const HEIGHT = 1.75
@@ -275,6 +280,7 @@ export function Avatar({ id, state, onStep }: { id: string; state: MutableRefObj
     const find = (n: string) => built.root.getObjectByName(n) ?? null
     return ['FootL', 'FootR'].map((n) => ({ bone: find(n), lifted: false, last: 0 }))
   }, [built])
+  const legs = useMemo(() => (clips.sit ? null : findLegs(built.root)), [built, clips])
   const range = useRef({ lo: Infinity, hi: -Infinity })
   const tmpV = useMemo(() => new THREE.Vector3(), [])
   const rootV = useMemo(() => new THREE.Vector3(), [])
@@ -301,8 +307,11 @@ export function Avatar({ id, state, onStep }: { id: string; state: MutableRefObj
       setCullBounds(built.root, new THREE.Vector3().setFromMatrixPosition((g.parent ?? g).matrixWorld))
     }
     const st = state.current
+    const sit = st.sit ?? 0
+    // after the mixer has posed the clip (useAnimations runs first): bend the legs onto the seat
+    if (legs) group.current.position.y = built.offset - seatLegs(group.current, legs, sit, st.seat ?? 0)
     const waving = st.mode === 'idle' && performance.now() < st.waveUntil
-    const next = waving ? clips.wave : clips[st.mode]
+    const next = clips.sit && sit > 0.5 ? clips.sit : waving ? clips.wave : clips[st.mode]
     if (next !== current.current) {
       const from = actions[current.current]
       const to = actions[next]

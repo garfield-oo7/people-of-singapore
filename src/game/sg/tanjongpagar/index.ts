@@ -44,7 +44,7 @@ const ground = (x: number, z: number) => tpGround(x, z) + (Math.hypot(x - TP_POR
 /** Standing just behind the stool on one side of a kopitiam table, facing the table (a resident there sits down). */
 const atKopi = ([x, z]: Pt, side: 1 | -1): [number, number, number] => [x + side * 1.45, z, -side * (Math.PI / 2)]
 /** Standing behind the stone stool at angle `a` round a void-deck table, facing the table. */
-const atStone = ([x, z]: Pt, a: number): [number, number, number] => [x + Math.sin(a) * 1.75, z + Math.cos(a) * 1.75, a + Math.PI]
+const atStone = ([x, z]: Pt, a: number): [number, number, number] => [x + Math.sin(a) * 1.9, z + Math.cos(a) * 1.9, a + Math.PI]
 
 registerDistrict({
   id: TP_ID,
