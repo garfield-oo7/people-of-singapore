@@ -13,7 +13,7 @@ npm install
 npm run dev
 ```
 
-Open **http://localhost:3000** and press **Enter**. With no configuration, you walk Tanjong Pagar as a guest with sample residents, and a portal takes you to Raffles Place. The clock runs on Singapore time (SGT, UTC+8). Add `?time=20:30` to the URL to see the city at night.
+Open **http://localhost:3000** and press **Enter**. With no configuration, you walk Raffles Place (the default district) as a guest with sample residents, and a portal takes you to Tanjong Pagar. Add `?district=tanjongpagar` to start there. The clock runs on Singapore time (SGT, UTC+8). Add `?time=20:30` to the URL to see the city at night.
 
 For accounts and the social layer, set up Supabase as [Getting started](#getting-started) describes. The schema is `supabase/schema.sql`.
 

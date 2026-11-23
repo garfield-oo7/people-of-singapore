@@ -1,4 +1,5 @@
 import { C } from '@/lib/palette'
+import { DEFAULT_DISTRICT } from '@shared/net/config'
 
 // The districts of the city (CLAUDE.md Phase 6). Built one at a time —
 // unbuilt districts show as "coming soon" at the portal.
@@ -27,19 +28,23 @@ export const DISTRICTS: DistrictInfo[] = [
 
 export const districtInfo = (id: DistrictId) => DISTRICTS.find((d) => d.id === id)!
 
-/** Where a guest starts: the built district named by ?district=, else Tanjong Pagar (the game is client-only). */
-export const START_DISTRICT: DistrictId =
-  DISTRICTS.find((d) => d.built && typeof window !== 'undefined' && d.id === new URLSearchParams(window.location.search).get('district'))?.id ?? 'tanjongpagar'
+/** The default district (Raffles Place): shared/net/config.ts holds it, so the room server agrees. */
+export { DEFAULT_DISTRICT }
+export const defaultDistrict = () => districtInfo(DEFAULT_DISTRICT)
 
-/** Where a person lives in the game. Unknown / legacy locations count as Tanjong Pagar. */
+/** Where a guest starts: the built district named by ?district=, else the default (the game is client-only). */
+export const START_DISTRICT: DistrictId =
+  DISTRICTS.find((d) => d.built && typeof window !== 'undefined' && d.id === new URLSearchParams(window.location.search).get('district'))?.id ?? DEFAULT_DISTRICT
+
+/** Where a person lives in the game. Unknown / legacy locations count as the default district. */
 export function districtOfLocation(location: string): DistrictInfo {
-  return DISTRICTS.find((d) => d.name.toLowerCase() === location.toLowerCase()) ?? DISTRICTS[0]
+  return DISTRICTS.find((d) => d.name.toLowerCase() === location.toLowerCase()) ?? defaultDistrict()
 }
 
 /**
  * Where someone says they are. profiles.location is one text field (≤ 40): a district's name, another
  * area of Singapore as typed ("Bishan"), or another city with a leading "@" ("@Kuala Lumpur"). Anything
- * that isn't a built district visits Tanjong Pagar.
+ * that isn't a built district visits the default district.
  */
 export type PlaceKind = 'district' | 'local' | 'city'
 export const CITY_MARK = '@'
@@ -56,8 +61,8 @@ export const placeName = (location: string) => (location.startsWith(CITY_MARK) ?
 export const placeLabel = (location: string) =>
   placeKind(location) === 'city' ? placeName(location) : `${placeName(location)}, Singapore`
 
-/** The district a person actually appears in right now (visitors stay in Tanjong Pagar). */
+/** The district a person actually appears in right now (visitors stay in the default district). */
 export function homeDistrict(location: string): DistrictId {
   const d = districtOfLocation(location)
-  return d.built ? d.id : 'tanjongpagar'
+  return d.built ? d.id : DEFAULT_DISTRICT
 }

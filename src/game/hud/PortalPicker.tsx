@@ -1,7 +1,7 @@
 'use client'
 
 import { useEffect, useState } from 'react'
-import { DISTRICTS, districtOfLocation } from '../districts/registry'
+import { DISTRICTS, defaultDistrict, districtOfLocation } from '../districts/registry'
 import { getPeople } from '../people/directory'
 import { requestLook } from '../player/input'
 import { useGame } from '../store'
@@ -94,7 +94,7 @@ export function PortalPicker() {
                     ) : (
                       <>
                         <span className="find-place warp-soon">COMING SOON</span>
-                        {n > 0 && <span className="find-dir">{n} waiting · visiting Tanjong Pagar</span>}
+                        {n > 0 && <span className="find-dir">{n} waiting · visiting {defaultDistrict().name}</span>}
                       </>
                     )}
                   </span>

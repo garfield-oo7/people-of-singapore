@@ -164,7 +164,7 @@ begin
     p_profile ->> 'name',
     p_profile ->> 'role',
     nullif(p_profile ->> 'company', ''),
-    coalesce(nullif(p_profile ->> 'location', ''), 'Tanjong Pagar'),
+    coalesce(nullif(p_profile ->> 'location', ''), 'Raffles Place'),
     nullif(p_profile ->> 'building', ''),
     nullif(p_profile ->> 'previously', ''),
     coalesce((p_profile ->> 'open_to_work')::boolean, false),

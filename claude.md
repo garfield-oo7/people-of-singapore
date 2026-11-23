@@ -1223,7 +1223,7 @@ Rules:
 - Only the active district is loaded. Travelling unloads the old one.
 - Every district has ONE portal plaza. Walking into the portal opens a "WHERE TO?" picker. Travel plays a full-screen transition with the district's title card, which doubles as the loading screen.
 - The portal is a deliberate sci-fi element in the Overwatch style: clean, chunky, painted tech hardware in our palette with animated warm energy. Not cyberpunk, not neon (design.md §14).
-- People live in the district they chose. People from a district that isn't built yet stay as visitors in Tanjong Pagar until their district exists.
+- People live in the district they chose. People from a district that isn't built yet stay as visitors in Raffles Place, the default district (owner, 2026-11-24; `DEFAULT_DISTRICT` in shared/net/config.ts), until their district exists.
 - Onboarding neighbourhoods are limited to these five districts for now.
 - The finder is city-wide. Finding someone in another district routes you through the portal to them.
 

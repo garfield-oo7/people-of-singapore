@@ -5,6 +5,12 @@
 export const ROOM_DISTRICTS = ['tanjongpagar', 'raffles'] as const
 export type RoomDistrict = (typeof ROOM_DISTRICTS)[number]
 
+/**
+ * The default district (owner, 2026-11-24): where a guest starts, where visitors from unbuilt districts
+ * stay, and the room the server falls back to. The one source of truth for both builds.
+ */
+export const DEFAULT_DISTRICT: RoomDistrict = 'raffles'
+
 /** Server ticks per second while anyone is moving. */
 export const TICK_HZ = 10
 export const TICK_MS = 1000 / TICK_HZ

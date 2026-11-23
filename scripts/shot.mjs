@@ -2,7 +2,7 @@
 // Screenshots the city at noon and at night and prints its renderer stats: the check after a change,
 // and the harness for hillclimbing draw calls and triangles.
 //
-//   node scripts/shot.mjs <base-url> <out-dir> [--district raffles] [--times 12:00,20:30] [--query q=high] [--chrome /path/to/chrome]
+//   node scripts/shot.mjs <base-url> <out-dir> [--district tanjongpagar] [--times 12:00,20:30] [--query q=high] [--chrome /path/to/chrome]
 //
 // Needs a running site (`npm run dev`, or `npm start` after `npm run build`). For each time it loads
 // /?time=HH:MM&debug, saves the title screen, presses Enter, waits for the intro to fade and for the
@@ -22,6 +22,8 @@ import { join, resolve } from 'node:path'
 import { chromium } from 'playwright-core'
 
 const TITLE = 'SINGAPORE'
+/** The app's default district (DEFAULT_DISTRICT in shared/net/config.ts). Shot with no ?district=, so the default itself is checked. */
+const DEFAULT = 'raffles'
 /** --district <id> opens /?district=<id>; the HUD must then name it. */
 const DISTRICT_HUD = { tanjongpagar: 'TANJONG PAGAR', raffles: 'RAFFLES PLACE' }
 const VIEWPORT = { width: 1280, height: 800 }
@@ -40,7 +42,7 @@ const SHOT_TIMEOUT_MS = 180_000
 
 function parseArgs(argv) {
   const pos = []
-  const opt = { district: 'tanjongpagar', times: '12:00,20:30', query: '', chrome: process.env.CHROME_PATH ?? null }
+  const opt = { district: DEFAULT, times: '12:00,20:30', query: '', chrome: process.env.CHROME_PATH ?? null }
   for (let i = 0; i < argv.length; i++) {
     if (argv[i] === '--district') opt.district = argv[++i]
     else if (argv[i] === '--times') opt.times = argv[++i]
@@ -84,7 +86,7 @@ async function shoot(browser, base, out, district, time, query) {
   const errors = []
   page.on('pageerror', (e) => errors.push(String(e.message ?? e)))
   try {
-    const url = `${base}/?time=${time}&debug${district === 'tanjongpagar' ? '' : `&district=${district}`}${query ? `&${query}` : ''}`
+    const url = `${base}/?time=${time}&debug${district === DEFAULT ? '' : `&district=${district}`}${query ? `&${query}` : ''}`
     await page.goto(url, { waitUntil: 'load', timeout: LOAD_TIMEOUT_MS })
 
     const gl = await page.evaluate(() => {

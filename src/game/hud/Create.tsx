@@ -11,7 +11,7 @@ import {
   type Gender,
 } from "../characters/roster";
 import { useDirectory } from "../people/directory";
-import { CITY_MARK, DISTRICTS, districtOfLocation, placeKind, placeLabel, placeName, type PlaceKind } from "../districts/registry";
+import { CITY_MARK, DISTRICTS, defaultDistrict, districtOfLocation, placeKind, placeLabel, placeName, type PlaceKind } from "../districts/registry";
 import {
   ANSWER_MAX,
   STEP_TITLE,
@@ -529,14 +529,14 @@ function HangoutStep({ d, patch }: { d: Draft; patch: (p: Partial<Draft>) => voi
       )}
       {district && !district.built && (
         <span className="cr-gender-note" style={{ margin: "8px 0 0" }}>
-          {district.title} isn’t built yet. You’ll be visiting Tanjong Pagar until it is.
+          {district.title} isn’t built yet. You’ll be visiting {defaultDistrict().name} until it is.
         </span>
       )}
       {other && (
         <span className="cr-gender-note" style={{ margin: "8px 0 0" }}>
           {kind === "city"
-            ? "You’ll be visiting Singapore: you’ll hang out in Tanjong Pagar."
-            : "Your area isn’t built yet. You’ll be visiting Tanjong Pagar until it is."}
+            ? `You’ll be visiting Singapore: you’ll hang out in ${defaultDistrict().name}.`
+            : `Your area isn’t built yet. You’ll be visiting ${defaultDistrict().name} until it is.`}
         </span>
       )}
     </div>

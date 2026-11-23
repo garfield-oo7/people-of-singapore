@@ -1,5 +1,5 @@
 import { DurableObject } from 'cloudflare:workers'
-import { ROOM_CAP, ROOM_DISTRICTS, parseRoom, roomName, type RoomDistrict } from '../../shared/net/config'
+import { DEFAULT_DISTRICT, ROOM_CAP, ROOM_DISTRICTS, parseRoom, roomName, type RoomDistrict } from '../../shared/net/config'
 import type { Env } from './env'
 
 // The LIVE CITY switchboard (CLAUDE.md Phase 8A): which shard to join, and who is here now in each district.
@@ -41,7 +41,7 @@ export class City extends DurableObject<Env> {
 
   /** The shard to join: the one with the person you're heading to (if it has room), else the lowest with room. */
   async assign(district: string, withUid?: string): Promise<{ room: string } & CitySnapshot> {
-    const d = (ROOM_DISTRICTS as readonly string[]).includes(district) ? (district as RoomDistrict) : ROOM_DISTRICTS[0]
+    const d = (ROOM_DISTRICTS as readonly string[]).includes(district) ? (district as RoomDistrict) : DEFAULT_DISTRICT
     this.prune()
     const load = (name: string) => (this.rooms.get(name)?.uids.length ?? 0) + (this.reserved.get(name)?.length ?? 0)
 
