@@ -1,11 +1,13 @@
 import { portalColliders, type AABB } from '../../layout'
 import type { Seat } from '../../sit/seat'
 import type { Pt } from '../osm'
-import { podiumCornerOverrides, towerOverrides } from './overrides'
+import { podiumCornerOverrides, towerOverrides, towerPartBase } from './overrides'
 import { RAFFLES_OSM } from './osm.generated'
 
 const { entrances, roads } = RAFFLES_OSM
 export const buildings = RAFFLES_OSM.buildings.map((building) => {
+  const minHeight = towerPartBase[building.id]
+  if (minHeight !== undefined) return { ...building, minHeight }
   const corner = podiumCornerOverrides[building.id]
   if (!corner) return building
   const poly = building.poly.flatMap((p) => (p[0] === corner.vertex[0] && p[1] === corner.vertex[1] ? corner.replacement : [p]))
@@ -27,7 +29,7 @@ export const lawnBeds = [-1, 1].flatMap((side) =>
 )
 // R4/R8 and the NParks tree map show a denser east lawn, with smaller trees near the cross-path.
 export const plantedTrees = [
-  [-11, -36],
+  [12, -35],
   [-10, -10],
   [-12, 15],
   [-10, 39],
@@ -103,7 +105,10 @@ for (const seat of RAFFLES_SEATS) {
   }
 }
 for (const [x, z] of plantedTrees) colliders.push({ min: [x - 0.42, 0, z - 0.42], max: [x + 0.42, 3, z + 0.42] })
-colliders.push({ min: [-9.7, 0, 1.3], max: [-8.3, 2.6, 2.7] })
+export const bronzePlinth = { x: -9, z: 2, yaw: 0.6, width: 1.4 }
+const { x: bronzeX, z: bronzeZ, yaw, width } = bronzePlinth
+const extent = width * (Math.abs(Math.sin(yaw)) + Math.abs(Math.cos(yaw))) / 2
+colliders.push({ min: [bronzeX - extent, 0, bronzeZ - extent], max: [bronzeX + extent, 2.6, bronzeZ + extent] })
 
 for (const [x, z] of porticoColumns) colliders.push({ min: [x - 0.24, 0, z - 0.24], max: [x + 0.24, 16, z + 0.24] })
 colliders.push({ min: [7.94, 0, -23.8], max: [9.46, 1.24, -23] })
