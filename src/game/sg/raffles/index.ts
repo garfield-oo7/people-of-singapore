@@ -33,6 +33,44 @@ registerDistrict({
     { x: -2, z: 1, r: 32, label: 'RAFFLES PLACE PARK' },
   ],
   spots: {
+    // Unrecognised saved hangouts and visiting profiles fall back to the first spot.
+    'raffles-lawn': {
+      label: 'Park lawn',
+      blurb: 'Lunch on the lawn at Raffles Place',
+      slots: [
+        [1, 6, 1],
+        [3, 7, -1],
+        [4, -8, 2],
+      ],
+    },
+    'raffles-station': {
+      label: 'MRT entrance',
+      blurb: 'Meet at Exit B',
+      slots: [
+        [0, -20.5, 0],
+        [-4, -18, 1],
+        [3, -18, -1],
+      ],
+    },
+    // Stored profiles refer to the old canteen ID.
+    'raffles-canteen': {
+      label: 'West promenade',
+      blurb: 'Meet beside the park',
+      slots: [
+        [-19, 3, -1.57],
+        [-17.9, 3.7, -1.57],
+        [-17, 4.5, -1.57],
+      ],
+    },
+    'raffles-walk': {
+      label: 'East promenade',
+      blurb: 'An afternoon break beside the lawn',
+      slots: [
+        [16, 8, -1],
+        [17, 12, 2],
+        [15, 3, 0.7],
+      ],
+    },
     'raffles-market-corner': {
       label: 'Malacca corner',
       blurb: 'Meet where Market Street turns into Malacca Street',
@@ -72,43 +110,6 @@ registerDistrict({
       label: 'Change Alley',
       blurb: 'Meet at the park entrance to Change Alley',
       slots: [[18, -12, 0.8], [18.75, -11.5, -1.6]],
-    },
-    'raffles-lawn': {
-      label: 'Park lawn',
-      blurb: 'Lunch on the lawn at Raffles Place',
-      slots: [
-        [1, 6, 1],
-        [3, 7, -1],
-        [4, -8, 2],
-      ],
-    },
-    'raffles-station': {
-      label: 'MRT entrance',
-      blurb: 'Meet at Exit B',
-      slots: [
-        [0, -20.5, 0],
-        [-4, -18, 1],
-        [3, -18, -1],
-      ],
-    },
-    // Stored profiles refer to the old canteen ID.
-    'raffles-canteen': {
-      label: 'West promenade',
-      blurb: 'Meet beside the park',
-      slots: [
-        [-19, 3, -1.57],
-        [-17.9, 3.7, -1.57],
-        [-17, 4.5, -1.57],
-      ],
-    },
-    'raffles-walk': {
-      label: 'East promenade',
-      blurb: 'An afternoon break beside the lawn',
-      slots: [
-        [16, 8, -1],
-        [17, 12, 2],
-        [15, 3, 0.7],
-      ],
     },
   },
   breaks: [
