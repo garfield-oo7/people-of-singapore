@@ -144,8 +144,16 @@ try {
   const [ex, , ez] = await pos(page)
   check('E stands you up too', toPark(ex, ez)[0] < BENCH.u - 0.6, `at u = ${toPark(ex, ez)[0].toFixed(2)}`)
 
-  // --- Tanjong Pagar: a kopitiam stool -----------------------------------------------------------
+  // --- Tanjong Pagar: residents at the kopitiam, and a stool for you ---------------------------------
   await enter(page, '&district=tanjongpagar')
+  await teleport(page, -20.5, 12.5, 0.15, 0.35)
+  await frames(page, 10)
+  const seated = await page.evaluate(() => {
+    const places = window.__sit.places()
+    return [...window.__bodies.entries()].filter(([id, b]) => id !== 'portal' && places.some((p) => Math.hypot(p.x - b.x, p.z - b.z) < 0.05)).map(([id]) => id)
+  })
+  check('residents sit at the kopitiam and the void deck', seated.length > 0, seated.join(', '))
+  await page.screenshot({ path: join(out, '5-kopitiam-residents.png') })
   const stool = await page.evaluate(() => window.__sit?.places().find((p) => Math.abs(p.h - 0.46) < 0.01))
   check('Tanjong Pagar has kopitiam stools to sit on', !!stool, stool ? `stool at (${stool.x.toFixed(2)}, ${stool.z.toFixed(2)})` : 'none')
   if (stool) {
@@ -159,8 +167,26 @@ try {
     check('E sits you on the stool', Math.hypot(kx - stool.x, kz - stool.z) < 0.05, `at (${kx}, ${kz})`)
     await view(page, stool.yaw + 0.9, 0.25)
     await frames(page, 12)
-    await page.screenshot({ path: join(out, '5-kopitiam-seated.png') })
+    await page.screenshot({ path: join(out, '6-kopitiam-seated.png') })
   }
+
+  // --- a phone: the prompt is the button (one page at a time: SwiftShader is slow enough) -----------
+  await page.close()
+  const phone = await browser.newPage({ viewport: { width: 844, height: 390 }, hasTouch: true, isMobile: true })
+  phone.on('pageerror', (e) => errors.push(String(e.message ?? e)))
+  await enter(phone)
+  await teleport(phone, fx, fz, yawFor(uDir[0], uDir[1]), 0.3)
+  check('on a phone, next to a free seat there is a SIT button', await until(phone, async (p) => (await prompt(p))?.endsWith('SIT')), `prompt: ${await prompt(phone)}`)
+  await phone.tap('.prompt')
+  await until(phone, async (p) => (await prompt(p))?.endsWith('STAND UP'))
+  await frames(phone, 14)
+  const [tx, , tz] = await pos(phone)
+  check('tapping SIT sits you on the bench', Math.abs(toPark(tx, tz)[0] - BENCH.u) < 0.05, `at u = ${toPark(tx, tz)[0].toFixed(2)}`)
+  await phone.screenshot({ path: join(out, '7-phone-seated.png') })
+  await phone.tap('.prompt')
+  await frames(phone, 12)
+  const [qx, , qz] = await pos(phone)
+  check('tapping STAND UP stands you up', toPark(qx, qz)[0] < BENCH.u - 0.6, `at u = ${toPark(qx, qz)[0].toFixed(2)}`)
 } finally {
   await browser.close()
 }

@@ -24,7 +24,7 @@ const taken = new Set<Break>()
 type Sitting =
   | { stage: 'go'; place: Place; stand: [number, number] }
   | { stage: 'down' | 'up'; place: Place; stand: [number, number]; t: number }
-  | { stage: 'seated'; place: Place; stand: [number, number]; until: number }
+  | { stage: 'seated'; place: Place; stand: [number, number]; left: number }
 const DOWN_S = 0.5
 const UP_S = 0.45
 /** A resident whose starting spot is this close to a free place starts out sitting on it. */
@@ -61,7 +61,7 @@ export class Wanderer {
   private headingTo: Break | null = null
   private at: Break | null = null
   private sitting: Sitting | null = null
-  /** their claim on the place they sit at is made (made on the first update: React may build and drop a Wanderer) */
+  /** their claim on the place they sit at is made (made on update: React may build, drop or remount a Wanderer) */
   private held = false
 
   /**
@@ -84,7 +84,7 @@ export class Wanderer {
     const seat = nearestFree(x, z, START_SEATED_R, this)
     const stand = seat && standOf(seat.place)
     if (seat && stand) {
-      this.sitting = { stage: 'seated', place: seat.place, stand, until: performance.now() + (20 + Math.random() * 60) * 1000 }
+      this.sitting = { stage: 'seated', place: seat.place, stand, left: 60 + Math.random() * 120 }
       this.x = seat.place.x
       this.z = seat.place.z
       this.facing = seat.place.yaw
@@ -132,7 +132,8 @@ export class Wanderer {
     const { place, stand } = s
     if (s.stage === 'seated') {
       ;[this.x, this.z, this.facing] = [place.x, place.z, place.yaw]
-      if (performance.now() > s.until) this.sitting = { stage: 'up', place, stand, t: 0 }
+      s.left -= dt
+      if (s.left <= 0) this.sitting = { stage: 'up', place, stand, t: 0 }
       return true
     }
     s.t = Math.min(1, s.t + dt / (s.stage === 'down' ? DOWN_S : UP_S))
@@ -141,13 +142,19 @@ export class Wanderer {
     this.z = stand[1] + (place.z - stand[1]) * k
     if (s.stage === 'down') this.facing += angleTo(this.facing, place.yaw) * Math.min(1, dt * 8)
     if (s.t < 1) return true
-    if (s.stage === 'down') this.sitting = { stage: 'seated', place, stand, until: performance.now() + (15 + Math.random() * 25) * 1000 }
+    if (s.stage === 'down') this.sitting = { stage: 'seated', place, stand, left: 15 + Math.random() * 25 }
     else {
       this.leaveSeat()
       this.restT = 0.5 + Math.random()
       this.restFace = null
     }
     return true
+  }
+
+  /** Let go of their claim while they're off the street (unmounted); the next update takes it back if it's still free. */
+  unclaim() {
+    this.held = false
+    release(this)
   }
 
   /** Give up the place they hold (they got up, or never got there). */
@@ -226,7 +233,7 @@ export class Wanderer {
 
   update(dt: number) {
     if (this.sitting && !this.held) {
-      // they start out seated: take the place, unless a neighbour at the same table took it first
+      // starting out seated, or back on the street: take the place, unless someone else took it meanwhile
       const { place, stand } = this.sitting
       if (isFree(place, this)) {
         claim(place, this)

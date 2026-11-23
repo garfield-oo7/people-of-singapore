@@ -109,7 +109,7 @@ export function Person({ p }: { p: Profile }) {
     return () => {
       bodies.delete(p.id)
       plates.delete(p.id)
-      walkerRef.current?.leaveSeat()
+      walkerRef.current?.unclaim()
     }
   }, [p.id])
 
