@@ -66,4 +66,56 @@ export const towerHeights = new Map<number, number>([
   [171979328, 83.73],
   [463865740, 81.44],
   [463865741, 6.4],
+  [171975666, 18.54], // Blk 6 market and food centre roof monitor
+  [172815257, 17.01], // 32 Tras Street
+])
+
+// July 2023 KartaView panoramas, geolocated against the addressed OSM frontage.
+// Each pair is render and shutter paint. The white-and-green canopy is continuous
+// along the Duxton terraces; the shutters and pilaster paint change by address.
+export const extensionFinishes = new Map<number, readonly [string, string]>([
+  // Duxton Road 51–54 and 71–77, frame 1880733513.
+  [172814472, [C.WALL_WHITE, C.WALL_WHITE]], [172814476, [C.WALL_WHITE, C.WALL_WHITE]],
+  [172814480, [C.WALL_WHITE, C.KERB_BLACK]], [172814483, [C.WALL_WHITE, C.WOOD]],
+  [172814541, [C.WALL_POWDER, C.GLASS]], [172814546, [C.WALL_WHITE, SG.OXBLOOD]],
+  [172814548, [C.WALL_WHITE, C.WALL_WHITE]], [172814550, [C.WALL_WHITE, C.RAIL_GREEN]],
+  [172814552, [C.WALL_WHITE, C.WOOD]], [172814554, [C.WALL_BUTTER, C.WOOD]],
+  // Tras Street, frames 1887736057 and 1887735449.
+  [172815269, [C.WALL_WHITE, C.WOOD]], [172815270, [C.WALL_WHITE, C.WOOD]],
+  [172815272, [C.WALL_WHITE, SG.OXBLOOD]], [172815273, [C.WALL_WHITE, C.WALL_WHITE]],
+  [172815274, [C.WALL_WHITE, C.WALL_WHITE]], [172815276, [C.WALL_WHITE, C.RAIL_GREEN]],
+  [172892270, [C.WALL_WHITE, C.WALL_WHITE]], [172892273, [C.WALL_WHITE, C.WALL_WHITE]],
+  [172892278, [C.WALL_WHITE, C.WOOD]], [172892310, [C.WALL_WHITE, SG.OXBLOOD]],
+  [172815268, [C.WALL_WHITE, C.WALL_WHITE]], // no. 43, red fabric awnings on the Cook Street face
+  // Tanjong Pagar Road around Cook Street, frames 1887720569 and 1887732921.
+  [172814565, [C.CONCRETE_WARM, C.KERB_BLACK]], [172814571, [C.WALL_BUTTER, C.WALL_WHITE]],
+  [172815278, [C.WALL_WHITE, SG.OXBLOOD]], [172815280, [C.WALL_WHITE, SG.OXBLOOD]],
+  [172815282, [C.WALL_WHITE, SG.OXBLOOD]], [172815284, [C.WALL_WHITE, SG.OXBLOOD]],
+])
+
+// OneMap 3D roof-height checks. Only singular matches inside an addressed footprint.
+// The game retains the OSM ring and constructs its own roof and floor heights.
+export const roofChecks = new Map<number, number>([
+  // Craig Road
+  [172814561, 12.89], [172814591, 12.80],
+  // Duxton Road
+  [172814265, 10.86], [172814303, 11.34], [172814320, 12.16], [172814369, 11.02],
+  [172814377, 10.86], [172814389, 9.71], [172814400, 10.45], [172814414, 10.29],
+  [172814421, 12.14], [172814433, 12.15], [172814467, 9.12], [172814472, 9.01],
+  [172814476, 9.46], [172814480, 9.46], [172814483, 9.54], [172814487, 12.96],
+  [172814490, 14.39], [172814509, 14.08], [172814539, 16.65], [172814541, 16.62],
+  [172814544, 15.40], [172814546, 14.03], [172814548, 13.87], [172814550, 13.75],
+  [172814552, 13.71], [172814554, 13.61], [172814556, 13.54], [172814558, 13.78],
+  // Tanjong Pagar Road
+  [172814081, 9.39], [172814082, 9.42], [172814083, 9.20], [172814582, 12.52],
+  [172814586, 11.97], [172814594, 12.86], [172814595, 9.57], [172814596, 9.44],
+  [172815278, 16.57], [172815280, 16.65], [172815284, 16.85],
+  // Tras Street
+  [172815273, 15.86], [172892287, 12.42], [172892310, 13.33],
+])
+
+// Taller rear wings with a single OneMap height point set back beyond the street block.
+export const rearRoofChecks = new Map<number, number>([
+  // Tras Street
+  [172815292, 16.75], [172815302, 16.25],
 ])

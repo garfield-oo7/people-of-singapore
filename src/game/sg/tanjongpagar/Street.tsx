@@ -1,4 +1,6 @@
-import { mat, roomGlassMat } from '../../materials'
+import { useMemo } from 'react'
+import { canopyGeo } from '../../geometry'
+import { leafMat, mat, roomGlassMat } from '../../materials'
 import { Geo } from '../build'
 import { C } from '@/lib/palette'
 import { Box, Cyl } from '../../world/kit'
@@ -202,4 +204,21 @@ export function ParkedCar({ color }: { color: string }) {
       ))}
     </group>
   )
+}
+
+/** Broad crowns along Tras Link and Craig Road share a low-detail canopy. */
+export function ParkTree({seed}: {seed:number}) {
+  const crown=useMemo(()=>{
+    const blobs:number[][]=[[0,6.9,0,2.6]]
+    for(let i=0;i<6;i++) {
+      const a=i*Math.PI/3+seed*0.7
+      blobs.push([Math.cos(a)*2.9,5.8+Math.sin(i+seed)*0.35,Math.sin(a)*2.9,2.4])
+    }
+    return canopyGeo(blobs,{seed:3070+seed,deep:C.LEAF_DEEP,mid:C.LEAF_MID,light:C.LEAF_LIGHT,detail:1})
+  },[seed])
+  return <>
+    <Cyl rt={0.2} rb={0.34} h={4.7} p={[0,2.35,0]} c={C.TRUNK} seg={9}/>
+    {[-1,1].map(s=><Cyl key={s} rt={0.1} rb={0.17} h={2.9} p={[s*.75,4.5,0]} r={[0,0,-s*.65]} c={C.TRUNK} seg={7}/>)}
+    <mesh geometry={crown} material={leafMat()} receiveShadow />
+  </>
 }

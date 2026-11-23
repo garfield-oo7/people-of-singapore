@@ -35,7 +35,7 @@ export const BOUNDS: Record<RoomDistrict, number> = { tanjongpagar: 56, raffles:
  */
 export type WalkRect = { readonly minX: number; readonly maxX: number; readonly minZ: number; readonly maxZ: number }
 const square = (h: number): WalkRect => ({ minX: -h, maxX: h, minZ: -h, maxZ: h })
-export const WALK_RECT: Record<RoomDistrict, WalkRect> = { tanjongpagar: square(BOUNDS.tanjongpagar), raffles: square(BOUNDS.raffles) }
+export const WALK_RECT: Record<RoomDistrict, WalkRect> = { tanjongpagar: { minX: -96, maxX: 90, minZ: -152, maxZ: 144 }, raffles: square(BOUNDS.raffles) }
 
 /** True when (x, z) lies inside the district's walkable window, grown by `pad` m on every side. */
 export const inWalk = (district: RoomDistrict, x: number, z: number, pad = 0) => {

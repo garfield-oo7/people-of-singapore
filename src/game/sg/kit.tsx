@@ -414,7 +414,7 @@ export function CityBus() {
 }
 
 /** Angsana: a broad, flat, drooping crown on a short buttressed trunk. */
-export function Angsana({ p, s = 1, seed }: { p: V3; s?: number; seed: number }) {
+export function Angsana({ p, s = 1, seed, detail = 4 }: { p: V3; s?: number; seed: number; detail?: number }) {
   const geo = useMemo(() => {
     const r = rng(seed)
     const b: number[][] = []
@@ -427,8 +427,8 @@ export function Angsana({ p, s = 1, seed }: { p: V3; s?: number; seed: number })
       const a = (i / 5) * Math.PI * 2 + r()
       b.push([Math.cos(a) * 1.8, 5.9 + r() * 0.3, Math.sin(a) * 1.8, 1.9])
     }
-    return canopyGeo(b, { seed, deep: C.LEAF_DEEP, mid: C.LEAF_MID, light: C.LEAF_LIGHT, flower: C.KERB_YELLOW, flowerAmt: 0.05, flat: 0.45 })
-  }, [seed])
+    return canopyGeo(b, { seed, deep: C.LEAF_DEEP, mid: C.LEAF_MID, light: C.LEAF_LIGHT, flower: C.KERB_YELLOW, flowerAmt: 0.05, flat: 0.45, detail })
+  }, [seed, detail])
   return (
     <group position={p} scale={s}>
       <Cyl rt={0.28} rb={0.5} h={4.8} p={[0, 2.4, 0]} c={C.TRUNK} rough={0.9} />

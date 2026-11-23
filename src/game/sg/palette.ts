@@ -5,7 +5,8 @@ export const SG = {
   ORCHID_TOWER: '#9d9ba7',
   ORCHID_PODIUM: '#1f1e30',
   GUOCO_GLASS: '#546472',
-  OASIA_SCREEN: '#e8907d',
+  OASIA_SCREEN: '#C45239',
+  HDB_OLIVE: '#A0A681',
   // signs
   SIGN_NAVY: '#1F3E73',
   SIGN_HERBAL_GREEN: '#2F4A3A',

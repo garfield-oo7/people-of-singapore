@@ -50,7 +50,7 @@ const debugPieces: Piece[] | null =
     ? (((window as unknown as { __dobPieces?: Piece[] }).__dobPieces = []) as Piece[])
     : null
 
-export function StaticMerge({ children }: { children: ReactNode }) {
+export function StaticMerge({ children, chunkSize = CHUNK, chunkOffset = 0, castShadow = true }: { children: ReactNode; chunkSize?: number; chunkOffset?: number; castShadow?: boolean }) {
   const ref = useRef<THREE.Group>(null!)
   const [merged, setMerged] = useState<THREE.Mesh[]>([])
 
@@ -69,14 +69,15 @@ export function StaticMerge({ children }: { children: ReactNode }) {
       m.geometry.boundingSphere ?? m.geometry.computeBoundingSphere()
       const center = m.geometry.boundingSphere!.center.clone().applyMatrix4(m.matrixWorld)
       // huge pieces (ground, roads) stay whole; everything else goes to its map chunk
-      const big = m.geometry.boundingSphere!.radius * m.matrixWorld.getMaxScaleOnAxis() > CHUNK
-      const cell = big ? 'all' : `${Math.floor(center.x / CHUNK)},${Math.floor(center.z / CHUNK)}`
+      const big = m.geometry.boundingSphere!.radius * m.matrixWorld.getMaxScaleOnAxis() > chunkSize
+      const cell = big ? 'all' : `${Math.floor((center.x + chunkOffset) / chunkSize)},${Math.floor((center.z + chunkOffset) / chunkSize)}`
       const surface = surfaceKey(m.material)
-      const key = `${surface ?? m.material.uuid}|${m.castShadow}|${cell}`
+      const cast = castShadow && m.castShadow
+      const key = `${surface ?? m.material.uuid}|${cast}|${cell}`
       let g = groups.get(key)
       if (!g) {
         const mat = surface ? surfaceMaterial(surface, m.material as THREE.MeshStandardMaterial) : m.material
-        g = { mat, cast: m.castShadow, geos: [] }
+        g = { mat, cast, geos: [] }
         groups.set(key, g)
       }
       // plain copy: RoundedBoxGeometry.clone() first builds a whole default rounded box
@@ -164,7 +165,7 @@ export function StaticMerge({ children }: { children: ReactNode }) {
       }
       out.forEach((m) => m.geometry.dispose())
     }
-  }, [])
+  }, [chunkSize, chunkOffset, castShadow])
 
   return (
     <>

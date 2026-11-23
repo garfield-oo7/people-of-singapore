@@ -6,8 +6,11 @@ import { contours, islands, isCarriageway, ringArea } from '../field'
 import type { OsmBuilding, Pt } from '../osm'
 import { FACADE_BAY, TOWER_TILE } from '../textures'
 import { TP_OSM } from './osm.generated'
-import { ARC, behind, curb, FIELD_HALF, field, GF, KOPI_OPEN, KOPITIAM, nearestRoad, PARKED, SHOPHOUSES, STOPS, UF, VOID_DECK, VOID_H, ZEBRA, type Frontage } from './layout'
-import { MODERNIST, PLAZA_DECK, towerFinish, towerHeights, upperBridges } from './overrides'
+import { ARC, behind, curb, lawnMargin, lawns, inStreetField, streetRect, field, GF, KOPI_OPEN, KOPITIAM, nearestRoad, PARKED, TERRACE_CARS, SHOPHOUSES, STOPS, UF, VOID_DECK, VOID_H, ZEBRAS, type Frontage } from './layout'
+import { MODERNIST, PLAZA_DECK, rearRoofChecks, towerFinish, towerHeights, upperBridges } from './overrides'
+import { plantedTower } from './Oasia'
+import { streetBlock, towerEntrances } from './Blocks'
+import { terrace } from './Terraces'
 import { SG } from '../palette'
 
 // Everything that is built straight from the map, as a handful of big geometries:
@@ -15,6 +18,13 @@ import { SG } from '../palette'
 
 export type CityGeo = {
   /** painted walls (vertex colour) */
+  trellis: THREE.BufferGeometry
+  distantWalls: THREE.BufferGeometry
+  distantRoofs: THREE.BufferGeometry
+  blocks: THREE.BufferGeometry
+  distantKit: THREE.BufferGeometry
+  distantTrim: THREE.BufferGeometry
+  terraces: THREE.BufferGeometry
   walls: THREE.BufferGeometry
   /** clay tile roofs (uv in metres / 2) */
   roofs: THREE.BufferGeometry
@@ -43,9 +53,11 @@ function shophouse(f: Frontage, g: { walls: Geo; roofs: Geo; fronts: Geo; flats:
   const along = (p: Pt) => (p[0] - f.o[0]) * f.ux[0] + (p[1] - f.o[1]) * f.ux[1]
   // a deep unit is a main block on the street and a lower rear wing behind an air well
   const split = b.id !== MODERNIST && D > 13 && b.levels > 1 ? Math.min(Math.max(D * 0.55, 8), 12) : D
+  const rearRoof = rearRoofChecks.get(b.id)
+  const rearEave = rearRoof ? rearRoof - Math.min((D-split)*0.21,3) : Math.max(GF, f.eave - UF)
   const sections = [
     { t0: 0, t1: split, eave: f.eave },
-    ...(split < D ? [{ t0: split, t1: D, eave: Math.max(GF, f.eave - UF) }] : []),
+    ...(split < D ? [{ t0: split, t1: D, eave: rearEave }] : []),
   ]
   const at = (p: Pt, v: number) => Math.abs(t(p) - v) < 0.08
   for (const [si, sec] of sections.entries()) {
@@ -57,7 +69,7 @@ function shophouse(f: Frontage, g: { walls: Geo; roofs: Geo; fronts: Geo; flats:
     const roofY = (p: Pt) => sec.eave + rise * (1 - Math.abs(t(p) - mid) / half)
     const ring = splitRing(poly, (p) => t(p) - mid)
     // the rear wing's wall against the main block is inside the building
-    const hidden = (a: Pt, c: Pt) => si > 0 && at(a, sec.t0) && at(c, sec.t0)
+    const hidden = (a: Pt, c: Pt) => si > 0 && rearEave<=f.eave && at(a, sec.t0) && at(c, sec.t0)
     const isFront = (a: Pt, c: Pt) => at(a, 0) && at(c, 0)
     g.walls.color(f.wall)
     if (si === 0 && f.hero) {
@@ -126,48 +138,6 @@ function shophouse(f: Frontage, g: { walls: Geo; roofs: Geo; fronts: Geo; flats:
   }
 }
 
-/** The red trellis and the open garden floors facing Tanjong Pagar Road, from
- * Bjoertvedt's November 2018 Commons photograph. All rings follow the OSM footprint. */
-function plantedTower(b: OsmBuilding, g: { flats: Geo }) {
-  const cx = b.poly.reduce((v, p) => v + p[0], 0) / b.poly.length
-  const cz = b.poly.reduce((v, p) => v + p[1], 0) / b.poly.length
-  const ringAt = (scale: number): Pt[] => b.poly.map(([x, z]) => [cx + (x - cx) * scale, cz + (z - cz) * scale])
-  const core = ringAt(0.68)
-  g.flats.color(C.GLASS)
-  walls(g.flats, core, 0, () => 162)
-  cap(g.flats, core, 162, true)
-  for (const deck of [47, 88, 128, 161]) {
-    g.flats.color(C.LEAF_DEEP)
-    cap(g.flats, b.poly, deck, true)
-    g.flats.color(C.CONCRETE_AGED)
-    cap(g.flats, b.poly, deck - 0.8, false)
-  }
-  for (let i = 0; i < b.poly.length; i++) {
-    const a = b.poly[i], q = b.poly[(i + 1) % b.poly.length]
-    const dx = q[0] - a[0], dz = q[1] - a[1]
-    const broad = Math.hypot(dx, dz) > 14
-    const point = (u: number, y: number): [number, number, number] => {
-      const taper = 1 - Math.max(0, (y - 163) / 30) ** 1.7 * 0.38
-      return [cx + (a[0] + u * dx - cx) * taper, y, cz + (a[1] + u * dz - cz) * taper]
-    }
-    const panel = (lo: number, hi: number, y: number, top: number) =>
-      g.flats.quad(point(lo, y), point(hi, y), point(hi, top), point(lo, top), [dz, 0, -dx])
-    const bays = broad ? 10 : 3
-    for (let y = 0; y < b.height; y += 4) {
-      const top = Math.min(y + 4, b.height)
-      const opening = broad && [47, 88, 128, 161].some(floor => y >= floor && y < floor + 17)
-      if (opening) continue
-      for (let j = 0; j < bays; j++) {
-        const green = !broad && Math.sin(y / 23 + i) + Math.cos(i * 2 + j) > -0.3
-        g.flats.color(green ? C.LEAF_DEEP : SG.OASIA_SCREEN)
-        panel(j / bays, (j + (broad ? 0.2 : 0.86)) / bays, y, top)
-      }
-      g.flats.color(C.TERRACOTTA)
-      panel(0, 1, y, y + 0.45)
-    }
-  }
-}
-
 function tower(b: OsmBuilding, g: { towers: Geo; flats: Geo }) {
   const h = (b.id * 2654435761) >>> 0
   const y0 = b.id === VOID_DECK.id ? VOID_H : b.minHeight
@@ -205,8 +175,25 @@ function pavilion(b: OsmBuilding, g: { flats: Geo; walls: Geo }) {
   cap(g.flats, b.poly, b.height - 0.4, false)
 }
 
+/** Each facade quad either samples its window mask or the black corner of the
+ * atlas. This keeps lit rooms fixed to their bays at night, with one material. */
+function litFaces(faces: Geo, painted: boolean) {
+  const geometry = faces.build(painted)
+  const uv = new Float32Array(faces.uv)
+  for(let i=0;i<faces.pos.length/3;i+=6) {
+    const [x,y,z] = [faces.pos[3*i],faces.pos[3*i+1],faces.pos[3*i+2]]
+    const hash=Math.sin(x*19.19+y*47.13+z*12.91)*43758.55
+    if(hash-Math.floor(hash)>0.43) uv.fill(0,i*2,(i+6)*2)
+  }
+  geometry.setAttribute('uv1', new THREE.BufferAttribute(uv,2))
+  return geometry
+}
+
 export function buildCity(): CityGeo {
-  const g = { walls: new Geo(), roofs: new Geo(), fronts: new Geo(), towers: new Geo(), flats: new Geo() }
+  const g = { trellis: new Geo(), blocks: new Geo(), terraces: new Geo(), walls: new Geo(), roofs: new Geo(), fronts: new Geo(), towers: new Geo(), flats: new Geo() }
+  const distantKit = new Geo()
+  const distantTrim = new Geo()
+  const distant = {...g, walls: new Geo(), roofs: new Geo()}
   const podium = [...PLAZA_DECK]
   g.flats.color(C.CONCRETE_WARM)
   cap(g.flats, podium, 6.2, true)
@@ -215,32 +202,22 @@ export function buildCity(): CityGeo {
   const byId = new Map(SHOPHOUSES.map((f) => [f.b.id, f]))
   for (const b of TP_OSM.buildings) {
     const f = byId.get(b.id)
-    if (f) shophouse(f, g)
-    else if (b.id === 393100847) plantedTower(b, g)
+    const streetLevel = b.minHeight < 2 && b.poly.some(p => inStreetField(p, 4))
+    if (b.id === 172815271 || (!f && streetLevel && b.kind !== 'pavilion' && b.id !== 393100847 && (b.height<30 || b.id===171979324 || b.id===171979328))) {
+      streetBlock(b, towerHeights.get(b.id) ?? b.height, g.blocks, g.flats, f)
+    } else if (f) {
+      shophouse(f, f.hero ? g : distant)
+      if (f.hero && !f.detailedKit) terrace(f, g.terraces, g.flats)
+      if (f.hero && f.detailedKit && b.id !== MODERNIST) terrace(f, distantKit, distantTrim)
+    }
+    else if (b.id === 393100847) plantedTower(b,g.trellis,g.flats)
     else if (b.kind === 'pavilion') pavilion(b, g)
     else {
       const height = towerHeights.get(b.id) ?? b.height
       tower({ ...b, height }, g)
+      if (streetLevel) towerEntrances(b,g.blocks)
       if (upperBridges.has(b.id)) tower({ ...b, height: 81, minHeight: 77 }, g)
-      if (b.id === 171979324 || b.id === 171979328) {
-        // HDB Property Information lists 27 floors in each point block.
-        const centre = b.poly.reduce((c, p) => ({ x: c.x+p[0]/b.poly.length, z: c.z+p[1]/b.poly.length }), { x: 0, z: 0 })
-        const balcony = b.poly.map<Pt>(([x,z]) => [x + (x-centre.x)*0.007, z + (z-centre.z)*0.007])
-        const post = (x: number, z: number, top: number) => {
-          const ring: Pt[] = [[x-0.18,z-0.18],[x+0.18,z-0.18],[x+0.18,z+0.18],[x-0.18,z+0.18]]
-          walls(g.flats,ring,height-2.8,()=>top)
-        }
-        g.flats.color(C.CONCRETE_WARM)
-        const frame = b.poly.map<Pt>(([x,z]) => [centre.x+(x-centre.x)*0.55,centre.z+(z-centre.z)*0.5])
-        for (const [x,z] of frame) post(x,z,height+1)
-        walls(g.flats,frame,height+0.65,()=>height+1)
-        cap(g.flats,frame,height+1,true)
-        for (let level = 1; level < 26; level++) {
-          const y = VOID_H + level * (height - VOID_H) / 26
-          g.flats.color(C.RAIL_GREEN)
-          walls(g.flats, balcony, y, () => y + 0.48)
-        }
-      }
+
     }
   }
 
@@ -250,8 +227,7 @@ export function buildCity(): CityGeo {
   const kerbs = new Geo()
   for (const isl of islands(loops)) cap(pave, isl.outer, BASE, true, (p) => [p[0] / 1.6, p[1] / 1.6], isl.holes)
   kerbs.color(C.CONCRETE_AGED)
-  const edge = FIELD_HALF - 0.6
-  const atBorder = (p: Pt) => Math.abs(p[0]) > edge || Math.abs(p[1]) > edge
+  const atBorder = (p: Pt) => !inStreetField(p, 0.6)
   for (const l of loops) {
     walls(kerbs, l, -0.02, () => BASE, { skip: (a, c) => atBorder(a) && atBorder(c) })
     ribbon(kerbs, [...l, l[0]], 0.32, BASE + 0.004, -0.16)
@@ -261,8 +237,9 @@ export function buildCity(): CityGeo {
   const paint = new Geo()
   const WHITE = C.ROAD_PAINT
   const YELLOW = C.KERB_YELLOW
+  const parkingBays = [...PARKED,...TERRACE_CARS]
   const nearStop = (p: Pt) => STOPS.some((s) => Math.hypot(s.x - p[0], s.z - p[1]) < 7)
-  const nearZebra = (p: Pt) => Math.hypot(ZEBRA.x - p[0], ZEBRA.z - p[1]) < 8.5
+  const nearZebra = (p: Pt) => ZEBRAS.some(z => Math.hypot(z.x - p[0], z.z - p[1]) < 8.5)
   // double yellow lines along every kerb of a real carriageway (not the back lanes)
   for (const l of loops) {
     if (Math.abs(ringArea(l)) < 4) continue
@@ -278,7 +255,10 @@ export function buildCity(): CityGeo {
     const ring = [...l, l[0]]
     for (const p of ring) {
       const probe = nearestRoad(p[0], p[1], 3)
-      const parking = PARKED.some(car => p[0] > car.x && Math.abs(p[0]-car.x) < 2.5 && Math.abs(p[1]-car.z) < 3.3)
+      const parking = parkingBays.some(car => {
+        const dx=p[0]-car.x, dz=p[1]-car.z
+        return Math.abs(dx*Math.cos(car.yaw)-dz*Math.sin(car.yaw))<2 && Math.abs(dx*Math.sin(car.yaw)+dz*Math.cos(car.yaw))<3.3
+      })
       const ok = !parking && !atBorder(p) && !nearStop(p) && !nearZebra(p) && probe !== null && !probe.alley && probe.kind !== 'service'
       if (ok) run.push(p)
       else flush()
@@ -287,7 +267,7 @@ export function buildCity(): CityGeo {
   }
   // Short yellow corners beside parked vehicles in KartaView 1887779193.
   paint.color(YELLOW)
-  for (const car of PARKED) {
+  for (const car of parkingBays) {
     const at = (x: number, z: number): Pt => [car.x+x*Math.cos(car.yaw)+z*Math.sin(car.yaw),car.z-x*Math.sin(car.yaw)+z*Math.cos(car.yaw)]
     for (const end of [-1,1]) ribbon(paint,[at(0.65,end*2.8),at(-0.92,end*2.8),at(-0.92,end*2.25)],0.08,0.014)
   }
@@ -295,7 +275,7 @@ export function buildCity(): CityGeo {
   const roads = TP_OSM.roads.filter((r) => isCarriageway(r) && !r.alley && r.kind !== 'service')
   const junction = (p: Pt, self: number) => roads.some((o) => o.id !== self && o.name !== roads.find((x) => x.id === self)?.name && dist(o.pts, p) < o.width / 2 + 2.5)
   for (const r of roads) {
-    const inside = r.pts.filter((p) => Math.abs(p[0]) < FIELD_HALF - 4 && Math.abs(p[1]) < FIELD_HALF - 4)
+    const inside = r.pts.filter((p) => inStreetField(p, 4))
     if (inside.length < 2) continue
     const lines: number[] = r.oneway ? Array.from({ length: Math.max(0, r.lanes - 1) }, (_, i) => -r.width / 2 + ((i + 1) * r.width) / r.lanes) : [0]
     for (const off of lines)
@@ -308,7 +288,7 @@ export function buildCity(): CityGeo {
   // Tanjong Pagar Road's two one-way carriageways: a broken white line down the middle
   const tpr = TP_OSM.roads.filter((r) => r.name === 'Tanjong Pagar Road' && r.oneway && r.lanes === 1)
   const mids: Pt[] = []
-  for (let z = -FIELD_HALF + 6; z < FIELD_HALF - 6; z += 1) {
+  for (let z = streetRect.minZ + 6; z < streetRect.maxZ - 6; z += 1) {
     const xs = tpr.map((r) => crossX(r.pts, z)).filter((x): x is number => x !== null)
     if (xs.length === 2 && Math.abs(xs[0] - xs[1]) < 9) mids.push([(xs[0] + xs[1]) / 2, z])
     else if (mids.length) break
@@ -320,15 +300,16 @@ export function buildCity(): CityGeo {
   }
   // the zebra and its zig-zags
   paint.color(WHITE)
-  const Z = ZEBRA
-  const zp = (s: number, along: number): Pt => [Z.x + Z.n[0] * s + Z.u[0] * along, Z.z + Z.n[1] * s + Z.u[1] * along]
-  for (let s = Z.a + 0.4; s < Z.b - 0.3; s += 1.1) ribbon(paint, [zp(s, -1.5), zp(s, 1.5)], 0.55, 0.013)
-  for (const off of [Z.a + 0.45, Z.b - 0.45])
-    for (const sg of [-1, 1]) {
-      const zig: Pt[] = []
-      for (let k = 0; k <= 5; k++) zig.push(zp(off + (k % 2 ? 0.25 : -0.25), sg * (2.2 + k * 1.0)))
-      ribbon(paint, zig, 0.12, 0.013)
-    }
+  for (const Z of ZEBRAS) {
+    const zp = (s: number, along: number): Pt => [Z.x + Z.n[0] * s + Z.u[0] * along, Z.z + Z.n[1] * s + Z.u[1] * along]
+    for (let s = Z.a + 0.4; s < Z.b - 0.3; s += 1.1) ribbon(paint, [zp(s, -1.5), zp(s, 1.5)], 0.55, 0.013)
+    for (const off of [Z.a + 0.45, Z.b - 0.45])
+      for (const sg of [-1, 1]) {
+        const zig: Pt[] = []
+        for (let k = 0; k <= 5; k++) zig.push(zp(off + (k % 2 ? 0.25 : -0.25), sg * (2.2 + k * 1.0)))
+        ribbon(paint, zig, 0.12, 0.013)
+      }
+  }
 
   // roads beyond the street field: flat asphalt ribbons on the outer ground
   const far = new Geo()
@@ -338,19 +319,30 @@ export function buildCity(): CityGeo {
     for (let i = 0; i < r.pts.length - 1; i++) {
       const a = r.pts[i]
       const c = r.pts[i + 1]
-      if (Math.max(Math.abs(a[0]), Math.abs(a[1])) < FIELD_HALF - 2 && Math.max(Math.abs(c[0]), Math.abs(c[1])) < FIELD_HALF - 2) continue
+      if (inStreetField(a, 2) && inStreetField(c, 2)) continue
       ribbon(far, [a, c], r.width + 1.2, -0.03)
     }
   }
 
   const parks = new Geo()
-  for (const a of TP_OSM.areas) {
-    if (a.poly.some(([x, z]) => Math.abs(x) > FIELD_HALF - 2 || Math.abs(z) > FIELD_HALF - 2)) continue
-    cap(parks, a.poly, BASE + 0.02, true, (p) => [p[0] / 4, p[1] / 4])
+  for (const lawn of lawns) {
+    const {x0,z0,rows,cols} = lawn
+    const d = new Float32Array(cols*rows).fill(-0.5)
+    for(let j=1;j<rows-1;j++) for(let i=1;i<cols-1;i++)
+      d[j*cols+i] = lawnMargin(lawn,x0+i,z0+j)
+    for(const island of islands(contours({x0,z0,cols,rows,cell:1,d},0.15)))
+      cap(parks,island.outer,BASE+0.02,true,p=>[p[0]/4,p[1]/4],island.holes)
   }
 
   return {
     parks: parks.build(false),
+    distantWalls: distant.walls.build(),
+    distantRoofs: distant.roofs.build(false),
+    trellis: g.trellis.build(false),
+    blocks: litFaces(g.blocks,false),
+    distantKit: litFaces(distantKit,true),
+    distantTrim: distantTrim.build(),
+    terraces: litFaces(g.terraces,true),
     walls: g.walls.build(),
     roofs: g.roofs.build(false),
     fronts: g.fronts.build(),

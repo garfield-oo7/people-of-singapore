@@ -6,6 +6,7 @@ vi.mock('@shared/net/config', () => import('../../../shared/net/config'))
 import '../districts'
 import { active, getDistrict, type DistrictDef } from '../districts/active'
 import type { DistrictId } from '../districts/registry'
+import { inWalk } from '../../../shared/net/config'
 import { findPath } from '../nav'
 import { placesIn, standOf } from '../sit/occupancy'
 import { BODY_R, touches } from '../sit/places'
@@ -54,7 +55,7 @@ function walkOut(d: DistrictDef, x: number, z: number): [number, number][] {
 
 describe.each(['tanjongpagar', 'raffles'] as DistrictId[])('%s', (id) => {
   const d = getDistrict(id)
-  const inside = (x: number, z: number) => Math.abs(x) < d.bounds - 0.5 && Math.abs(z) < d.bounds - 0.5
+  const inside = (x: number, z: number) => inWalk(d.id, x, z, -0.5)
   const places = [
     ['spawn', d.spawn.x, d.spawn.z],
     ['arrival', d.arrival.x, d.arrival.z],
@@ -62,9 +63,9 @@ describe.each(['tanjongpagar', 'raffles'] as DistrictId[])('%s', (id) => {
     ...Object.entries(d.spots).flatMap(([spot, s]) => s.slots.map(([x, z], i) => [`${spot} ${i}`, x, z])),
   ] as [string, number, number][]
 
-  it('puts every place people stand inside the walkable square and clear of every collider', () => {
+  it('puts every place people stand inside the walkable rectangle and clear of every collider', () => {
     for (const [name, x, z] of places) {
-      expect(inside(x, z), `${name} (${x.toFixed(1)}, ${z.toFixed(1)}) is outside the square`).toBe(true)
+      expect(inside(x, z), `${name} (${x.toFixed(1)}, ${z.toFixed(1)}) is outside the rectangle`).toBe(true)
       expect(blocked(d, x, z), `${name} (${x.toFixed(1)}, ${z.toFixed(1)}) touches a collider`).toBe(false)
     }
   })
@@ -97,7 +98,7 @@ describe.each(['tanjongpagar', 'raffles'] as DistrictId[])('%s', (id) => {
       const stand = standOf(p)
       expect(stand, `${at} has nowhere clear to stand up to`).not.toBeNull()
       const [x, z] = stand!
-      expect(inside(x, z), `${at}: its stand point is outside the square`).toBe(true)
+      expect(inside(x, z), `${at}: its stand point is outside the rectangle`).toBe(true)
       const out = walkOut(d, x, z)
       expect(out.length, `${at} is boxed in: you can't walk 3 m away from where you'd stand`).toBeGreaterThan(0)
       // the open ground round it joins the street: some way out is on the route grid from the spawn

@@ -6,23 +6,24 @@ import type { OsmBuilding, OsmRoad, Pt } from '../osm'
 import { TP_OSM } from './osm.generated'
 import { KOPI_STOOLS, STONE_STOOLS, stoolsAround, tableBlock } from '../furniture'
 import type { Seat } from '../../sit/seat'
-import { eastShutters, MODERNIST, MODERNIST_HEIGHT, PLAZA_DECK, TWO_STOREY, westFinishes } from './overrides'
+import { eastShutters, extensionFinishes, roofChecks, MODERNIST, MODERNIST_HEIGHT, PLAZA_DECK, TWO_STOREY, westFinishes } from './overrides'
 import { SG } from '../palette'
 
 // Tanjong Pagar Road between bus stops 05421 and 05429, from the Duxton Road back lane to the
 // Tanjong Pagar Plaza void deck. Every footprint, kerb and stop position comes from OpenStreetMap
 // (osm.generated.ts); this file reads that data into what the game needs.
 
-/** Enclosing radius on the coordinate axes for the legacy district API and square road field. */
 const rect = WALK_RECT.tanjongpagar
-export const TP_BOUNDS = Math.max(-rect.minX, rect.maxX, -rect.minZ, rect.maxZ)
-/** The street field covers this half-size; beyond it the city is skyline. */
-export const FIELD_HALF = TP_BOUNDS + 44
+// Carry the pavement past the walking edge so a shoulder camera still sees the street.
+const apron = 22
+export const streetRect = { minX: rect.minX - apron, maxX: rect.maxX + apron, minZ: rect.minZ - apron, maxZ: rect.maxZ + apron }
+export const inStreetField = ([x, z]: Pt, margin: number) =>
+  x > streetRect.minX + margin && x < streetRect.maxX - margin && z > streetRect.minZ + margin && z < streetRect.maxZ - margin
 
 // Pavement islands up to 80 m² go back to road. That covers the two thin islands left between Tanjong Pagar Road's
 // one-way ways: OSM maps no divider there and the crossing south of them has no refuge island
 // (n2601329608 crossing:island=no).
-export const field = fillSlivers(roadField(TP_OSM.roads, FIELD_HALF), 80)
+export const field = fillSlivers(roadField(TP_OSM.roads, streetRect), 80)
 export const curb = (x: number, z: number) => sample(field, x, z)
 
 /** Five-foot way depth, ground-floor height and upper-floor height of a shophouse (m). */
@@ -33,7 +34,7 @@ export const UF = 3.5
 const roadsByName = new Map<string, OsmRoad[]>()
 for (const r of TP_OSM.roads) if (r.name) roadsByName.set(r.name, [...(roadsByName.get(r.name) ?? []), r])
 
-function distToRoad(x: number, z: number, r: OsmRoad) {
+export function distToRoad(x: number, z: number, r: OsmRoad) {
   let best = Infinity
   for (let i = 0; i < r.pts.length - 1; i++) {
     const [ax, az] = r.pts[i]
@@ -45,6 +46,25 @@ function distToRoad(x: number, z: number, r: OsmRoad) {
     best = Math.min(best, Math.hypot(x - ax - t * dx, z - az - t * dz))
   }
   return best
+}
+
+// Clip lawns to the pavement and keep the mapped park paths paved. Footsteps
+// and the one-metre lawn mesh use the same signed margin at their sample point.
+export const lawns = TP_OSM.areas.flatMap(area => {
+  const x0 = Math.max(streetRect.minX, Math.floor(Math.min(...area.poly.map(p=>p[0])))-1)
+  const z0 = Math.max(streetRect.minZ, Math.floor(Math.min(...area.poly.map(p=>p[1])))-1)
+  const cols = Math.min(streetRect.maxX,Math.ceil(Math.max(...area.poly.map(p=>p[0])))+1)-x0+1
+  const rows = Math.min(streetRect.maxZ,Math.ceil(Math.max(...area.poly.map(p=>p[1])))+1)-z0+1
+  if (cols<3 || rows<3) return []
+  const paths = TP_OSM.roads.filter(r => !isCarriageway(r) &&
+    r.pts.some(([x,z])=>x>=x0-8 && x<=x0+cols+8 && z>=z0-8 && z<=z0+rows+8))
+  return [{ poly: area.poly, x0,z0,cols,rows,paths }]
+})
+export function lawnMargin(lawn: typeof lawns[number], x:number, z:number) {
+  if(x<lawn.x0 || z<lawn.z0 || x>lawn.x0+lawn.cols || z>lawn.z0+lawn.rows || !insidePoly(x,z,lawn.poly)) return -0.5
+  let margin = curb(x,z)-0.5
+  for(const path of lawn.paths) margin = Math.min(margin,distToRoad(x,z,path)-path.width/2)
+  return Math.min(0.5,margin)
 }
 
 /** The road (carriageway) nearest a point, within `max` metres. */
@@ -78,6 +98,7 @@ export type Frontage = {
   depth: number
   /** full kit facade, arcade and colliders (it faces a walkable street) */
   hero: boolean
+  detailedKit: boolean
   eave: number
   /** palette picks, stable per building */
   wall: string
@@ -101,7 +122,8 @@ export const inWindow = (x: number, z: number, pad = 0) => inWalk('tanjongpagar'
 
 function frontage(b: OsmBuilding): Frontage {
   const p = b.poly
-  const named = b.street ? roadsByName.get(b.street) ?? [] : []
+  const street = b.id === 172815268 ? 'Cook Street' : b.street // no. 43 wraps the Cook Street corner
+  const named = street ? roadsByName.get(street) ?? [] : []
   let best = -Infinity
   let bi = 0
   for (let i = 0; i < p.length; i++) {
@@ -115,7 +137,8 @@ function frontage(b: OsmBuilding): Frontage {
     const mz = (az + bz) / 2 + oz * 3
     const onStreet = curb(mx, mz) < 3 ? 1 : 0.15
     const own = named.some((r) => distToRoad(mx, mz, r) < r.width / 2 + 9) ? 2.5 : 1
-    const score = b.street === 'Craig Road' && named.length
+    const addressed = b.id === 172815268 || b.street === 'Duxton Hill' || b.street === 'Craig Road' || b.street === 'Duxton Road' || b.street === 'Tras Street' || b.street === 'Tanjong Pagar Road' && (Number(b.no) < 75 || Number(b.no) > 134)
+    const score = addressed && named.length
       ? -Math.min(...named.map((r) => distToRoad(mx, mz, r)))
       : len * onStreet * own
     if (score > best) (best = score), (bi = i)
@@ -130,19 +153,24 @@ function frontage(b: OsmBuilding): Frontage {
   for (const q of p) depth = Math.max(depth, -((q[0] - e[0]) * out[0] + (q[1] - e[1]) * out[1]))
   const mid: Pt = [(a[0] + e[0]) / 2, (a[1] + e[1]) / 2]
   const h = hash(b.id)
-  const finish = westFinishes.get(b.id)
+  const finish = westFinishes.get(b.id) ?? extensionFinishes.get(b.id)
+  const no = Number(b.no)
+  const detailedKit = b.street === 'Tanjong Pagar Road' && ([83,85,116,118,120,134].includes(no))
+    || b.street === 'Craig Road' && no === 2
+  const checkedRoof = roofChecks.get(b.id)
   const east = b.street === 'Tanjong Pagar Road' && out[0] < -0.5
   return {
     b,
+    detailedKit,
     o: e,
     yaw: Math.atan2(-ux[1], ux[0]),
     ux,
     out,
     width,
     depth,
-    hero: inWindow(mid[0], mid[1], 6) && (b.street === 'Craig Road' || curb(mid[0] + out[0] * 3, mid[1] + out[1] * 3) < 3),
-    eave: b.id === MODERNIST ? MODERNIST_HEIGHT : GF + (b.levels - 1) * UF,
-    wall: finish?.[0] ?? (east ? C.WALL_WHITE : WALLS[h % WALLS.length]),
+    hero: inWindow(mid[0], mid[1], 8) || b.id === 172815268,
+    eave: b.id === MODERNIST ? MODERNIST_HEIGHT : checkedRoof !== undefined ? checkedRoof - Math.min((depth > 13 && b.levels > 1 ? Math.min(12, Math.max(8, depth * 0.55)) : depth) * 0.21, 3) : GF + (b.levels - 1) * UF,
+    wall: finish?.[0] ?? (east || b.street === 'Tras Street' || b.street === 'Duxton Road' ? C.WALL_WHITE : WALLS[h % WALLS.length]),
     trim: east ? C.WALL_WHITE : (h >>> 8) % 3 === 0 ? C.CONCRETE_WARM : C.WALL_WHITE,
     shutter: finish?.[1] ?? (east && eastShutters.get(Number(b.no)) || SHUTTERS[(h >>> 12) % SHUTTERS.length]),
     seed: h % 100000,
@@ -226,8 +254,7 @@ export function kerbsAt(z: number, x = 0): [number, number] {
  * The zebra crossing OSM maps in the window (Craig Road at the kopitiam corner): its centre, the road
  * direction (u), and the distances along the normal (n) to either kerb.
  */
-export const ZEBRA = (() => {
-  const c = TP_OSM.crossings.find((k) => k.kind === 'zebra' && inWindow(k.x, k.z))!
+export const ZEBRAS = TP_OSM.crossings.filter(c => c.kind === 'zebra' && inWindow(c.x, c.z)).map(c => {
   const r = nearestRoad(c.x, c.z, 6)!
   let best = Infinity
   let u: Pt = [1, 0]
@@ -244,8 +271,8 @@ export const ZEBRA = (() => {
     while (curb(c.x + n[0] * s * sg, c.z + n[1] * s * sg) < 0 && s < 20) s += 0.05
     return s * sg
   }
-  return { x: c.x, z: c.z, u, n, a: reach(-1), b: reach(1), zig: 11 }
-})()
+  return { id: c.id, x: c.x, z: c.z, u, n, a: reach(-1), b: reach(1), zig: 11 }
+})
 
 /** A bus stop's shelter pose: pulled onto the pavement behind the kerb, facing the road. */
 export function stopPose(s: { x: number; z: number }) {
@@ -328,6 +355,12 @@ function boxes(grid: Uint8Array, y0: number, y1: number): AABB[] {
 }
 
 const solid = new Uint8Array(NX * NZ)
+// Map the walking edge into the back of the Duxton terraces. The public route
+// around these blocks leaves the rectangle on Duxton Hill (OSM 739513985).
+// The three inner points lie inside the houses, behind the public elevations.
+raster(solid, [
+  [X0,Z0],[-65,Z0],[-58,-120],[-86,-106],[X0,-87],
+])
 const arcade = new Uint8Array(NX * NZ)
 const heroById = new Map(HEROES.map((f) => [f.b.id, f]))
 for (const b of TP_OSM.buildings) {
@@ -338,7 +371,7 @@ for (const b of TP_OSM.buildings) {
   if (f) {
     raster(solid, b.poly, (x, z) => behind(f, x, z) > (f === KOPITIAM ? KOPI_OPEN : ARC))
     raster(arcade, b.poly, (x, z) => behind(f, x, z) <= ARC)
-  } else raster(solid, b.poly)
+  } else raster(solid, b.poly, b.holes && ((x, z) => !b.holes!.some(hole => insidePoly(x, z, hole))))
 }
 /** Arcade cells, for footstep surfaces (the five-foot way is tiled). */
 export const onArcade = (x: number, z: number) => {
@@ -431,6 +464,33 @@ export const PARKED = [-48,-41,-33].map(z => {
   return { x,z,yaw }
 })
 
+// Kerbside parking visible in the Duxton and Tras panoramas. Follow the mapped
+// road tangent at each bay so the cars and parking corners turn with the street.
+export const TERRACE_CARS: typeof PARKED = []
+for (const [name, z, side] of [
+  ['Duxton Road',-96,1], ['Duxton Road',-89,1], ['Duxton Road',-78,-1], ['Duxton Road',-71,-1],
+  ['Tras Street',-87,1], ['Tras Street',-80,1], ['Tras Street',-44,-1],
+] as const) {
+  for (const road of roadsByName.get(name) ?? []) {
+    const i = road.pts.findIndex(([x,az],j) => j+1<road.pts.length &&
+      (az-z)*(road.pts[j+1][1]-z)<0 && inWindow(x,z,15))
+    if (i<0) continue
+    const [a,b]=road.pts.slice(i,i+2)
+    const dx=b[0]-a[0], dz=b[1]-a[1], len=Math.hypot(dx,dz)
+    const centre=a[0]+dx*(z-a[1])/dz
+    const nx=Math.abs(dz)/len, nz=-Math.sign(dz)*dx/len
+    let off=0
+    while(off<16 && curb(centre+side*nx*off,z+side*nz*off)<0) off+=0.1
+    off-=1.1
+    const x=centre+side*nx*off, cz=z+side*nz*off, yaw=Math.atan2(dx,dz)
+    if (!inWindow(x,cz,-1) || curb(x,cz)>-0.65) continue
+    TERRACE_CARS.push({x,z:cz,yaw})
+    box(x,cz,Math.abs(Math.sin(yaw))*2.05+Math.abs(Math.cos(yaw))*.84,
+      Math.abs(Math.cos(yaw))*2.05+Math.abs(Math.sin(yaw))*.84,1.5)
+    break
+  }
+}
+
 /** Northbound along the west carriageway beyond the shelter (OSM way 481596966). */
 export const BUS = (() => {
   const z = -61
@@ -438,7 +498,12 @@ export const BUS = (() => {
   const x = west(z) + 1.55
   return { x, z, yaw: Math.atan2(west(z - 1) - west(z + 1), -2) }
 })()
-box(BUS.x, BUS.z, Math.abs(Math.sin(BUS.yaw)) * 5 + Math.abs(Math.cos(BUS.yaw)) * 1.2, Math.abs(Math.cos(BUS.yaw)) * 5 + Math.abs(Math.sin(BUS.yaw)) * 1.2, 3.2)
+// Short cross-sections follow the rotated bus and preserve the pavement beside 104.
+for (let along=-4.75;along<5;along+=0.5) {
+  const sin=Math.sin(BUS.yaw), cos=Math.cos(BUS.yaw)
+  box(BUS.x+along*sin,BUS.z+along*cos,Math.abs(sin)*0.25+Math.abs(cos)*1.2,
+    Math.abs(cos)*0.25+Math.abs(sin)*1.2,3.2)
+}
 {
   const { x, z, yaw } = MRT_SIGN
   box(x - Math.cos(yaw) * 1.04, z + Math.sin(yaw) * 1.04, 0.12, 0.12, 3.1)
@@ -456,10 +521,21 @@ export const KOPI_TABLES: Pt[] = []
   for (const [u, d] of [[0.28, 0.85], [0.72, 0.85], [0.43, 2.05], [0.87, 2.05]]) KOPI_TABLES.push(at(f.width * u, d))
 }
 
-export const TP_SEATS: Seat[] = [
+export const PARK_TREES: Pt[] = [
+  ...TP_OSM.trees.filter(t => inWindow(t.x, t.z, 7)).map((t): Pt => [t.x, t.z]),
+  // Canopy visible behind the benches in frame 1887719497.
+  [-32, 32], [-36, 35], [-54, 15], [-61, 17],
+  [66, 100], [78, 98], [83, 107], [79, 118], [65, 122], [86, 121], [69, 136],
+].filter((p): p is Pt => curb(p[0], p[1]) > 0.5 && !TP_OSM.buildings.some(b => insidePoly(p[0], p[1], b.poly)))
+for (const [x, z] of PARK_TREES) box(x, z, 0.24, 0.24)
+
+export const TP_SEATS: (Seat & { parkBench?: true })[] = [
   ...KOPI_TABLES.flatMap(([x, z]) => stoolsAround(x, z, KOPI_STOOLS)),
   ...STONE_TABLES.flatMap(([x, z]) => stoolsAround(x, z, STONE_STOOLS)),
   { x: shelter.x, z: shelter.z, h: 0.48, yaw: shelter.yaw, w: 4.2 },
+  // OSM bench nodes 6168476785 and 6168476985 on the west path in Tras Link Park.
+  { x: 72.50, z: 107.07, h: 0.45, w: 1.8, yaw: -Math.PI/2, parkBench: true },
+  { x: 72.31, z: 113.45, h: 0.45, w: 1.8, yaw: -Math.PI/2, parkBench: true },
 ]
 export const TP_TABLES = [
   ...KOPI_TABLES.map(([x, z]) => tableBlock(x, z, 0.45, 0.94)),

@@ -1,23 +1,19 @@
-import { registerDistrict, type Pose, type Surface } from '../../districts/active'
+import { registerDistrict, type Pose, type Spot, type Surface } from '../../districts/active'
 import type { DistrictId } from '../../districts/registry'
 import { portalColliders } from '../../layout'
 import { seatBlocks } from '../../sit/places'
-import { insidePoly } from '../field'
 import type { Pt } from '../osm'
-import { TP_OSM } from './osm.generated'
-import { curb, HEROES, KOPI_TABLES, KOPITIAM, kerbsAt, MRT_SIGN, nearestRoad, onArcade, STONE_TABLES, STOPS, stopPose, tpColliders, tpGround, TP_BOUNDS, TP_PORTAL, TP_SEATS, TP_TABLES, VOID_CORE } from './layout'
+import { curb, lawns, lawnMargin, HEROES, KOPI_TABLES, KOPITIAM, kerbsAt, MRT_SIGN, nearestRoad, onArcade, STONE_TABLES, STOPS, stopPose, tpColliders, tpGround, TP_PORTAL, TP_SEATS, TP_TABLES, VOID_CORE } from './layout'
 
 // Tanjong Pagar — the first Singapore district, built from OpenStreetMap.
 
 export const TP_ID: DistrictId = 'tanjongpagar'
 
-const parks = TP_OSM.areas.filter((a) => a.kind === 'park')
-
 function surface(x: number, z: number): Surface {
   const d = curb(x, z)
   if (d < 0) return nearestRoad(x, z, 2)?.alley ? 'kota' : 'asphalt'
   if (onArcade(x, z)) return 'kota'
-  if (parks.some((a) => insidePoly(x, z, a.poly))) return 'grass'
+  if (lawns.some(lawn => lawnMargin(lawn,x,z)>0)) return 'grass'
   return 'pavers'
 }
 
@@ -45,9 +41,20 @@ const atKopi = ([x, z]: Pt, side: 1 | -1): [number, number, number] => [x + side
 /** Standing behind the stone stool at angle `a` round a void-deck table, facing the table. */
 const atStone = ([x, z]: Pt, a: number): [number, number, number] => [x + Math.sin(a) * 1.9, z + Math.cos(a) * 1.9, a + Math.PI]
 
+const streetSpots: Record<string, Spot> = {
+  'tp-cook': { label: 'COOK STREET', blurb: 'Beside the corner awnings', slots: [[67,-144,-1.8]] },
+  'tp-duxton': { label: 'DUXTON ROAD', blurb: 'Under the terrace eaves', slots: [[-42,-85,1.2],[-42,-83.5,1.8]] },
+  'tp-tras': { label: 'TRAS STREET', blurb: 'Across from the shuttered upper windows', slots: [[85,-63,-1.1],[85,-61.5,-1.8]] },
+  'tp-link': { label: 'TRAS LINK PARK', blurb: 'By the benches under the trees', slots: TP_SEATS.filter(s => s.parkBench).map(b => [b.x-0.95,b.z,Math.PI/2]) },
+  'tp-yan': { label: 'YAN KIT ROAD', blurb: 'Looking across to Tanjong Pagar Plaza', slots: [[-89,46,1.5],[-90,47.2,1.6]] },
+  'tp-craig': { label: 'CRAIG ROAD TERRACES', blurb: 'By the corner at Duxton Road', slots: [[-72,11,0.1],[-70.5,11,-0.4]] },
+  'tp-north': { label: 'TANJONG PAGAR ROAD', blurb: 'On the pavement towards Cook Street', slots: [[26,-107,1.6],[27,-110,1.3]] },
+  'tp-wallich': { label: 'WALLICH STREET', blurb: 'Looking back towards the Orchid podium', slots: [[80,62,-1.6],[81,61,-1.4]] },
+  'tp-market': { label: 'PLAZA MARKET', blurb: 'Beside the market and food centre', slots: [[-65,80,1.4],[-66.5,80,1.5]] },
+}
+
 registerDistrict({
   id: TP_ID,
-  bounds: TP_BOUNDS,
   colliders: [...tpColliders, ...portalColliders(TP_PORTAL.x, TP_PORTAL.z, TP_PORTAL.face), ...seatBlocks(TP_SEATS, ground), ...TP_TABLES],
   ground,
   seats: TP_SEATS,
@@ -60,6 +67,7 @@ registerDistrict({
     { x: MRT_SIGN.x, z: MRT_SIGN.z, r: 4, label: `TO TANJONG PAGAR MRT · EXIT ${MRT_SIGN.exit.ref}` },
     { x: VOID_CORE[0], z: VOID_CORE[1], r: 12, label: 'VOID DECK · TG PAGAR PLAZA' },
     { x: -30, z: 18, r: 10, label: 'CRAIG ROAD' },
+    ...Object.values(streetSpots).map(({ label, slots: [[x,z]] }) => ({ x, z, r: 9, label })),
     { x: 0, z: 0, r: 80, label: 'TANJONG PAGAR ROAD' },
   ],
   area: 'CONSERVATION AREA',
@@ -101,6 +109,7 @@ registerDistrict({
         [-29, 33, 2.4],
       ],
     },
+    ...streetSpots,
   },
   breaks: KOPI_TABLES.slice(0, 4).map((t) => {
     const [x, z, face] = atKopi(t, 1)
@@ -111,5 +120,6 @@ registerDistrict({
     { x: -21, z: 41 },
   ],
   radio: [KOPI_TABLES[3][0], 2.4, KOPI_TABLES[3][1]],
+  pitchMin: -1.42,
   orbit: [(westKerb + eastKerb) / 2, 3, -20],
 })

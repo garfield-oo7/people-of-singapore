@@ -1,7 +1,7 @@
 'use client'
 
 import * as THREE from 'three'
-import { useMemo } from 'react'
+import { useLayoutEffect, useMemo, useRef, type ReactNode } from 'react'
 import { useFrame } from '@react-three/fiber'
 import { C, UI } from '@/lib/palette'
 import { BASE } from '../../layout'
@@ -15,11 +15,14 @@ import { insidePoly } from '../field'
 import { Angsana, Beacon, Bollard, CityBus, KopiTable, LampPools, Linkway, NightLights, ShophouseFacade, SignBoard, SignGlow, StoneTable, StreetLamp, StreetName, WaySign, type FacadeSpec, type ShopFront } from '../kit'
 import type { Pt } from '../osm'
 import { facadeTex, grateTex, towerTex, type SgSign } from '../textures'
+import { trellisTexture } from './Oasia'
+import { blockAtlas } from './Blocks'
+import { terraceAtlas } from './Terraces'
 import { buildCity } from './city'
 import { Mural } from './Mural'
 import { TP_OSM } from './osm.generated'
-import { ARC, BUS, FIELD_HALF, GF, HEROES, KOPI_COUNTERS, KOPI_GABLE, KOPI_OPEN, KOPI_TABLES, KOPITIAM, MRT_SIGN, PALMS, PARKED, PODIUM_PIERS, STONE_TABLES, STOPS, stopPose, inWindow, TP_PORTAL, UF, VOID_COLUMNS, VOID_CORE, VOID_H, ZEBRA, curb, kerbsAt, type Frontage } from './layout'
-import { HeritageShelter, ModernistFront, ParkedCar, StopPole, StreetPalm } from './Street'
+import { ARC, BUS, TP_SEATS, PARK_TREES, streetRect, GF, HEROES, KOPI_COUNTERS, KOPI_GABLE, KOPI_OPEN, KOPI_TABLES, KOPITIAM, MRT_SIGN, PALMS, PARKED, TERRACE_CARS, PODIUM_PIERS, STONE_TABLES, STOPS, stopPose, inWindow, TP_PORTAL, UF, VOID_COLUMNS, VOID_CORE, VOID_H, ZEBRAS, curb, kerbsAt, type Frontage } from './layout'
+import { HeritageShelter, ModernistFront, ParkedCar, ParkTree, StopPole, StreetPalm } from './Street'
 import { MODERNIST } from './overrides'
 import { DebugCam } from '../DebugCam'
 import { SG } from '../palette'
@@ -83,6 +86,12 @@ function facadeSpecs(): Map<Frontage, FacadeSpec> {
   return out
 }
 
+const streetW = streetRect.maxX - streetRect.minX
+const streetD = streetRect.maxZ - streetRect.minZ
+// Continue the ground behind the mapped skyline on each side of the walking field.
+const backdropSpan = Math.max(streetW, streetD) * 6
+const streetCentre: Pt = [streetRect.minX + streetW / 2, streetRect.minZ + streetD / 2]
+
 function useCityMaterials() {
   return useMemo(() => {
     const painted = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.85 })
@@ -94,10 +103,13 @@ function useCityMaterials() {
     const plain = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.8 })
     const paint = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.85, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 })
     const pavers = new THREE.MeshStandardMaterial({ map: paverTex(), roughness: 0.9 })
-    const asphalt = new THREE.MeshStandardMaterial({ map: repeated(asphaltTex(), (FIELD_HALF * 2) / 10, (FIELD_HALF * 2) / 10), roughness: 0.92 })
+    const asphalt = new THREE.MeshStandardMaterial({ map: repeated(asphaltTex(), streetW / 10, streetD / 10), roughness: 0.92 })
     const outer = new THREE.MeshStandardMaterial({ color: SG.OUTER_GROUND, roughness: 0.95 })
     const grass = new THREE.MeshStandardMaterial({ map: grassTex(), roughness: 0.95 })
-    return { grass, painted, towers, fronts, roofs, flats, plain, paint, pavers, asphalt, outer }
+    const terraces = new THREE.MeshStandardMaterial({ vertexColors: true, map: terraceAtlas(), emissive: SG.EMISSIVE_BASE, emissiveMap: terraceAtlas(true), emissiveIntensity: 0, roughness: 0.85 })
+    const blocks = new THREE.MeshStandardMaterial({ map: blockAtlas(), emissive: SG.EMISSIVE_BASE, emissiveMap: blockAtlas(true), emissiveIntensity: 0, roughness: 0.78 })
+    const trellis = new THREE.MeshStandardMaterial({ map: trellisTexture(), alphaTest: 0.18, side: THREE.DoubleSide, roughness: 0.85 })
+    return { trellis, blocks, terraces, grass, painted, towers, fronts, roofs, flats, plain, paint, pavers, asphalt, outer }
   }, [])
 }
 
@@ -115,7 +127,7 @@ function lampPoses(loops: Pt[][]) {
   const blocked = (x: number, z: number) =>
     TP_OSM.buildings.some((b) => insidePoly(x, z, b.poly)) ||
     stops.some((s) => Math.hypot(s.x - x, s.z - z) < 6) ||
-    Math.hypot(ZEBRA.x - x, ZEBRA.z - z) < 6 ||
+    ZEBRAS.some(c => Math.hypot(c.x - x, c.z - z) < 6) ||
     Math.hypot(MRT_SIGN.x - x, MRT_SIGN.z - z) < 3
   for (const l of loops) {
     let acc = 12
@@ -191,9 +203,9 @@ function Plaza() {
         <WaySign front={MRT_WAY} back={MRT_WAY_BACK} />
       </group>
       <Linkway a={[MRT_SIGN.x, MRT_SIGN.z - 1.5]} b={[MRT_SIGN.x, 21.5]} />
-      <Angsana p={[-30, BASE, 26]} s={1.05} seed={901} />
-      <Angsana p={[-21, BASE, 41]} s={0.9} seed={902} />
-      <RainTree p={[-52, BASE, 20]} s={1.1} seed={903} />
+      <Angsana p={[-30, BASE, 26]} s={1.05} seed={901} detail={2} />
+      <Angsana p={[-21, BASE, 41]} s={0.9} seed={902} detail={2} />
+      <RainTree p={[-52, BASE, 20]} s={1.1} seed={903} detail={2} />
       {[0, 1, 2, 3, 4].map((i) => (
         <Bollard key={i} p={[eastK - 0.6 - 14.5, BASE, 24 + i * 1.6]} />
       ))}
@@ -201,8 +213,8 @@ function Plaza() {
   )
 }
 
-function Crossing() {
-  const { x, z, n, u, a, b } = ZEBRA
+function Crossing({ crossing }: { crossing: (typeof ZEBRAS)[number] }) {
+  const { x, z, n, u, a, b } = crossing
   return (
     <>
       {[a - 0.6, b + 0.6].map((s) => (
@@ -225,6 +237,21 @@ function Drains({ loops }: { loops: Pt[][] }) {
   )
 }
 
+/** The six modelled arcade fronts occupy the middle of the district. From the
+ * outer streets they use the same painted bays as the surrounding terraces. */
+function ArcadeDetail({near, far}: {near:ReactNode; far:ReactNode}) {
+  const lod = useRef<THREE.LOD>(null!)
+  const street = useRef<THREE.Group>(null!)
+  const skyline = useRef<THREE.Group>(null!)
+  useLayoutEffect(()=>{
+    const object=lod.current
+    object.addLevel(street.current,0)
+    object.addLevel(skyline.current,110,0.08)
+    return ()=>{object.levels.length=0}
+  },[])
+  return <lOD ref={lod}><group ref={street}>{near}</group><group ref={skyline}>{far}</group></lOD>
+}
+
 export function TanjongPagarWorld() {
   const city = useMemo(buildCity, [])
   const m = useCityMaterials()
@@ -234,25 +261,53 @@ export function TanjongPagarWorld() {
   const corner = kerbsAt(10)
   return (
     <>
-      <mesh geometry={useMemo(() => new THREE.PlaneGeometry(1600, 1600).rotateX(-Math.PI / 2), [])} material={m.outer} position={[0, -0.06, 0]} receiveShadow />
-      <mesh geometry={useMemo(() => new THREE.PlaneGeometry(FIELD_HALF * 2, FIELD_HALF * 2).rotateX(-Math.PI / 2), [])} material={m.asphalt} receiveShadow />
+      <mesh geometry={useMemo(() => new THREE.PlaneGeometry(backdropSpan, backdropSpan).rotateX(-Math.PI / 2), [])} material={m.outer} position={[streetCentre[0], -0.06, streetCentre[1]]} receiveShadow />
+      <mesh geometry={useMemo(() => new THREE.PlaneGeometry(streetW, streetD).rotateX(-Math.PI / 2), [])} material={m.asphalt} position={[streetCentre[0], 0, streetCentre[1]]} receiveShadow />
       <mesh geometry={city.farRoads} material={m.plain} receiveShadow />
       <mesh geometry={city.pavement} material={m.pavers} receiveShadow />
       <mesh geometry={city.parks} material={m.grass} receiveShadow />
-      <mesh geometry={city.kerbs} material={m.plain} receiveShadow castShadow />
+      <mesh geometry={city.kerbs} material={m.plain} receiveShadow />
       <mesh geometry={city.paint} material={m.paint} receiveShadow />
+      <mesh geometry={city.distantWalls} material={m.painted} receiveShadow />
+      <mesh geometry={city.distantRoofs} material={m.roofs} receiveShadow />
       <mesh geometry={city.walls} material={m.painted} castShadow receiveShadow />
       <mesh geometry={city.roofs} material={m.roofs} castShadow receiveShadow />
-      <mesh geometry={city.fronts} material={m.fronts} castShadow receiveShadow />
+      <mesh geometry={city.trellis} material={m.trellis} receiveShadow />
+      <mesh geometry={city.blocks} material={m.blocks} castShadow receiveShadow />
+      <mesh geometry={city.terraces} material={m.terraces} receiveShadow />
+      <mesh geometry={city.fronts} material={m.fronts} receiveShadow />
       <mesh geometry={city.towers} material={m.towers} castShadow receiveShadow />
-      <mesh geometry={city.flats} material={m.flats} castShadow receiveShadow />
-      <StaticMerge>
+      <mesh geometry={city.flats} material={m.flats} receiveShadow />
+      <ArcadeDetail near={
+        <StaticMerge chunkSize={106} chunkOffset={53} castShadow={false}>
+          <LiteKit.Provider value>
+            {HEROES.filter(f=>f.detailedKit && f.b.id!==MODERNIST).map(f=>
+              <group key={f.b.id} position={[f.o[0],0,f.o[1]]} rotation={[0,f.yaw,0]}>
+                <ShophouseFacade s={specs.get(f)!}/>
+              </group>
+            )}
+          </LiteKit.Provider>
+        </StaticMerge>
+      } far={<>
+        <mesh geometry={city.distantKit} material={m.terraces} receiveShadow />
+        <mesh geometry={city.distantTrim} material={m.flats} receiveShadow />
+      </>}/>
+      <StaticMerge chunkSize={106} chunkOffset={53} castShadow={false}>
         <LiteKit.Provider value>
-          {HEROES.map((f) => (
-            <group key={f.b.id} position={[f.o[0], 0, f.o[1]]} rotation={[0, f.yaw, 0]}>
-              {f.b.id === MODERNIST ? <ModernistFront f={f} /> : <ShophouseFacade s={specs.get(f)!} />}
+          {HEROES.filter(f=>f.b.id===MODERNIST).map(f=>
+            <group key={f.b.id} position={[f.o[0],0,f.o[1]]} rotation={[0,f.yaw,0]}><ModernistFront f={f}/></group>
+          )}
+          {HEROES.filter(f => !f.detailedKit && (f.b.street === 'Tanjong Pagar Road' || f.b.street === 'Tras Street' || f.b.street === 'Duxton Road')).map(f => {
+            const sign = specs.get(f)?.sign
+            if (!sign || f.width < 2 || (f.b.street !== 'Tanjong Pagar Road' && f.seed % 3)) return null
+            return <group key={f.b.id} position={[f.o[0],0,f.o[1]]} rotation={[0,f.yaw,0]}>
+              <SignBoard spec={sign} w={Math.min(f.width-0.6,5)} h={0.52} p={[f.width/2,GF-0.48,-0.1]} frame={null} depth={0.02} />
             </group>
-          ))}
+          })}
+        </LiteKit.Provider>
+      </StaticMerge>
+      <StaticMerge chunkSize={106} chunkOffset={53}>
+        <LiteKit.Provider value>
           <Kopitiam />
           {KOPI_TABLES.map(([x, z], i) => (
             <KopiTable key={i} p={[x, BASE, z]} />
@@ -273,11 +328,19 @@ export function TanjongPagarWorld() {
             )
           })}
           {PALMS.map(([x,z]) => <group key={z} position={[x,BASE,z]}><StreetPalm /></group>)}
-          {PARKED.map(({x,z,yaw},i) => <group key={z} position={[x,0,z]} rotation={[0,yaw,0]}><ParkedCar color={[C.WALL_WHITE,C.STEEL,C.SIGN_RED][i]} /></group>)}
+          {[...PARKED,...TERRACE_CARS].map(({x,z,yaw},i) => <group key={z} position={[x,0,z]} rotation={[0,yaw,0]}><ParkedCar color={[C.WALL_WHITE,C.STEEL,C.SIGN_RED,C.GRILLE][i%4]} /></group>)}
           {PODIUM_PIERS.map(([x,z]) => <Box key={x} s={[0.76,5.3,0.76]} p={[x,2.65,z]} c={C.CONCRETE_WARM} />)}
+          <SignBoard spec={{en:'TANJONG PAGAR PLAZA',sub:'MARKET & FOOD CENTRE',zh:'巴刹与熟食中心',bg:C.WALL_BUTTER,fg:SG.OXBLOOD,style:'plate'}} w={9.5} h={1} p={[-23.48,5.55,101.88]} r={[0,1.452,0]} frame={null}/>
           <VoidDeck />
           <Plaza />
-          <Crossing />
+          {PARK_TREES.map(([x,z], i) => <group key={x} position={[x,BASE,z]} scale={0.86+i%3*0.12}><ParkTree seed={i%4} /></group>)}
+          {TP_SEATS.filter(s => s.parkBench).map(bench =>
+            <group key={bench.z} position={[bench.x, BASE, bench.z]} rotation={[0, bench.yaw, 0]}>
+              {[-0.16, 0, 0.16].map(z => <Box key={z} s={[bench.w, 0.07, 0.14]} p={[0, bench.h-0.035, z]} c={C.WOOD} />)}
+              {[-0.62, 0.62].map(x => <Box key={x} s={[0.09, bench.h-0.07, 0.4]} p={[x,(bench.h-0.07)/2,0]} c={C.STEEL} />)}
+            </group>
+          )}
+          {ZEBRAS.map(c => <Crossing key={c.id} crossing={c} />)}
           {lamps.map((l, i) => (
             <group key={i} position={[l.x, BASE, l.z]} rotation={[0, l.yaw, 0]}>
               <StreetLamp />
@@ -296,6 +359,8 @@ export function TanjongPagarWorld() {
       <NightLights />
       <SignGlow />
       <TowerNight m={m.towers} />
+      <TowerNight m={m.terraces} />
+      <TowerNight m={m.blocks} />
       <Portal pose={TP_PORTAL} />
       {process.env.NODE_ENV !== 'production' && <DebugCam />}
     </>

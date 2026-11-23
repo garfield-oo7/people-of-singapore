@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { BOUNDS, inWalk, ROOM_DISTRICTS, RUN, SPEED_TOL, WALK_RECT } from './config'
+import { inWalk, ROOM_DISTRICTS, RUN, SPEED_TOL, WALK_RECT } from './config'
 import { checkMove, firstMove } from './validate'
 
 const D = 'tanjongpagar'
@@ -42,13 +42,13 @@ describe('movement check', () => {
   })
 
   it('checks each district against its own bounds', () => {
-    const x = (BOUNDS.raffles + BOUNDS.tanjongpagar) / 2
+    const x = (WALK_RECT.raffles.maxX + WALK_RECT.tanjongpagar.maxX) / 2
     expect(firstMove('tanjongpagar', x, 0, 0)).not.toBeNull()
     expect(firstMove('raffles', x, 0, 0)).toBeNull()
   })
 
   it('refuses positions outside the district', () => {
-    const b = BOUNDS[D]
+    const b = WALK_RECT[D].maxX
     expect(firstMove(D, b + 1, 0, 0)).toBeNull()
     expect(checkMove(D, firstMove(D, b - 0.1, 0, 0)!, b + 0.5, 0, 100)).toBeNull()
     expect(firstMove(D, NaN, 0, 0)).toBeNull()
