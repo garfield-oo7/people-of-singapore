@@ -659,10 +659,10 @@ function stamp(iso: string) {
   const now = new Date()
   const day = (x: Date) => new Date(x.getFullYear(), x.getMonth(), x.getDate()).getTime()
   const days = Math.round((day(now) - day(d)) / 86_400_000)
-  if (days <= 0) return d.toLocaleTimeString('en-IN', { hour: 'numeric', minute: '2-digit' }).toUpperCase()
+  if (days <= 0) return d.toLocaleTimeString('en-SG', { hour: 'numeric', minute: '2-digit' }).toUpperCase()
   if (days === 1) return 'YESTERDAY'
-  if (days < 7) return d.toLocaleDateString('en-IN', { weekday: 'short' }).toUpperCase()
-  return d.toLocaleDateString('en-IN', { day: 'numeric', month: 'short' }).toUpperCase()
+  if (days < 7) return d.toLocaleDateString('en-SG', { weekday: 'short' }).toUpperCase()
+  return d.toLocaleDateString('en-SG', { day: 'numeric', month: 'short' }).toUpperCase()
 }
 
 /** An unread count for a bubble: exact up to 99, then 99+ (Slack, Discord, iOS). */

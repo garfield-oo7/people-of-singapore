@@ -6,7 +6,7 @@ import { join } from 'node:path'
 // 800 italic caps. Built once at build time. A real in-game screenshot can replace it later:
 // drop an opengraph-image.png here and delete this file.
 
-export const alt = 'People of Bengaluru: walk the city, meet its designers and builders'
+export const alt = 'People of Singapore: walk the city, meet its designers and builders'
 export const size = { width: 1200, height: 630 }
 export const contentType = 'image/png'
 
@@ -48,13 +48,13 @@ export default async function Image() {
           </div>
         </div>
         <div style={{ display: 'flex', marginTop: 8, fontSize: 210, fontWeight: 800, fontStyle: 'italic', lineHeight: 0.9, textShadow: '0 10px 0 #0C0E16' }}>
-          BENGALURU
+          SINGAPORE
         </div>
         <div style={{ display: 'flex', marginTop: 26, fontSize: 44, fontWeight: 600, color: 'rgba(255, 246, 229, 0.82)' }}>
           Walk the city. Meet the designers and builders who live in it.
         </div>
         <div style={{ display: 'flex', marginTop: 34, fontSize: 30, fontWeight: 600, letterSpacing: 4, color: '#3DDC84' }}>
-          PEOPLEOFBENGALURU.COM
+          PEOPLEOFSINGAPORE.COM
         </div>
       </div>
     ),

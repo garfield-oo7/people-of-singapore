@@ -85,7 +85,7 @@ const ago = (iso: string | null) => {
   return `${Math.round(h / 24)}d ago`
 }
 const money = (a: App) =>
-  a.amount == null ? '—' : `${a.currency === 'INR' ? '₹' : `${a.currency} `}${(a.amount / 100).toLocaleString('en-IN')}`
+  a.amount == null ? '—' : `${a.currency === 'INR' ? '₹' : `${a.currency} `}${(a.amount / 100).toLocaleString('en-SG')}`
 /** Applicant-supplied links: only http(s) ever becomes an href (no javascript: etc.). */
 const safeUrl = (u?: string | null) => {
   try {
@@ -209,7 +209,7 @@ export default function AdminClient() {
       <header className="adm-top">
         <div className="adm-badge slant">
           <span className="unslant">
-            <small>PEOPLE OF BENGALURU</small>
+            <small>PEOPLE OF SINGAPORE</small>
             <b>REVIEW QUEUE</b>
           </span>
         </div>

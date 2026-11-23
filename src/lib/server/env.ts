@@ -9,13 +9,13 @@ export function isProduction() {
 }
 
 /** Our own site addresses. Not secrets — Vercel sets the VERCEL_* ones itself. */
-const PRODUCTION_URL = 'https://peopleofbengaluru.com'
+// TODO(owner): add the Vercel project's *.vercel.app addresses once the project exists. Don't guess
+// them: this is a trust list, and whoever owns a guessed name would get links in our emails.
+const PRODUCTION_URL = 'https://peopleofsingapore.com'
 const KNOWN = [
   PRODUCTION_URL,
-  'https://www.peopleofbengaluru.com',
-  'https://dev.peopleofbengaluru.com',
-  'https://peopleofbengaluru.vercel.app',
-  'https://peopleofbengaluru-dev.vercel.app',
+  'https://www.peopleofsingapore.com',
+  'https://dev.peopleofsingapore.com',
   'http://localhost:3000',
   process.env.VERCEL_PROJECT_PRODUCTION_URL && `https://${process.env.VERCEL_PROJECT_PRODUCTION_URL}`,
   process.env.VERCEL_BRANCH_URL && `https://${process.env.VERCEL_BRANCH_URL}`,
@@ -30,8 +30,8 @@ export function siteOrigin(req: Request) {
   const o = req.headers.get('origin')
   if (o && KNOWN.includes(o)) return o
   // sent from the admin page: link to that database's game, never the admin
-  if (o === 'https://admin.peopleofbengaluru.com') return PRODUCTION_URL
-  if (o === 'https://dev.admin.peopleofbengaluru.com') return 'https://dev.peopleofbengaluru.com'
+  if (o === 'https://admin.peopleofsingapore.com') return PRODUCTION_URL
+  if (o === 'https://dev.admin.peopleofsingapore.com') return 'https://dev.peopleofsingapore.com'
   if (o === 'http://admin.localhost:3000') return 'http://localhost:3000'
   if (process.env.VERCEL_BRANCH_URL && !isProduction()) return `https://${process.env.VERCEL_BRANCH_URL}`
   return PRODUCTION_URL

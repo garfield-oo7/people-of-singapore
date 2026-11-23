@@ -20,7 +20,7 @@ export function HUD() {
   const talking = useGame((s) => !!s.openId || s.searchOpen || s.paused || s.connectOpen || s.invitesOpen || s.profileOpen)
   const district = useGame((s) => s.district)
   const info = districtInfo(district)
-  // Bengaluru's time, the same clock the light runs on
+  // Singapore's time, the same clock the light runs on
   const hour = useClock((s) => s.hour)
 
   if (phase !== 'play') return null
@@ -30,7 +30,7 @@ export function HUD() {
       <div className="hud-location">
         <div className="slant panel">
           <div className="unslant">
-            <div className="hud-city">BENGALURU</div>
+            <div className="hud-city">SINGAPORE</div>
             <div className="hud-district">{info.title}</div>
           </div>
         </div>
@@ -50,7 +50,7 @@ export function HUD() {
             </span>
           </button>
         </div>
-        <div className="slant hud-weather" title="Time in Bengaluru">
+        <div className="slant hud-weather" title="Time in Singapore">
           <span className="unslant">
             {phaseAt(hour) === 'night' ? '☾' : '☀'} {clockText(hour)}
           </span>

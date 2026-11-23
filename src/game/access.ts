@@ -20,7 +20,7 @@ export const GATE_MOCK = !!params?.has('gatepreview')
 /** Shown until app_settings.application_fee loads. */
 const FEE_FALLBACK = '₹599'
 const formatFee = (f: { amount: number; currency: string }) =>
-  (f.currency === 'INR' ? '₹' : `${f.currency} `) + (f.amount / 100).toLocaleString('en-IN', { maximumFractionDigits: 2 })
+  (f.currency === 'INR' ? '₹' : `${f.currency} `) + (f.amount / 100).toLocaleString('en-SG', { maximumFractionDigits: 2 })
 
 /** Where this person stands. Only `visible` can be seen by others. `applied` = saved, not paid yet. */
 export type AccessStatus = 'ghost' | 'applied' | 'review' | 'visible' | 'rejected'

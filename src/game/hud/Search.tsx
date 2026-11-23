@@ -129,7 +129,7 @@ export function Search() {
           <span className="find-tag">
             <span className="find-glass" /> FIND SOMEONE IN THE CITY
           </span>
-          <span className="find-count">{people.length} PEOPLE ACROSS BENGALURU</span>
+          <span className="find-count">{people.length} PEOPLE ACROSS SINGAPORE</span>
           <button className="find-esc" onClick={() => setSearch(false)} aria-label="Close search">
             <span className="keycap">ESC</span>
           </button>

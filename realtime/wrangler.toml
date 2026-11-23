@@ -61,7 +61,8 @@ ENV_NAME = "staging"
 # the staging database (Supabase branch "staging"), so dev-site logins are checked against it
 SUPABASE_URL = "https://YOUR_STAGING_PROJECT_REF.supabase.co"
 SUPABASE_PUBLISHABLE_KEY = "sb_publishable_YOUR_KEY"
-ALLOWED_ORIGINS = "http://localhost:3000,https://dev.peopleofbengaluru.com,https://peopleofbengaluru-dev.vercel.app"
+# TODO(owner): add the dev Vercel address (https://<project>-dev.vercel.app) once it exists; never a guessed name
+ALLOWED_ORIGINS = "http://localhost:3000,https://dev.peopleofsingapore.com"
 
 [[env.staging.durable_objects.bindings]]
 name = "ROOM"
@@ -98,7 +99,8 @@ invocation_logs = false
 ENV_NAME = "production"
 SUPABASE_URL = "https://YOUR_PRODUCTION_PROJECT_REF.supabase.co"
 SUPABASE_PUBLISHABLE_KEY = "sb_publishable_YOUR_KEY"
-ALLOWED_ORIGINS = "https://peopleofbengaluru.vercel.app,https://peopleofbengaluru.com,https://www.peopleofbengaluru.com"
+# TODO(owner): add the production Vercel address (https://<project>.vercel.app) once it exists; never a guessed name
+ALLOWED_ORIGINS = "https://peopleofsingapore.com,https://www.peopleofsingapore.com"
 
 [[env.production.durable_objects.bindings]]
 name = "ROOM"

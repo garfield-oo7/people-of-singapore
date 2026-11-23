@@ -31,7 +31,7 @@ export const metadata: Metadata = {
   description: SITE_DESCRIPTION,
   applicationName: SITE_NAME,
   // added to the iPhone home screen, the city opens full screen without Safari's bars (Phase 6B)
-  appleWebApp: { capable: true, title: 'Bengaluru', statusBarStyle: 'black-translucent' },
+  appleWebApp: { capable: true, title: 'Singapore', statusBarStyle: 'black-translucent' },
   // every ?invite= / ?connections / preview link is the same page
   alternates: { canonical: '/' },
   openGraph: {
@@ -40,7 +40,7 @@ export const metadata: Metadata = {
     siteName: SITE_NAME,
     title: SITE_TITLE,
     description: SITE_DESCRIPTION,
-    locale: 'en_IN',
+    locale: 'en_SG',
   },
   twitter: { card: 'summary_large_image', title: SITE_TITLE, description: SITE_DESCRIPTION },
   // only production is indexed; dev, previews and *.vercel.app say noindex (next.config.ts sends the header too)
@@ -54,7 +54,7 @@ const jsonLd = {
   name: SITE_NAME,
   url: SITE_URL,
   description: SITE_DESCRIPTION,
-  inLanguage: 'en-IN',
+  inLanguage: 'en-SG',
 }
 
 export const viewport: Viewport = {
@@ -68,7 +68,7 @@ export const viewport: Viewport = {
 
 export default function RootLayout({ children }: { children: React.ReactNode }) {
   return (
-    <html lang="en-IN" className={`${display.variable} ${body.variable} ${zh.variable}`}>
+    <html lang="en-SG" className={`${display.variable} ${body.variable} ${zh.variable}`}>
       <body>
         {IS_PRODUCTION && <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: JSON.stringify(jsonLd) }} />}
         {children}

@@ -7,13 +7,14 @@ import { requestLook } from '../player/input'
 import { YouShell, YouTabs } from './YouPanel'
 import { useGame } from '../store'
 import { isTouch } from '../device'
+import { SITE_NAME } from '@/lib/site'
 
 // YOUR INVITES (CLAUDE.md Phase 5D) — the ticket in the HUD, I, the INVITES button on your card, or the pause menu.
 // design.md §10: an ink panel over the live street, one chunky slanted card per slot.
 
 const canShare = () => isTouch && typeof navigator !== 'undefined' && typeof navigator.share === 'function'
 
-const shortDate = (iso: string) => new Date(iso).toLocaleDateString('en-IN', { day: 'numeric', month: 'short' }).toUpperCase()
+const shortDate = (iso: string) => new Date(iso).toLocaleDateString('en-SG', { day: 'numeric', month: 'short' }).toUpperCase()
 
 async function copy(text: string) {
   try {
@@ -32,7 +33,7 @@ async function hand(s: Slot) {
   if (canShare()) {
     try {
       await navigator.share({
-        title: 'People of Bengaluru',
+        title: SITE_NAME,
         text: 'You’re invited to the city of designers and builders.',
         url,
       })

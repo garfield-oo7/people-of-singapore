@@ -23,7 +23,7 @@ type Filter = 'all' | 'unused' | 'joined' | 'revoked'
 const unused = (r: Row) => r.state === 'available' || r.state === 'sent'
 // invite links open the game, never the admin subdomain
 const link = (code: string) => `${gameOrigin()}/?invite=${code}`
-const day = (iso: string | null) => (iso ? new Date(iso).toLocaleDateString('en-IN', { day: 'numeric', month: 'short' }) : '—')
+const day = (iso: string | null) => (iso ? new Date(iso).toLocaleDateString('en-SG', { day: 'numeric', month: 'short' }) : '—')
 
 async function copy(text: string) {
   try {
