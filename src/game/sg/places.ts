@@ -1,8 +1,119 @@
-// Named places per district for the city map. Stub until the points-of-interest builder fills it
-// from the OSM pipeline (real names, owner 2026-11-24) plus the district's hand-placed landmarks.
+// Named places per district for the city map and walk-to travel: every place OpenStreetMap names in
+// the district's mapped extent (real names, businesses included, owner 2026-11-24), plus the places
+// the district builds by hand, which stand where the 3D world draws them.
 import type { DistrictId } from '../districts/registry'
-import type { MapPlace } from '../travel/target'
+import type { MapPlace, PlaceKind } from '../travel/target'
+import type { OsmPlaces } from './osm'
+import { pavilions } from './raffles/layout'
+import { RAFFLES_PLACES } from './raffles/places.generated'
+import { VOID_CORE, VOID_DECK } from './tanjongpagar/layout'
+import { TP_PLACES } from './tanjongpagar/places.generated'
 
-export function placesOf(_district: DistrictId): readonly MapPlace[] {
+const OSM: Partial<Record<DistrictId, OsmPlaces>> = { raffles: RAFFLES_PLACES, tanjongpagar: TP_PLACES }
+
+type Class = readonly [kind: PlaceKind, rank: number]
+
+/** What each OSM class is on the map and how early it shows. A key alone matches any value. */
+const CLASSES: Record<string, Class> = {
+  'railway=station': ['transit', 95],
+  'railway=subway_entrance': ['transit', 70],
+  'highway=bus_stop': ['transit', 35],
+  'leisure=park': ['park', 80],
+  'leisure=garden': ['park', 65],
+  'leisure=nature_reserve': ['park', 65],
+  'leisure=playground': ['park', 45],
+  leisure: ['venue', 35],
+  'amenity=marketplace': ['food', 85],
+  'amenity=food_court': ['food', 45],
+  'amenity=restaurant': ['food', 30],
+  'amenity=fast_food': ['food', 25],
+  'amenity=ice_cream': ['food', 25],
+  'amenity=cafe': ['cafe', 30],
+  'shop=coffee': ['cafe', 25],
+  'shop=tea': ['cafe', 25],
+  'shop=bakery': ['cafe', 25],
+  'shop=pastry': ['cafe', 25],
+  'amenity=bar': ['bar', 30],
+  'amenity=pub': ['bar', 30],
+  'amenity=biergarten': ['bar', 30],
+  'amenity=nightclub': ['bar', 30],
+  'tourism=hotel': ['hotel', 50],
+  tourism: ['hotel', 35],
+  'tourism=attraction': ['landmark', 75],
+  'tourism=viewpoint': ['landmark', 60],
+  'tourism=artwork': ['landmark', 55],
+  'tourism=museum': ['venue', 70],
+  'tourism=gallery': ['venue', 50],
+  historic: ['landmark', 60],
+  'amenity=place_of_worship': ['venue', 60],
+  'amenity=theatre': ['venue', 60],
+  'amenity=cinema': ['venue', 55],
+  'amenity=arts_centre': ['venue', 55],
+  'amenity=events_venue': ['venue', 45],
+  'amenity=conference_centre': ['venue', 45],
+  'amenity=community_centre': ['venue', 45],
+  'amenity=library': ['venue', 50],
+  'amenity=bank': ['office', 25],
+  amenity: ['other', 20],
+  'shop=mall': ['shop', 55],
+  shop: ['shop', 20],
+  office: ['office', 20],
+  'building=hotel': ['hotel', 50],
+  building: ['landmark', 55],
+}
+
+/** Food centres (hawker centres, markets) are landmarks; a coffee shop tagged food_court is not. */
+const FOOD_CENTRE = /hawker|food cent|market|lau pa sat/i
+
+/** A place's kind and rank from its OSM class. On Wikidata ranks it higher. */
+export function classify(cls: string, name: string, notable = false): { kind: PlaceKind; rank: number } {
+  const [kind, rank] =
+    cls === 'amenity=food_court' && FOOD_CENTRE.test(name) ? (['food', 85] as const) : (CLASSES[cls] ?? CLASSES[cls.split('=')[0]] ?? ['other', 15])
+  return { kind, rank: rank + (notable ? 10 : 0) }
+}
+
+type HandPlace = { key: string; name: string; kind: PlaceKind; rank: number; x: number; z: number }
+
+/**
+ * Places the district builds by hand, where the 3D world draws them. Each stands in for any OSM
+ * place of the same name nearby. Invented names (the kopitiams on signs) and the portal are not places.
+ */
+function hand(district: DistrictId): HandPlace[] {
+  if (district === 'raffles')
+    return [
+      ...pavilions.map((p) => ({ key: `raffles-mrt-${p.ref.toLowerCase()}`, name: `Raffles Place (EWL/NSL) Exit ${p.ref}`, kind: 'transit' as const, rank: 70, x: p.x, z: p.z })),
+      { key: 'raffles-park', name: 'Raffles Place Park', kind: 'park', rank: 80, x: -2, z: 1 },
+    ]
+  if (district === 'tanjongpagar')
+    return [{ key: 'tp-void-deck', name: VOID_DECK.no ? `Blk ${VOID_DECK.no} Tanjong Pagar Plaza` : 'Tanjong Pagar Plaza', kind: 'landmark', rank: 45, x: VOID_CORE[0], z: VOID_CORE[1] }]
   return []
+}
+
+/** A hand place stands in for an OSM place of its name this close; two OSM places of one name this close are one. */
+const HAND_R = 150
+const SAME_R = 50
+
+const norm = (name: string) => name.toLowerCase().replace(/\s+/g, ' ').trim()
+const r2 = (v: number) => Math.round(v * 100) / 100
+
+function build(district: DistrictId): MapPlace[] {
+  const out: MapPlace[] = hand(district).map(({ key, ...p }) => ({ id: `hand:${key}`, district, ...p, x: r2(p.x), z: r2(p.z) }))
+  const osm = (OSM[district]?.places ?? []).map((p) => ({ id: `osm:${p.id}`, district, name: p.name, ...classify(p.cls, p.name, p.notable), x: p.x, z: p.z }))
+  // the most prominent of a name wins, so a hawker centre's node and its building way show once
+  osm.sort((a, b) => b.rank - a.rank || (a.id < b.id ? -1 : 1))
+  const handCount = out.length
+  for (const p of osm) {
+    const dupe = out.some((q, i) => norm(q.name) === norm(p.name) && Math.hypot(q.x - p.x, q.z - p.z) < (i < handCount ? HAND_R : SAME_R))
+    if (!dupe) out.push(p)
+  }
+  return out.sort((a, b) => b.rank - a.rank || a.name.localeCompare(b.name) || (a.id < b.id ? -1 : 1))
+}
+
+const cache = new Map<DistrictId, readonly MapPlace[]>()
+
+/** Every named place in the district, most prominent first. Local metres in the district's frame. */
+export function placesOf(district: DistrictId): readonly MapPlace[] {
+  let list = cache.get(district)
+  if (!list) cache.set(district, (list = build(district)))
+  return list
 }
