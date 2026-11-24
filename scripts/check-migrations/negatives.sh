@@ -42,6 +42,10 @@ expect_failure "realtime topic policy opened"
 echo 'create or replace function public.notify_user(p_user uuid, p_event text, p_payload jsonb) returns void language sql as $$ select $$;' > "$NEW"
 expect_failure "broadcasts silently dropped"
 
+printf '%s\n' 'drop policy "members hear their own topic" on realtime.messages;' \
+  "create policy \"members hear their own topic\" on realtime.messages for select to authenticated using (realtime.topic() = 'user:' || auth.uid()::text and private);" > "$NEW"
+expect_failure "topic policy that also requires private (Realtime's join probe row isn't private)"
+
 echo 'create or replace function public.notify_user(p_user uuid, p_event text, p_payload jsonb) returns void language plpgsql security definer set search_path = public as $$ begin perform realtime.send(p_payload, p_event, '"'"'user:'"'"' || p_user::text, false); end $$;' > "$NEW"
 expect_failure "broadcasts sent public"
 

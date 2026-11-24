@@ -68,16 +68,14 @@ export function harness(db) {
     },
 
     // May this caller join a private channel on this topic? Supabase Realtime's join check: inside one
-    // transaction it writes a probe message for the topic, reads that one row back by id as the caller, and
-    // rolls back. Existing rows play no part.
+    // transaction it writes a probe message with only the topic and extension (private and event keep the
+    // table defaults, false and null), reads that one row back by id as the caller, and rolls back. Existing
+    // rows play no part, and a policy that tests private or event fails here as it would on join.
     async canJoin(who, topic) {
       let visible = false;
       await db.transaction(async (tx) => {
         const [probe] = (
-          await tx.query(
-            `insert into realtime.messages (topic, extension, event, private) values ($1, 'broadcast', 'join-probe', true) returning id`,
-            [topic],
-          )
+          await tx.query(`insert into realtime.messages (topic, extension) values ($1, 'broadcast') returning id`, [topic])
         ).rows;
         await enter(tx, who, topic);
         visible = (await tx.query(`select id from realtime.messages where id = $1`, [probe.id])).rows.length === 1;
