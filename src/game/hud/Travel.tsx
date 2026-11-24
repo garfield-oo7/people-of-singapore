@@ -1,7 +1,7 @@
 'use client'
 
 import { useEffect } from 'react'
-import { districtInfo, districtOfLocation } from '../districts/registry'
+import { districtInfo, sceneDistrict } from '../districts/registry'
 import { getPeople } from '../people/directory'
 import { requestLook } from '../player/input'
 import { useGame } from '../store'
@@ -59,7 +59,7 @@ export function Travel() {
 
   if (!travel) return null
   const d = districtInfo(travel.to)
-  const n = getPeople().filter((p) => districtOfLocation(p.location).id === d.id).length
+  const n = getPeople().filter((p) => sceneDistrict(p) === d.id).length
   return (
     <div className={`warp-overlay warp-overlay--${travel.stage}`} style={{ ['--accent' as string]: d.accent }}>
       {[0, 1, 2, 3, 4].map((i) => (
