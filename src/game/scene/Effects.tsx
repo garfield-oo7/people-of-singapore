@@ -1,11 +1,13 @@
 'use client'
 
-import { Bloom, EffectComposer, N8AO, SMAA, ToneMapping, Vignette } from '@react-three/postprocessing'
+import { Bloom, EffectComposer, SMAA, ToneMapping, Vignette } from '@react-three/postprocessing'
 import { ToneMappingMode } from 'postprocessing'
 import { C } from '@/lib/palette'
-import { useMemo } from 'react'
+import { lazy, useMemo } from 'react'
 import { flag, isTouch, profile, showQualityDebug, useDebugToggles, useQuality } from '../device'
 import { Grade } from './grade'
+
+const DesktopAO = lazy(() => import('./DesktopAO'))
 
 // design.md §7.2 — AO grounds everything; bloom only catches true light
 // sources (high threshold); ACES; a light warm grade and vignette.
@@ -19,7 +21,7 @@ export function Effects() {
   return (
     <EffectComposer multisampling={0} enableNormalPass={false}>
       {/* AO grounds the whole look; only the lowest adaptive step drops it */}
-      {ao ? <N8AO aoRadius={2.2} intensity={2.4} distanceFalloff={1.2} color={C.SHADOW_TINT} quality={ao} halfRes /> : <></>}
+      {ao ? <DesktopAO aoRadius={2.2} intensity={2.4} distanceFalloff={1.2} color={C.SHADOW_TINT} quality={ao} halfRes /> : <></>}
       {post === 'nobloom' || (dbg && !t.bloom) ? <></> : <Bloom luminanceThreshold={2.6} luminanceSmoothing={0.2} intensity={0.45} mipmapBlur />}
       <ToneMapping mode={ToneMappingMode.ACES_FILMIC} />
       <primitive object={grade} />

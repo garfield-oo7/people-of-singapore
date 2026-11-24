@@ -4,6 +4,7 @@ import { PEOPLE as SAMPLES, type Profile } from './profiles'
 import type { Status } from '../status'
 import { getDistrict } from '../districts/active'
 import { sceneDistrict } from '../districts/registry'
+import { getCharacter } from '../characters/roster'
 
 // Who lives in the district: real approved profiles from Supabase + the
 // sample cast (retired automatically once the real community is big enough).
@@ -100,6 +101,10 @@ export function getPeople(): Profile[] {
 export function usePeople(): Profile[] {
   useDirectory((s) => s.real)
   return getPeople()
+}
+
+export function residentModelFiles(district: ReturnType<typeof sceneDistrict>): Set<string> {
+  return new Set(getPeople().filter((p) => sceneDistrict(p) === district).map((p) => getCharacter(p.character).file))
 }
 
 export const hasSamples = () => samplesVisible

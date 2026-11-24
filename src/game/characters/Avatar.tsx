@@ -10,6 +10,7 @@ import { useGame } from '../store'
 import { ALL_FILES, CLIPS, getCharacter, type CharacterDef, type Rig } from './roster'
 import { lights } from '../materials'
 import { findLegs, seatLegs } from '../sit/pose'
+import { residentModelFiles } from '../people/directory'
 
 export type AvatarState = {
   mode: 'idle' | 'walk' | 'run'
@@ -191,7 +192,30 @@ function mergeParts(root: THREE.Object3D) {
   }
 }
 
-function buildCharacter(source: THREE.Object3D, def: CharacterDef) {
+const boundsByModel = new WeakMap<THREE.Object3D, Map<string, { scale: number; offset: number }>>()
+
+function characterPlacement(source: THREE.Object3D, root: THREE.Object3D, def: CharacterDef) {
+  let byStyle = boundsByModel.get(source)
+  if (!byStyle) boundsByModel.set(source, (byStyle = new Map()))
+  // Colors do not affect placement. Hidden parts and glass change which meshes are merged.
+  const style = JSON.stringify([def.rig, def.hide, def.glass, def.invisible])
+  const cached = byStyle.get(style)
+  if (cached) return cached
+
+  root.updateMatrixWorld(true)
+  root.traverse((o) => {
+    const mesh = o as THREE.SkinnedMesh
+    if (mesh.isSkinnedMesh) mesh.skeleton.update()
+  })
+  const box = new THREE.Box3().setFromObject(root, true)
+  const h = box.max.y - box.min.y
+  const scale = h > 0.01 && h < 1000 ? HEIGHT / h : 1
+  const placement = { scale, offset: -box.min.y * scale }
+  byStyle.set(style, placement)
+  return placement
+}
+
+export function buildCharacter(source: THREE.Object3D, def: CharacterDef) {
   prepareSource(source)
   const root = cloneSkinned(source)
   root.traverse((o) => {
@@ -230,13 +254,7 @@ function buildCharacter(source: THREE.Object3D, def: CharacterDef) {
     })
   }
 
-  root.updateMatrixWorld(true)
-  root.traverse((o) => (o as THREE.SkinnedMesh).isSkinnedMesh && (o as THREE.SkinnedMesh).skeleton.update())
-
-  const box = new THREE.Box3().setFromObject(root, true)
-  const h = box.max.y - box.min.y
-  const s = h > 0.01 && h < 1000 ? HEIGHT / h : 1
-  return { root, scale: s, offset: -box.min.y * s }
+  return { root, ...characterPlacement(source, root, def) }
 }
 
 /**
@@ -366,4 +384,18 @@ export function Avatar({ id, state, onStep }: { id: string; state: MutableRefObj
   )
 }
 
-for (const f of ALL_FILES) useGLTF.preload(f)
+if (typeof window !== 'undefined') {
+  const preloadCast = (district: ReturnType<typeof useGame.getState>['district']) => {
+    for (const file of residentModelFiles(district)) useGLTF.preload(file)
+  }
+  const landing = useGame.getState().district
+  useGLTF.preload(getCharacter('invisible').file)
+  preloadCast(landing)
+  useGame.subscribe((state, previous) => {
+    const district = state.travel?.to ?? state.district
+    if (district !== (previous.travel?.to ?? previous.district)) preloadCast(district)
+    if (state.phase === 'create' && previous.phase !== 'create') {
+      for (const file of ALL_FILES) useGLTF.preload(file)
+    }
+  })
+}
