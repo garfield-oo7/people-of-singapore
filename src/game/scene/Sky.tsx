@@ -6,6 +6,7 @@ import { useFrame } from '@react-three/fiber'
 import { canopyGeo } from '../geometry'
 import { SUN_DIR } from './Lighting'
 import { daylight } from './time'
+import { useGame } from '../store'
 
 /** Painted gradient sky with a soft sun glow (the moon and a few stars at night), on the city's clock. */
 export function SkyDome() {
@@ -89,6 +90,7 @@ const CLOUDS: [number, number, number, number, number][] = [
 
 /** Big soft stylized cumulus, drifting slowly. */
 export function Clouds() {
+  const bay = useGame(s => s.district === "marinabay")
   const group = useRef<THREE.Group>(null!)
   const seen = useRef(-1)
   const material = useMemo(() => new THREE.MeshBasicMaterial({ vertexColors: true, fog: false }), [])
@@ -117,7 +119,7 @@ export function Clouds() {
   return (
     <group ref={group}>
       {CLOUDS.map(([x, y, z, s], i) => (
-        <mesh key={i} geometry={geos[i]} material={material} position={[x, y, z]} scale={[s, s * 0.8, s]} rotation={[0, Math.atan2(x, z), 0]} />
+        <mesh key={i} geometry={geos[i]} material={material} position={bay ? [x * 2.8, y + 240, z * 2.8] : [x, y, z]} scale={[s, s * 0.8, s]} rotation={[0, Math.atan2(x, z), 0]} />
       ))}
     </group>
   )
