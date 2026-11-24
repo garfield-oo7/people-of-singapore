@@ -221,7 +221,9 @@ export async function reportMember(connId: string, reason: string): Promise<'ok'
     p_conn: connId,
     p_reason: reason.trim() || null,
   })
-  await useConnect.getState().ended()
   const r = data as { ok?: boolean; state?: string } | null
-  return !error && r?.ok ? 'ok' : r?.state === 'limit' ? 'limit' : 'failed'
+  const result = !error && r?.ok ? 'ok' : r?.state === 'limit' ? 'limit' : 'failed'
+  // only a report that went through also blocked them: otherwise the chat stays as it was
+  if (result === 'ok') await useConnect.getState().ended()
+  return result
 }
