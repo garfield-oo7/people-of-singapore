@@ -11,6 +11,8 @@ NEW=supabase/migrations/29991231000000_negative_case.sql
 ASSERT=scripts/check-migrations/assert/zz_negative_case.mjs
 DEPLOYED=supabase/migrations/20261017120000_chat_digest_once.sql
 EARLY=supabase/migrations/20261001000000_negative_case.sql
+# the same version as the newest migration in the tree, under another name
+TWIN=supabase/migrations/$(ls supabase/migrations | tail -1 | cut -c1-14)_negative_case.sql
 bad=0
 
 expect_failure() {
@@ -20,7 +22,7 @@ expect_failure() {
   echo "== $1: exit $code"
   printf '%s\n' "$out" | grep -E '^  - ' | head -2
   [ "$code" -eq 1 ] || bad=1
-  rm -f "$NEW" "$ASSERT" "$EARLY"
+  rm -f "$NEW" "$ASSERT" "$EARLY" "$TWIN"
   git checkout -q -- "$DEPLOYED"
 }
 
@@ -51,6 +53,9 @@ expect_failure "a deployed migration edited in place"
 
 echo "select 1;" > "$EARLY"
 expect_failure "a new migration older than the newest deployed one"
+
+echo "select 1;" > "$TWIN"
+expect_failure "two migrations share a version"
 
 [ "$bad" -eq 0 ] && echo "negatives: every case failed the gate" || echo "negatives: a case passed the gate"
 exit "$bad"

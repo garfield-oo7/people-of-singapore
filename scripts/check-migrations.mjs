@@ -9,7 +9,8 @@
 // that one file. Run it on the integrated branch only: worker branches leave schema.sql to the merger.
 //
 // The upgrade base is --base <ref>, else the merge-base of HEAD with `singapore` (then origin/singapore).
-// Migrations present at the base must be unchanged, and new ones must sort after the newest of them.
+// Migrations present at the base must be unchanged. Supabase tracks a migration by its 14-digit version, so no two
+// files may share one, and every new version must be later than the newest version at the base.
 //
 // Usage: node scripts/check-migrations.mjs [--base <ref>] [--schema]
 
@@ -122,18 +123,24 @@ async function leg(label, build) {
 
 const tree = treeMigrations();
 for (const m of tree) if (!NAME.test(m.name)) fail(`${DIR}/${m.name}: name must be <14-digit version>_<snake_case>.sql`);
+const version = (name) => name.slice(0, 14);
+const byVersion = Map.groupBy(tree, (m) => version(m.name));
+for (const [v, files] of byVersion)
+  if (files.length > 1) fail(`version ${v} is used by ${files.map((m) => m.name).join(' and ')}; each migration needs its own`);
 
 const baseRef = resolveBase();
 const base = baseMigrations(baseRef);
 const inTree = new Map(tree.map((m) => [m.name, m.sql]));
 const newest = base.at(-1)?.name ?? '';
+const newestVersion = version(newest);
 for (const m of base) {
   if (!inTree.has(m.name)) fail(`${DIR}/${m.name} exists at the base but was deleted; migrations are append-only`);
   else if (inTree.get(m.name) !== m.sql) fail(`${DIR}/${m.name} changed since the base; add a new migration instead`);
 }
 const baseNames = new Set(base.map((m) => m.name));
 const added = tree.filter((m) => !baseNames.has(m.name));
-for (const m of added) if (m.name <= newest) fail(`${DIR}/${m.name} sorts before ${newest}, the newest at the base`);
+for (const m of added)
+  if (version(m.name) <= newestVersion) fail(`${DIR}/${m.name}: version is not later than ${newest}, the newest at the base`);
 
 console.log(`base ${baseRef.slice(0, 7)}: ${base.length} migrations; ${added.length} added since: ${added.map((m) => m.name).join(', ') || 'none'}`);
 
