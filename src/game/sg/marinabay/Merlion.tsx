@@ -107,7 +107,7 @@ export function Merlion({ position, facing, scale = 1, spout = true, cub = false
       shader.fragmentShader = 'uniform float uNight; varying float vHeight;\n' + shader.fragmentShader.replace(
         '#include <emissivemap_fragment>',
         '#include <emissivemap_fragment>\ntotalEmissiveRadiance += uNight * ' +
-          (cub ? 'smoothstep(0.19, 0.34, vHeight)' : '1.0') +
+          (cub ? 'smoothstep(0.19, 0.34, vHeight)' : 'mix(0.14, 2.6, smoothstep(1.0, 5.4, vHeight))') +
           ' * mix(0.32, 0.13, smoothstep(0., 8.6, vHeight)) * diffuseColor.rgb * vec3(1., 0.77, 0.54);',
       )
     }
