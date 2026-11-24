@@ -75,11 +75,29 @@ describe('an applicant whose application predates their confirmed email', () => 
     expect(isMember(directory.me, useAccess.getState().status)).toBe(true)
   })
 
-  it('stops being asked once checkout sends it to review', async () => {
+  it('stops being asked once checkout sends a current application to review', async () => {
     useAccess.setState({ status: 'review', resend: true })
+    db.app = { ...legacy, created_at: '2026-11-21T00:00:00+00:00' }
     vi.stubGlobal('fetch', async () => ({ json: async () => ({ status: 'under_review' }) }))
     await useAccess.getState().pay()
     expect(useAccess.getState()).toMatchObject({ status: 'review', resend: false, result: 'review' })
+  })
+
+  it('is still asked after checkout sends an old saved draft to review (checkout keeps its date)', async () => {
+    useAccess.setState({ status: 'applied', resend: false })
+    vi.stubGlobal('fetch', async () => ({ json: async () => ({ status: 'under_review' }) }))
+    await useAccess.getState().pay()
+    expect(useAccess.getState()).toMatchObject({ status: 'review', resend: true, result: 'review' })
+  })
+
+  it('opens the profile editor when a pending-profile applicant chose Edit, and the status otherwise', () => {
+    const pending = { status: 'pending' as const }
+    useAccess.setState({ status: 'rejected', editing: true })
+    useAccess.getState().open(isMember(pending, 'rejected'))
+    expect(useAccess.getState().stage).toBe('steps')
+    useAccess.setState({ editing: false })
+    useAccess.getState().open(isMember(pending, 'rejected'))
+    expect(useAccess.getState()).toMatchObject({ stage: 'result', result: 'rejected' })
   })
 })
 
