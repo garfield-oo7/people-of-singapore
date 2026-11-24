@@ -25,7 +25,7 @@ vi.mock('@/lib/supabase', () => ({
   },
 }))
 vi.mock('@/lib/apply', () => ({ APPLICATIONS_FREE: true }))
-vi.mock('./people/directory', () => ({ refreshDirectory: async () => {}, useDirectory: { getState: () => ({}) } }))
+vi.mock('./people/directory', () => ({ refreshDirectory: async () => {}, useDirectory: { getState: () => ({}), subscribe: () => () => {} } }))
 vi.mock('./districts/active', () => ({ getDistrict: () => ({ spots: {} }) }))
 vi.mock('./districts/registry', () => ({ homeDistrict: () => 'raffles', placeName: (s: string) => s }))
 vi.mock('./characters/roster', () => ({ DEFAULT_CHARACTER: 'designer', genderOf: () => 'f' }))

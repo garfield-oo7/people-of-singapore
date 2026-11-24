@@ -23,7 +23,7 @@ type App = {
   why: string
   /** optional, +<country><number> (supabase/migrations/20261013160000_application_whatsapp.sql) */
   whatsapp?: string | null
-  /** the snapshot as stored: JSON, read through reviewProfile() */
+  /** the snapshot as stored: JSON, read through reviewProfile() (the signup goal, note_text/note_emoji, included) */
   profile: unknown
   status: 'draft' | 'submitted' | 'paid' | 'under_review' | 'approved' | 'rejected' | 'refunded' | 'refund_failed'
   payment_id: string | null
@@ -532,6 +532,9 @@ function Card({ a, who, onDone, onError }: { a: App; who: Applicant | undefined;
 
       <div className="adm-answers">
         <Q k="WHY HERE?" v={a.why} />
+        {typeof p.note_text === 'string' && p.note_text.trim() && (
+          <Q k="GOAL" v={[typeof p.note_emoji === 'string' ? p.note_emoji.trim() : '', p.note_text.trim().slice(0, 100)].filter(Boolean).join(' ')} />
+        )}
         {a.reason && !reviewable && (
           <div className="adm-q">
             <span className="adm-k">NOTE</span>

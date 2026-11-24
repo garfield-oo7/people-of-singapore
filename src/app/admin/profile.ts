@@ -14,9 +14,12 @@ export type ReviewProfile = {
   linkedin?: string
   x?: string
   open_to_work?: boolean
+  /** the goal from signup; ACCEPT puts it above their head (supabase/migrations/20261125000100_goal.sql) */
+  note_text?: string
+  note_emoji?: string
 }
 
-const TEXT = ['name', 'role', 'company', 'location', 'building', 'previously', 'portfolio', 'linkedin', 'x'] as const
+const TEXT = ['name', 'role', 'company', 'location', 'building', 'previously', 'portfolio', 'linkedin', 'x', 'note_text', 'note_emoji'] as const
 
 export function reviewProfile(raw: unknown): ReviewProfile {
   if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return {}

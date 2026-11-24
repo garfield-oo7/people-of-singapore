@@ -152,7 +152,7 @@ function Panel({ p, onClose }: { p: Profile; onClose: () => void }) {
           <div className="pp-note">
             {p.status!.emoji && <span className="pp-note-e">{p.status!.emoji}</span>}
             <span className="pp-note-body">
-              <span className="pp-note-k">STATUS</span>
+              <span className="pp-note-k">LOOKING FOR</span>
               <span className="pp-note-t">{p.status!.text}</span>
             </span>
           </div>

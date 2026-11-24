@@ -26,9 +26,10 @@ function controlsFor(o: { member: boolean; hasProfile: boolean; signedIn: boolea
     [['E'], 'TALK'],
     [['F'], 'FIND SOMEONE'],
     [['C'], 'CONNECTIONS'],
-    [['V'], o.hasProfile ? 'YOUR PROFILE' : 'BECOME VISIBLE'],
-    ...(o.canStatus ? ([[['N'], 'STATUS']] as [string[], string][]) : []),
+    [['V'], o.hasProfile ? 'YOU: GOAL, INVITES, PROFILE' : 'BECOME VISIBLE'],
+    ...(o.canStatus ? ([[['N'], 'GOAL']] as [string[], string][]) : []),
     ...(o.member ? ([[['I'], 'INVITES']] as [string[], string][]) : []),
+    ...(o.hasProfile ? ([[['P'], 'YOUR PROFILE']] as [string[], string][]) : []),
     ...(o.member ? ([[['J'], 'MISSIONS']] as [string[], string][]) : []),
     ...(!o.signedIn ? ([[['L'], 'SIGN IN']] as [string[], string][]) : []),
     [['M'], 'MAP'],
@@ -194,7 +195,7 @@ export function Pause() {
 
           <button className="pause-row" onClick={profile}>
             <span className="pause-label">{me ? 'YOUR PROFILE' : 'BECOME VISIBLE'}</span>
-            <span className="keycap">V</span>
+            <span className="keycap">{me ? 'P' : 'V'}</span>
           </button>
 
           <button className="pause-row" onClick={openMap}>
@@ -210,7 +211,7 @@ export function Pause() {
                 useGame.getState().setStatusOpen(true)
               }}
             >
-              <span className="pause-label">{hasStatus ? 'EDIT STATUS' : 'SET STATUS'}</span>
+              <span className="pause-label">{hasStatus ? 'YOUR GOAL' : 'SET YOUR GOAL'}</span>
               <span className="keycap">N</span>
             </button>
           )}

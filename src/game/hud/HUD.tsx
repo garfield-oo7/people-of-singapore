@@ -1,6 +1,11 @@
 'use client'
 
+import { useEffect } from 'react'
 import { useGame } from '../store'
+import { refreshDirectory } from '../people/directory'
+import { useMap } from '../map/state'
+import { GoalNudge } from './GoalNudge'
+import { freshReads } from './fresh'
 import { districtInfo } from '../districts/registry'
 import { ConnectHud } from './Connections'
 import { InvitesHud } from './Invites'
@@ -8,6 +13,22 @@ import { Missions } from './Missions'
 import { useClock } from '../scene/time'
 import { clockText, phaseAt } from '../scene/daylight'
 import { Minimap } from '../map/Minimap'
+
+function useFreshPeople() {
+  useEffect(() => {
+    const fresh = freshReads(
+      () => void refreshDirectory(),
+      () => useGame.getState().searchOpen || useMap.getState().open,
+    )
+    const offFind = useGame.subscribe((s, p) => s.searchOpen && !p.searchOpen && fresh.opened())
+    const offMap = useMap.subscribe((s, p) => s.open && !p.open && fresh.opened())
+    return () => {
+      offFind()
+      offMap()
+      fresh.stop()
+    }
+  }, [])
+}
 
 function Keycap({ k, wide }: { k: string; wide?: boolean }) {
   return <span className={`keycap${wide ? ' keycap--wide' : ''}`}>{k}</span>
@@ -18,11 +39,12 @@ export function HUD() {
   const phase = useGame((s) => s.phase)
   const landmark = useGame((s) => s.landmark)
   const locked = useGame((s) => s.pointerLocked)
-  const talking = useGame((s) => !!s.openId || s.searchOpen || s.paused || s.connectOpen || s.invitesOpen || s.profileOpen)
+  const talking = useGame((s) => !!s.openId || s.searchOpen || s.paused || s.connectOpen || s.statusOpen || s.invitesOpen || s.profileOpen)
   const district = useGame((s) => s.district)
   const info = districtInfo(district)
   // Singapore's time, the same clock the light runs on
   const hour = useClock((s) => s.hour)
+  useFreshPeople()
 
   if (phase !== 'play') return null
 
@@ -45,9 +67,10 @@ export function HUD() {
         <div className="hud-find-row">
           <InvitesHud />
           <ConnectHud />
-          <button className="slant hud-find" onClick={() => useGame.getState().setSearch(true)}>
+          {/* touch: the magnifier alone (globals.css), so the top-right row fits a phone */}
+          <button className="slant hud-find" aria-label="Find someone" onClick={() => useGame.getState().setSearch(true)}>
             <span className="unslant">
-              <span className="find-glass" /> FIND SOMEONE <span className="keycap">F</span>
+              <span className="find-glass" /> <span className="hud-find-text">FIND SOMEONE</span> <span className="keycap">F</span>
             </span>
           </button>
         </div>
@@ -83,6 +106,8 @@ export function HUD() {
       </div>
 
       <Minimap hidden={talking} />
+
+      <GoalNudge />
 
       {/* the districts are built from OpenStreetMap: ODbL asks for credit where people see the map */}
       <a className="hud-osm" href="https://www.openstreetmap.org/copyright" target="_blank" rel="noreferrer">

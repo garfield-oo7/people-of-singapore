@@ -426,6 +426,25 @@
   font: 500 14px var(--font-body), sans-serif;
 }
 
+/* their goal, as above their head: what they're looking for */
+.map-sel-goal {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  max-width: 340px;
+  margin-top: 8px;
+  padding: 5px 10px;
+  background: var(--ink-soft);
+  box-shadow: inset 3px 0 0 var(--saffron);
+  color: var(--cream);
+  font: 600 14px/1.3 var(--font-body), sans-serif;
+}
+
+.map-sel-goal-e {
+  flex: none;
+  font-size: 17px;
+}
+
 .map-sel-acts {
   display: flex;
   gap: 10px;

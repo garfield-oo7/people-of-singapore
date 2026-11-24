@@ -511,7 +511,9 @@ def tile_material(mesh, uv, irregular=False):
 def save(name, mesh):
     # Keep the hard returns at panel hems and the colour changes at tile edges.
     # Each part already shares its own smooth vertices.
-    mesh.export(ROOT / "public" / "models" / name, include_normals=True)
+    output = ROOT / "assets" / "models-src"
+    output.mkdir(parents=True, exist_ok=True)
+    mesh.export(output / name, include_normals=True)
     print(f"{name}: {len(mesh.faces)} triangles")
 
 
