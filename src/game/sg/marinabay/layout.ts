@@ -5,7 +5,6 @@ import { portalColliders, type AABB } from '../../layout'
 import { shoreField } from './shore'
 import { insidePoly, sample } from '../field'
 import type { Pt } from '../osm'
-import { MB_PLACES } from './places.generated'
 import { MB_OSM } from './osm.generated'
 
 // Centre of the mapped fountain (OSM way 182819157) in local metres.
@@ -104,21 +103,6 @@ const box = (x: number, z: number, w: number, d: number, h: number): AABB => ({
   min: [x - w / 2, -3, z - d / 2],
   max: [x + w / 2, h, z + d / 2],
 })
-// The long, bay-facing edges of One Fullerton's mapped units. Space each unit's
-// mapped occupants along its fascia in the same order as their points of interest.
-export const shopfronts = [[407926390, 6], [407926356, 1], [407926374, 5], [407926371, 4]].flatMap(([id, side]) => {
-  const b = MB_OSM.buildings.find(b => b.id === id)!
-  const a = b.poly[side], end = b.poly[(side + 1) % b.poly.length]
-  const dx = end[0] - a[0], dz = end[1] - a[1], length = Math.hypot(dx, dz)
-  const nx = dz / length, nz = -dx / length
-  const tenants = MB_PLACES.places.filter(p => /^(amenity=(restaurant|cafe|fast_food|bar|pub|ice_cream)|shop=)/.test(p.cls) && insidePoly(p.x, p.z, b.poly))
-    .sort((p, q) => (p.x-q.x)*dx + (p.z-q.z)*dz)
-  return tenants.map((p, i) => {
-    const t = (i + 0.5) / tenants.length
-    return { name: p.name, x: a[0] + dx*t + nx*0.24, z: a[1] + dz*t + nz*0.24, yaw: Math.atan2(nx,nz), w: Math.min(4.8, length / tenants.length - 0.4) }
-  })
-})
-
 export function colliders() {
   const out = [...portalColliders(portal.x, portal.z, portal.face)]
   // Half-metre sampling keeps a continuous corridor on the two narrow bridge sidewalks.

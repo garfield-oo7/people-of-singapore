@@ -4,7 +4,7 @@ import { BASE, type AABB } from '../../layout'
 import { fillSlivers, insidePoly, isCarriageway, roadField, sample } from '../field'
 import type { OsmBuilding, OsmRoad, Pt } from '../osm'
 import { TP_OSM } from './osm.generated'
-import { KOPI_STOOLS, STONE_STOOLS, stoolsAround, tableBlock } from '../furniture'
+import { GRILL_STOOLS, STONE_STOOLS, stoolsAround, tableBlock } from '../furniture'
 import type { Seat } from '../../sit/seat'
 import { eastShutters, extensionFinishes, frontageStreet, roofChecks, MODERNIST, MODERNIST_HEIGHT, PLAZA_DECK, TWO_STOREY, westFinishes } from './overrides'
 import { SG } from '../palette'
@@ -190,8 +190,8 @@ export const STOPS = [stop('05421'), stop('05429')]
 /** Where Craig Road meets Tanjong Pagar Road: the east end of Craig Road. */
 export const JUNCTION: Pt = (roadsByName.get('Craig Road') ?? []).flatMap((r) => r.pts).reduce((a, p) => (p[0] > a[0] && inWindow(p[0], p[1]) ? p : a), [-99, 0] as Pt)
 
-/** The corner unit at Tanjong Pagar Road / Craig Road, opening onto Craig Road — the kopitiam. */
-export const KOPITIAM = HEROES.filter((f) => {
+/** The corner unit at Tanjong Pagar Road / Craig Road, opening onto Craig Road — the barbecue restaurant. */
+export const BBQ_CORNER = HEROES.filter((f) => {
   const [cx, cz] = f.b.poly.reduce<Pt>((s, v) => [s[0] + v[0] / f.b.poly.length, s[1] + v[1] / f.b.poly.length], [0, 0])
   return cx < JUNCTION[0] && cz < JUNCTION[1]
 }).reduce((a, f) => {
@@ -199,14 +199,14 @@ export const KOPITIAM = HEROES.filter((f) => {
   return d(f) < d(a) ? f : a
 })
 
-/** The kopitiam's blank side wall: the footprint edge across its frontage that faces the nearer road. */
-export const KOPI_GABLE = (() => {
-  const p = KOPITIAM.b.poly
+/** The restaurant's side gable: the footprint edge across its frontage that faces the nearer road. */
+export const CORNER_GABLE = (() => {
+  const p = BBQ_CORNER.b.poly
   let best = { x: 0, z: 0, yaw: 0, w: 0, road: Infinity }
   p.forEach((a, i) => {
     const b = p[(i + 1) % p.length]
     const w = Math.hypot(b[0] - a[0], b[1] - a[1])
-    if (w < 4 || Math.abs(((b[0] - a[0]) * KOPITIAM.ux[0] + (b[1] - a[1]) * KOPITIAM.ux[1]) / w) > 0.5) return
+    if (w < 4 || Math.abs(((b[0] - a[0]) * BBQ_CORNER.ux[0] + (b[1] - a[1]) * BBQ_CORNER.ux[1]) / w) > 0.5) return
     const n: Pt = [(b[1] - a[1]) / w, -(b[0] - a[0]) / w] // outward: the footprint runs counter-clockwise
     const x = (a[0] + b[0]) / 2
     const z = (a[1] + b[1]) / 2
@@ -222,12 +222,12 @@ export const VOID_DECK = TP_OSM.buildings
   .map((b) => ({ b, c: b.poly.reduce<Pt>((s, v) => [s[0] + v[0] / b.poly.length, s[1] + v[1] / b.poly.length], [0, 0]) }))
   .filter((p) => p.c[0] < JUNCTION[0] && p.c[1] > JUNCTION[1])
   .sort((p, q) => Math.hypot(p.c[0] - JUNCTION[0], p.c[1] - JUNCTION[1]) - Math.hypot(q.c[0] - JUNCTION[0], q.c[1] - JUNCTION[1]))[0].b
-/** How deep the kopitiam is open to walk in before its stalls. */
+/** How deep the barbecue restaurant is open to walk in before its banquettes. */
 // The narrow end of the irregular footprint is 5.3 m deep.
-export const KOPI_OPEN = 5.15
-const stallCount = Math.min(4, Math.max(2, Math.floor(KOPITIAM.width / 2.4)))
-const stallBay = KOPITIAM.width / stallCount
-export const KOPI_COUNTERS = Array.from({ length: stallCount }, (_, i) => ({
+export const DINING_DEPTH = 5.15
+const stallCount = Math.min(4, Math.max(2, Math.floor(BBQ_CORNER.width / 2.4)))
+const stallBay = BBQ_CORNER.width / stallCount
+export const BANQUETTES = Array.from({ length: stallCount }, (_, i) => ({
   along: (i + 0.5) * stallBay,
   width: stallBay - 0.2,
   depth: 1,
@@ -249,7 +249,7 @@ export function kerbsAt(z: number, x = 0): [number, number] {
 }
 
 /**
- * The zebra crossing OSM maps in the window (Craig Road at the kopitiam corner): its centre, the road
+ * The zebra crossing OSM maps in the window (Craig Road at the barbecue restaurant corner): its centre, the road
  * direction (u), and the distances along the normal (n) to either kerb.
  */
 export const ZEBRAS = TP_OSM.crossings.filter(c => c.kind === 'zebra' && inWindow(c.x, c.z)).map(c => {
@@ -367,7 +367,7 @@ for (const b of TP_OSM.buildings) {
   if (b === VOID_DECK) continue
   if (b.kind === 'pavilion') continue
   if (f) {
-    raster(solid, b.poly, (x, z) => behind(f, x, z) > (f === KOPITIAM ? KOPI_OPEN : ARC))
+    raster(solid, b.poly, (x, z) => behind(f, x, z) > (f === BBQ_CORNER ? DINING_DEPTH : ARC))
     raster(arcade, b.poly, (x, z) => behind(f, x, z) <= ARC)
   } else raster(solid, b.poly, b.holes && ((x, z) => !b.holes!.some(hole => insidePoly(x, z, hole))))
 }
@@ -381,9 +381,9 @@ export const onArcade = (x: number, z: number) => {
 export const tpColliders: AABB[] = [...boxes(solid, 0, 30), ...boxes(arcade, GF - 0.2, 30)]
 const box = (x: number, z: number, hx: number, hz: number, y1 = 4) => tpColliders.push({ min: [x - hx, 0, z - hz], max: [x + hx, y1, z + hz] })
 
-for (const counter of KOPI_COUNTERS) {
-  const { o, ux, out } = KOPITIAM
-  const back = KOPI_OPEN - counter.depth / 2
+for (const counter of BANQUETTES) {
+  const { o, ux, out } = BBQ_CORNER
+  const back = DINING_DEPTH - counter.depth / 2
   const cx = o[0] + ux[0] * counter.along - out[0] * back
   const cz = o[1] + ux[1] * counter.along - out[1] * back
   const hx = (Math.abs(ux[0]) * counter.width + Math.abs(out[0]) * counter.depth) / 2
@@ -520,12 +520,12 @@ export const STONE_TABLES: Pt[] = [
   [VOID_CORE[0] - 5, VOID_CORE[1] - 5.4],
   [VOID_CORE[0] + 4, VOID_CORE[1] - 5.4],
 ]
-export const KOPI_TABLES: Pt[] = []
+export const BBQ_TABLES: Pt[] = []
 {
-  const f = KOPITIAM
+  const f = BBQ_CORNER
   const at = (u: number, d: number): Pt => [f.o[0] + f.ux[0] * u - f.out[0] * d, f.o[1] + f.ux[1] * u - f.out[1] * d]
   // two rows: OSM maps the shop 5.7 m deep, so a third row (6.6 m in) stood in the back wall
-  for (const [u, d] of [[0.28, 0.85], [0.72, 0.85], [0.43, 2.05], [0.87, 2.05]]) KOPI_TABLES.push(at(f.width * u, d))
+  for (const [u, d] of [[0.28, 0.85], [0.72, 0.85], [0.43, 2.05], [0.87, 2.05]]) BBQ_TABLES.push(at(f.width * u, d))
 }
 
 export const PARK_TREES: Pt[] = [
@@ -537,7 +537,7 @@ export const PARK_TREES: Pt[] = [
 for (const [x, z] of PARK_TREES) box(x, z, 0.24, 0.24)
 
 export const TP_SEATS: (Seat & { parkBench?: true })[] = [
-  ...KOPI_TABLES.flatMap(([x, z]) => stoolsAround(x, z, KOPI_STOOLS)),
+  ...BBQ_TABLES.flatMap(([x, z]) => stoolsAround(x, z, GRILL_STOOLS)),
   ...STONE_TABLES.flatMap(([x, z]) => stoolsAround(x, z, STONE_STOOLS)),
   { x: shelter.x, z: shelter.z, h: 0.48, yaw: shelter.yaw, w: 4.2 },
   // OSM bench nodes 6168476785 and 6168476985 on the west path in Tras Link Park.
@@ -545,7 +545,7 @@ export const TP_SEATS: (Seat & { parkBench?: true })[] = [
   { x: 72.31, z: 113.45, h: 0.45, w: 1.8, yaw: -Math.PI/2, parkBench: true },
 ]
 export const TP_TABLES = [
-  ...KOPI_TABLES.map(([x, z]) => tableBlock(x, z, 0.45, 0.94)),
+  ...BBQ_TABLES.map(([x, z]) => tableBlock(x, z, 0.45, 0.94)),
   ...STONE_TABLES.map(([x, z]) => tableBlock(x, z, 0.62, 0.95)),
 ]
 

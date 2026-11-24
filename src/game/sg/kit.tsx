@@ -11,7 +11,7 @@ import { Box, Cyl, Door, Shutter, type V3 } from '../world/kit'
 import type { Pt } from './osm'
 import { louvreTex, signAtlas, signCell, tileTex, type SgSign } from './textures'
 import { SG } from './palette'
-import { KOPI_STOOLS, SHELTER_BENCH, STONE_STOOLS } from './furniture'
+import { GRILL_STOOLS, SHELTER_BENCH, STONE_STOOLS } from './furniture'
 
 // Singapore street forms, built from the kit's bevelled pieces (design.md §6.1).
 
@@ -144,7 +144,7 @@ const tileMat = () => (tiles ??= new THREE.MeshStandardMaterial({ map: tileTex()
 
 // --- the shophouse facade ----------------------------------------------------------------------
 
-export type ShopFront = 'glass' | 'pintu' | 'shutter' | 'open'
+export type ShopFront = 'glass' | 'glazed-entry' | 'pintu' | 'shutter' | 'open'
 
 export type FacadeSpec = {
   late: boolean
@@ -160,7 +160,6 @@ export type FacadeSpec = {
   trim: string
   shutter: string
   front: ShopFront
-  sign: SgSign | null
   seed: number
 }
 
@@ -188,17 +187,22 @@ export function ShophouseFacade({ s }: { s: FacadeSpec }) {
   }
   els.push(<TileFloor key={k++} w={W - 0.2} d={arc - 0.05} p={[W / 2, 0.165, -arc / 2]} />)
   els.push(<Box key={k++} s={[W, 0.7, 0.3]} p={[W / 2, gf - 0.2, -0.1]} c={trim} />)
-  if (s.sign) els.push(<SignBoard key={k++} spec={s.sign} w={Math.min(W - 0.9, 5.6)} h={0.62} p={[W / 2, gf - 0.92, 0.04]} frame={UI.INK_SOFT} depth={0.08} />)
   // shopfront at the back of the five-foot way
   const sf = -arc
-  if (s.front === 'glass') {
+  if (s.front === 'glass' || s.front === 'glazed-entry') {
     els.push(<Box key={k++} s={[W - 0.6, 0.35, 0.12]} p={[W / 2, 3.0, sf + 0.06]} c={UI.INK_SOFT} />)
-    const panes = Math.max(2, Math.round((W - 0.8) / 1.4))
+    const panes = s.front === 'glazed-entry' ? 3 : Math.max(2, Math.round((W - 0.8) / 1.4))
     const pw = (W - 0.8) / panes
     for (let i = 0; i < panes; i++) {
       const cx = 0.4 + (i + 0.5) * pw
       els.push(<GlassPane key={k++} p={[cx, 1.55, sf + 0.02]} w={pw - 0.12} h={2.6} warm={i % 2 === 0} />)
       els.push(<Box key={k++} s={[0.08, 2.75, 0.12]} p={[0.4 + i * pw, 1.55, sf + 0.06]} c={UI.INK_SOFT} />)
+    }
+    if (s.front === 'glazed-entry') {
+      // The centre light is the door. Its head, threshold and pull stand proud of the glazing.
+      els.push(<Box key={k++} s={[pw, 0.10, 0.13]} p={[W / 2, 2.42, sf + 0.08]} c={UI.INK_SOFT} />)
+      els.push(<Box key={k++} s={[pw, 0.10, 0.18]} p={[W / 2, 0.23, sf + 0.08]} c={C.STEEL} />)
+      els.push(<Box key={k++} s={[0.05, 0.52, 0.09]} p={[W / 2 + pw * 0.32, 1.23, sf + 0.15]} c={C.STEEL} />)
     }
   } else if (s.front === 'pintu') {
     // centre doorway with pintu pagar half-doors, barred windows either side
@@ -470,14 +474,17 @@ export function StoneTable({ p }: { p: V3 }) {
   )
 }
 
-/** Kopitiam marble table with stools. */
-export function KopiTable({ p }: { p: V3 }) {
+/** Round tabletop grill with a suspended extractor and four seats. */
+export function GrillTable({ p }: { p: V3 }) {
   return (
     <group position={p}>
       <Cyl rt={0.04} h={0.74} p={[0, 0.37, 0]} c={C.GRILLE} metal={0.5} rough={0.4} grade={false} />
-      <Cyl rt={0.45} h={0.05} p={[0, 0.76, 0]} c={C.WALL_WHITE} rough={0.35} grade={false} />
-      {KOPI_STOOLS.angles.map((a) => (
-        <Cyl key={a} rt={0.17} h={KOPI_STOOLS.top} p={[Math.sin(a) * KOPI_STOOLS.r, KOPI_STOOLS.top / 2, Math.cos(a) * KOPI_STOOLS.r]} c={a < 2 ? C.SIGN_RED : SG.PERANAKAN_TEAL} rough={0.5} grade={false} />
+      <Cyl rt={0.45} h={0.05} p={[0, 0.76, 0]} c={C.WOOD} rough={0.35} grade={false} />
+      <Cyl rt={0.23} h={0.025} p={[0, 0.80, 0]} c={C.GRILLE} />
+      <Cyl rt={0.09} rb={0.24} h={0.24} p={[0, 2.30, 0]} c={C.TERRACOTTA} />
+      <Cyl rt={0.075} h={1.35} p={[0, 3.08, 0]} c={C.TERRACOTTA} />
+      {GRILL_STOOLS.angles.map((a) => (
+        <Cyl key={a} rt={0.17} h={GRILL_STOOLS.top} p={[Math.sin(a) * GRILL_STOOLS.r, GRILL_STOOLS.top / 2, Math.cos(a) * GRILL_STOOLS.r]} c={C.WOOD} rough={0.5} grade={false} />
       ))}
     </group>
   )

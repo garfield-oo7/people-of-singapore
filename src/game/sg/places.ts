@@ -3,6 +3,9 @@
 // the district builds by hand, which stand where the 3D world draws them.
 import type { DistrictId } from '../districts/registry'
 import type { MapPlace, PlaceKind } from '../travel/target'
+import { placeCorrections } from './placeCorrections'
+import { insidePoly } from './field'
+import { TP_OSM } from './tanjongpagar/osm.generated'
 import type { OsmPlaces } from './osm'
 import { pavilions } from './raffles/layout'
 import { MB_PLACES } from './marinabay/places.generated'
@@ -117,7 +120,20 @@ const r2 = (v: number) => Math.round(v * 100) / 100
 
 function build(district: DistrictId): MapPlace[] {
   const out: MapPlace[] = hand(district).map(({ key, ...p }) => ({ id: `hand:${key}`, district, ...p, x: r2(p.x), z: r2(p.z) }))
-  const osm = (OSM[district]?.places ?? []).map((p) => ({ id: `osm:${p.id}`, district, name: p.name, ...classify(p.cls, p.name, p.notable), x: p.x, z: p.z }))
+  const osm = (OSM[district]?.places ?? []).flatMap(p => {
+    const id = `osm:${p.id}`
+    const correction = placeCorrections[id]
+    if (correction?.closed) return []
+    const name = correction?.name ?? p.name
+    let { x, z } = p
+    const unit = district === 'tanjongpagar' && correction?.building
+      ? TP_OSM.buildings.find(b => b.id === correction.building) : undefined
+    if (unit && !insidePoly(x, z, unit.poly)) {
+      x = r2(unit.poly.reduce((sum, v) => sum + v[0], 0) / unit.poly.length)
+      z = r2(unit.poly.reduce((sum, v) => sum + v[1], 0) / unit.poly.length)
+    }
+    return [{ id, district, name, ...classify(p.cls, name, p.notable), x, z }]
+  })
   // the most prominent of a name wins, so a hawker centre's node and its building way show once
   osm.sort((a, b) => b.rank - a.rank || (a.id < b.id ? -1 : 1))
   const handCount = out.length
