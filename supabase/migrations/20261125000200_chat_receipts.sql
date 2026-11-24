@@ -188,4 +188,6 @@ grant execute on function
   public.send_typing(uuid), public.message_receipts(uuid, uuid[])
 to authenticated;
 
-revoke all on public.chat_typing, public.messages from anon, authenticated;
+-- closed tables: only the security-definer functions above read or write them (hosted projects add no default
+-- grants either way)
+revoke all on public.chat_typing, public.messages from anon, authenticated, public;

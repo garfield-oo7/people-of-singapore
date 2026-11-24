@@ -177,6 +177,35 @@ export default async function chatReceipts(t) {
   t.eq(await t.error('anon', `select public.message_receipts($1, $2)`, [conn, [m1]]), '42501', 'a guest cannot ask for receipts');
   t.eq(await t.error(ana, `select public.readable_thread($1)`, [conn]), '42501', 'the thread guard is not callable directly');
 
+  // grants as hosted Supabase leaves them (no default grants on new objects): nothing reaches PUBLIC, the RPCs go
+  // to signed-in callers only, the guard to nobody, and the closed table to no API role
+  for (const [fn, api] of [
+    ['ack_messages(uuid[], text)', true],
+    ['chat_inbox()', true],
+    ['thread_messages(uuid, timestamptz, int)', true],
+    ['message_receipts(uuid, uuid[])', true],
+    ['send_typing(uuid)', true],
+    ['readable_thread(uuid)', false],
+  ]) {
+    const [g] = await t.sql(
+      `select p.proacl is not null as explicit,
+              exists (select 1 from aclexplode(p.proacl) a where a.grantee = 0 and a.privilege_type = 'EXECUTE') as public_exec,
+              has_function_privilege('anon', p.oid, 'execute') as anon,
+              has_function_privilege('authenticated', p.oid, 'execute') as authed
+         from pg_proc p where p.oid = 'public.${fn}'::regprocedure`,
+    );
+    t.eq(g, { explicit: true, public_exec: false, anon: false, authed: api }, `grants on ${fn}`);
+  }
+  const [tg] = await t.sql(
+    `select c.relrowsecurity as rls,
+            exists (select 1 from aclexplode(coalesce(c.relacl, acldefault('r', c.relowner))) a
+                     where a.grantee = 0) as public_any,
+            has_table_privilege('anon', c.oid, 'select,insert,update,delete') as anon,
+            has_table_privilege('authenticated', c.oid, 'select,insert,update,delete') as authed
+       from pg_class c where c.oid = 'public.chat_typing'::regclass`,
+  );
+  t.eq(tg, { rls: true, public_any: false, anon: false, authed: false }, 'chat_typing: RLS on, no API role or PUBLIC privilege');
+
   // upgrade: a thread the recipient opened before receipts existed. The app fetched the newest 50 of 51 messages
   // and marked the thread read, so the oldest never reached their client. Re-applying the migration over it must
   // leave every receipt unset (no backfill from the read time) and change nothing else.
