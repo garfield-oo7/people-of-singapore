@@ -117,6 +117,18 @@ describe('a directory read that lands late', () => {
     expect(useDirectory.getState().me?.note_text).toBe('newer')
   })
 
+  it('still loads you when a newer read fails before an older one lands', async () => {
+    const mount = refreshDirectory() // Session mounts
+    await settle()
+    const auth = refreshDirectory() // the first auth event
+    await settle()
+    await answer(2, null, { code: '08006', message: 'network' })
+    await answer(1, [row(ME.id, 'mine')])
+    await Promise.all([mount, auth])
+    expect(useDirectory.getState().me?.id).toBe(ME.id)
+    expect(useDirectory.getState().error).toBeNull()
+  })
+
   it('is dropped when you signed in as someone else while it was out', async () => {
     const before = refreshDirectory()
     await settle()

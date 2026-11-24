@@ -50,6 +50,18 @@ describe('reading the directory again when Find or the map opens', () => {
     expect(reads).toBe(2)
   })
 
+  it('an open that reads at once, at the end of the window, replaces the trailing read', () => {
+    const f = make()
+    f.opened() // read 1
+    vi.advanceTimersByTime(1000)
+    f.opened() // plans the trailing read
+    vi.setSystemTime(Date.now() + FRESH_AFTER_MS) // the window has ended, but the trailing timer has not run yet
+    f.opened()
+    expect(reads).toBe(2)
+    vi.advanceTimersByTime(FRESH_AFTER_MS)
+    expect(reads).toBe(2)
+  })
+
   it('plans nothing after it stops', () => {
     const f = make()
     f.opened()

@@ -56,7 +56,8 @@ export function GoalNudge() {
   )
   const mapOpen = useMap((s) => s.open)
   const elsewhere = useNet((s) => s.status === 'replaced')
-  const free = street && !mapOpen && !elsewhere
+  // the card's clocks run only while it could be seen: a save that is out hides it, so it must not use up its time
+  const free = street && !mapOpen && !elsewhere && !saving
 
   const [mode, setMode] = useState<Mode>(cardShown ? 'pill' : 'wait')
 
@@ -88,7 +89,7 @@ export function GoalNudge() {
     else if (!before && need) setMode((m) => (m === 'gone' || m === 'done' ? 'pill' : m))
   }, [need, member])
 
-  if (!free || saving || mode === 'wait' || mode === 'gone' || (!need && mode !== 'done')) return null
+  if (!free || mode === 'wait' || mode === 'gone' || (!need && mode !== 'done')) return null
 
   const open = () => openYou('status')
   const key = !isTouch && <span className="keycap">N</span>

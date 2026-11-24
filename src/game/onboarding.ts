@@ -308,7 +308,7 @@ export async function submitProfile(): Promise<{ ok: boolean; error?: string }> 
     return { ok: false, error: msg }
   }
   useOnboarding.getState().patch({ pendingSubmit: false })
-  await refreshDirectory()
+  await refreshDirectory({ afterWrite: true })
   return { ok: true }
 }
 
@@ -354,7 +354,7 @@ export async function redeemInvite(): Promise<{ ok: boolean; error?: string }> {
     return { ok: false, error: msg }
   }
   useOnboarding.getState().patch({ pendingSubmit: false, pendingInvite: '' })
-  await refreshDirectory()
+  await refreshDirectory({ afterWrite: true })
   return { ok: true }
 }
 

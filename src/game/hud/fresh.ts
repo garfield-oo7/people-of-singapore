@@ -10,6 +10,8 @@ export function freshReads(read: () => void, panelOpen: () => boolean, after = F
   let last = -Infinity
   let trailing: ReturnType<typeof setTimeout> | null = null
   const run = () => {
+    if (trailing) clearTimeout(trailing)
+    trailing = null
     last = Date.now()
     read()
   }

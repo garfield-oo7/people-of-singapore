@@ -173,7 +173,7 @@ async function store(status: Status | null): Promise<Result> {
     const msg = error.code === 'PGRST204' || error.code === '42703' ? 'Goals aren’t set up on the server yet.' : error.message
     return { ok: false, error: msg }
   }
-  await refreshDirectory()
+  await refreshDirectory({ afterWrite: true })
   return { ok: true }
 }
 

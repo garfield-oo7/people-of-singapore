@@ -242,11 +242,12 @@ try {
   await page.waitForFunction(() => window.__dir.getState().me?.note_text === 'Looking for a padel partner', null, { timeout: T })
   await page.waitForFunction((n) => window.__nudge.slice(n).includes('done'), before5, { timeout: T })
   await shot('5a-after-save')
+  const held5 = held.length // the check means nothing unless a read from before the save was really held and delivered
   for (const h of held.splice(0)) await h.route.fulfill({ json: h.body.map((r) => (r.id === ME ? row(ME, 'Oz Member', null) : r)) })
   await page.waitForTimeout(4000)
   await shot('5b-after-stale-read')
   const tag5 = await tag()
-  check('5. a held Find read from before the save, landing after it, leaves the goal', (await meGoal()) === 'Looking for a padel partner' && tag5.includes('padel') && (await page.locator('.ga--pill').count()) === 0, { me: await meGoal(), tag: tag5 })
+  check('5. a held Find read from before the save, landing after it, leaves the goal', held5 > 0 && (await meGoal()) === 'Looking for a padel partner' && tag5.includes('padel') && (await page.locator('.ga--pill').count()) === 0, { held: held5, me: await meGoal(), tag: tag5 })
 
   // 6. a goal that runs out while you stand still
   const lastRead = reads.at(-1)?.at ?? 0
