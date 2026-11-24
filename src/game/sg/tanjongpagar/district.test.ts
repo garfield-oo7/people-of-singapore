@@ -7,12 +7,14 @@ import { active, getDistrict } from '../../districts/active'
 import { BODY_R, placesOn, standPoint } from '../../sit/places'
 import { buildWalkGrid, findPath } from '../../nav'
 import { nearbyColliderIds, resolveCircle } from '../../player/collision'
+import { lanePose } from '../../traffic/lanes'
+import { tpTraffic } from './traffic'
 import { WALK_RECT } from '../../../../shared/net/config'
 import { TP_OSM } from './osm.generated'
 import { insidePoly } from '../field'
 import { occupants, marketOccupant } from './shopUnits'
 import { TP_ID } from '.'
-import { BUS, HEROES, BANQUETTES, DINING_DEPTH, BBQ_CORNER, SHOPHOUSES, STOPS, TP_SEATS, behind, curb, inWindow, stopPose } from './layout'
+import { HEROES, PARKED, TERRACE_CARS, BANQUETTES, DINING_DEPTH, BBQ_CORNER, SHOPHOUSES, STOPS, TP_SEATS, behind, curb, inWindow, stopPose } from './layout'
 
 const parkBenches = TP_SEATS.filter(s => s.parkBench)
 const tp = getDistrict(TP_ID)
@@ -73,8 +75,21 @@ describe('Tanjong Pagar', () => {
     }
   })
 
-  it('faces the northbound kerb lane and blocks each fin at number 120', () => {
-    expect(Math.cos(BUS.yaw)).toBeLessThan(0)
+  it('routes northbound traffic over the Craig zebra and out at the north edge', () => {
+    const lane = tpTraffic.routes[1].lane
+    const entry = lanePose(lane, 0), exit = lanePose(lane, lane.length)
+    expect(entry.x).toBeCloseTo(WALK_RECT.tanjongpagar.minX)
+    expect(exit.z).toBeCloseTo(WALK_RECT.tanjongpagar.minZ)
+    expect(Math.cos(exit.yaw)).toBeLessThan(0)
+    expect(lane.crossings.map(({ id }) => id)).toEqual([2601329608])
+  })
+
+  it('keeps the existing parking bays collidable with the moving bus in the through lane', () => {
+    for (const { x, z } of [...PARKED, ...TERRACE_CARS]) expect(blocked(x, z)).toBe(true)
+    expect(tpTraffic.routes[1].fleet).toContain('bus')
+  })
+
+  it('blocks each fin at number 120', () => {
     const f = HEROES.find(front => front.b.no === '120' && front.b.street === 'Tanjong Pagar Road')!
     for (const u of [0.12, f.width / 3, 2 * f.width / 3, f.width - 0.12]) {
       expect(blocked(f.o[0] + f.ux[0] * u, f.o[1] + f.ux[1] * u)).toBe(true)

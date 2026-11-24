@@ -6,8 +6,8 @@ export type Way = {
   oneway: 'yes' | '-1' | 'no'
   /** Reverse a two-way street. One-ways always follow their OSM tag. */
   reverse?: boolean
-  /** Offset metres to the left of travel. Defaults to the kerbside traffic lane. */
-  offset?: number
+  /** Offset metres to the left of travel, as one value or an entry-to-exit taper. */
+  offset?: number | readonly [number, number]
   /** World heights at the start and end in the direction of travel. */
   elevation?: readonly [number, number]
 }
@@ -75,6 +75,7 @@ export function buildLane(id: string, roads: readonly OsmRoad[], ways: readonly 
     const pts = way.oneway === '-1' || (way.oneway === 'no' && way.reverse) ? [...road.pts].reverse() : road.pts
     const [startY, endY] = way.elevation ?? [0, 0]
     const offset = way.offset ?? (way.oneway === 'no' ? road.width / 4 : road.lanes > 1 ? road.width / 2 - 1.7 : 0)
+    const [startOffset, endOffset] = typeof offset === 'number' ? [offset, offset] : offset
     const last = spine.at(-1)
     if (last && (Math.hypot(last.x - pts[0][0], last.z - pts[0][1]) > 0.05 || Math.abs(last.y - startY) > 0.05)) {
       throw new Error(`Disconnected way ${way.id} in ${id}`)
@@ -83,12 +84,13 @@ export function buildLane(id: string, roads: readonly OsmRoad[], ways: readonly 
       out.push(i === 0 ? 0 : out[i - 1] + Math.hypot(x - pts[i - 1][0], z - pts[i - 1][1]))
       return out
     }, [])
-    if (last) offsets[offsets.length - 1] = (offsets[offsets.length - 1] + offset) / 2
+    if (last) offsets[offsets.length - 1] = (offsets[offsets.length - 1] + startOffset) / 2
     for (let i = last ? 1 : 0; i < pts.length; i++) {
       if (i > 0 && lengths[i] === lengths[i - 1]) continue
       const [x, z] = pts[i]
-      spine.push({ x, z, y: startY + (endY - startY) * lengths[i] / lengths[lengths.length - 1] })
-      offsets.push(offset)
+      const t = lengths[i] / lengths[lengths.length - 1]
+      spine.push({ x, z, y: startY + (endY - startY) * t })
+      offsets.push(startOffset + (endOffset - startOffset) * t)
     }
   }
   const lanePoints = roundCorners(spine.map((p, i) => {
