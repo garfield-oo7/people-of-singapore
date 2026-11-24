@@ -52,12 +52,15 @@ const msg = (id: string, n: number, over: Partial<Msg> = {}): Msg => ({
 type Call = { fn: string; args: Record<string, unknown> }
 
 /** A server with a backlog of unacknowledged messages to you, a thread page, and receipts for your messages. */
-function server({
-  inbox = [] as Msg[],
-  page = [] as Msg[],
-  receipts = new Map<string, Receipt>(),
-  failAck = (_ids: string[], _n: number) => false,
-} = {}) {
+type ServerOptions = {
+  inbox?: Msg[]
+  page?: Msg[]
+  receipts?: Map<string, Receipt>
+  /** fail this acknowledgement request (n counts them from 0) */
+  failAck?: (ids: string[], n: number) => boolean
+}
+
+function server({ inbox = [], page = [], receipts = new Map(), failAck = () => false }: ServerOptions = {}) {
   const calls: Call[] = []
   const acked = new Set<string>()
   const handlers: Record<string, Handler> = {}

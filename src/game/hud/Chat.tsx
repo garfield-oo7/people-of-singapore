@@ -22,20 +22,35 @@ const EMPTY: Msg[] = []
 /** A message counts as on screen when at least half of it (or half the list, for a long one) shows. */
 const ON_SCREEN = 0.5
 
+/** The boxes inside the tray that clip the list (its panel, the tray's scroll area): what of the list can show. */
+function clipsOf(list: HTMLElement): HTMLElement[] {
+  const out: HTMLElement[] = []
+  for (let n = list.parentElement; n && n !== document.body && !n.classList.contains('cn-tray'); n = n.parentElement) {
+    const st = getComputedStyle(n)
+    if (st.overflowX !== 'visible' || st.overflowY !== 'visible') out.push(n)
+  }
+  return out
+}
+
 /**
- * Their messages actually on the screen: the list must sit wholly inside the window (not sliding in, not pushed
- * off), and at least half of a message (or half the list, for one taller than it) must show inside both the list
- * and the window. Measured from the layout each time, so a long message that creeps in counts once half the list
- * shows it.
+ * Their messages actually on the screen. The part of the list its boxes in the tray let show must sit wholly
+ * inside the window (so nothing counts while the tray slides in or is pushed off), and at least half of a message
+ * (or half that part, for a message taller than it) must show there. Measured from the layout each time, so a long
+ * message that creeps in counts once it fills half the list.
  */
-function onScreenIds(list: HTMLElement): Set<string> {
+function onScreenIds(list: HTMLElement, clips: HTMLElement[]): Set<string> {
   const ids = new Set<string>()
   const l = list.getBoundingClientRect()
-  const vw = window.innerWidth
-  const vh = window.innerHeight
-  if (l.width <= 0 || l.height <= 0 || l.left < -1 || l.top < -1 || l.right > vw + 1 || l.bottom > vh + 1) return ids
-  const top = Math.max(l.top, 0)
-  const bottom = Math.min(l.bottom, vh)
+  let { left, top, right, bottom } = l
+  for (const c of clips) {
+    const r = c.getBoundingClientRect()
+    left = Math.max(left, r.left)
+    top = Math.max(top, r.top)
+    right = Math.min(right, r.right)
+    bottom = Math.min(bottom, r.bottom)
+  }
+  if (right - left <= 0 || bottom - top <= 0) return ids
+  if (left < -1 || top < -1 || right > window.innerWidth + 1 || bottom > window.innerHeight + 1) return ids
   list.querySelectorAll<HTMLElement>('[data-mid]').forEach((el) => {
     const r = el.getBoundingClientRect()
     const shown = Math.min(r.bottom, bottom) - Math.max(r.top, top)
@@ -43,6 +58,7 @@ function onScreenIds(list: HTMLElement): Set<string> {
   })
   return ids
 }
+
 /** Messages from one person less than this far apart read as one run: one time, one tick. */
 const RUN_MS = 5 * 60_000
 
@@ -147,9 +163,10 @@ export function Thread({ c, onBack }: { c: Conn; onBack: () => void }) {
     const root = list.current
     if (!root) return
     let frame = 0
+    const clips = clipsOf(root)
     const measure = () => {
       frame = 0
-      noteOnScreen(c.id, onScreenIds(root))
+      noteOnScreen(c.id, onScreenIds(root, clips))
     }
     const soon = () => {
       frame ||= requestAnimationFrame(measure)
@@ -159,6 +176,7 @@ export function Thread({ c, onBack }: { c: Conn; onBack: () => void }) {
     io.observe(root)
     const ro = new ResizeObserver(soon)
     ro.observe(root)
+    for (const el of clips) el.addEventListener('scroll', soon, { passive: true })
     root.addEventListener('scroll', soon, { passive: true })
     window.addEventListener('resize', soon)
     document.addEventListener('animationend', soon, true)
@@ -177,6 +195,7 @@ export function Thread({ c, onBack }: { c: Conn; onBack: () => void }) {
       io.disconnect()
       ro.disconnect()
       root.removeEventListener('scroll', soon)
+      for (const el of clips) el.removeEventListener('scroll', soon)
       window.removeEventListener('resize', soon)
       document.removeEventListener('animationend', soon, true)
       document.removeEventListener('transitionend', soon, true)
