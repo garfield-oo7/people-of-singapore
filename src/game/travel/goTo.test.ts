@@ -9,7 +9,9 @@ import { WALK_RECT } from '@shared/net/config'
 import '../districts'
 import { active, getDistrict } from '../districts/active'
 import type { DistrictId } from '../districts/registry'
-import { approach, findPath, routeTo } from '../nav'
+import { approach, findPath, reachable, routeTo } from '../nav'
+import { pinsOf, targetOf } from '../map/model'
+import { placesOf } from '../sg/places'
 import { bodies } from '../people/bodies'
 import { useGame } from '../store'
 import { goTo, walkable } from './goTo'
@@ -51,6 +53,32 @@ describe('walkable', () => {
     const [x, z] = approach('raffles', tower.x, tower.z)!
     expect(blocked(x, z)).toBe(false)
     expect(Math.hypot(x - tower.x, z - tower.z)).toBeLessThanOrEqual(30)
+  })
+
+  it('offers the expanded Raffles Market Street corner through the map and travel controller', () => {
+    const [x, z] = raffles.spots['raffles-market-corner'].slots[0]
+    const place = at('raffles', x, z, 'Malacca corner')
+    const pin = pinsOf([place], raffles.portal, WALK_RECT.raffles, walkable)[1]
+    expect(reachable('raffles', x, z)).toBe(true)
+    expect(targetOf(pin)).toEqual({ kind: 'place', place })
+    const stop = approach('raffles', x, z)!
+    expect(findPath(raffles.spawn.x, raffles.spawn.z, ...stop)).not.toBeNull()
+  })
+
+  it('keeps all three Duxton Hill places on the map without a walk-to across the terrace backs', () => {
+    const tp = getDistrict('tanjongpagar')
+    const names = ['Sago house', '10 Design', 'Latteria']
+    const places = placesOf(tp.id).filter(p => names.includes(p.name))
+    const pins = pinsOf(places, tp.portal, WALK_RECT[tp.id], walkable).filter(pin => pin.place)
+    expect(pins.map(pin => pin.label).sort()).toEqual([...names].sort())
+    for (const pin of pins) {
+      expect(reachable(tp.id, pin.x, pin.z), pin.label).toBe(false)
+      expect(approach(tp.id, pin.x, pin.z), pin.label).toBeNull()
+      expect(pin.walkable, pin.label).toBe(false)
+      expect(targetOf(pin), pin.label).toBeNull()
+      goTo({ kind: 'place', place: pin.place! })
+      expect(useGame.getState().trip, pin.label).toBeNull()
+    }
   })
 
   it('refuses places outside the walkable window and in districts that are not built', () => {

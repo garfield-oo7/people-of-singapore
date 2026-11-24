@@ -2,7 +2,7 @@
 // camera flies over to the target, then you walk there by yourself. A target in another district
 // takes you to the portal first and on to it after the wipe.
 import { homeDistrict, type DistrictId } from '../districts/registry'
-import { approach } from '../nav'
+import { approach, reachable } from '../nav'
 import { bodies } from '../people/bodies'
 import { getPeople } from '../people/directory'
 import { placesOf } from '../sg/places'
@@ -11,7 +11,7 @@ import { useRoute } from './route'
 import type { MapPlace, TravelTarget } from './target'
 
 /** Whether you can walk to a place: inside its built district and reachable on foot. The map greys out the rest. */
-export const walkable = (place: MapPlace) => approach(place.district, place.x, place.z) !== null
+export const walkable = (place: MapPlace) => reachable(place.district, place.x, place.z)
 
 /** The district a target is in: people where they are now, else where they live. */
 function districtOf(target: TravelTarget, here: DistrictId): DistrictId {

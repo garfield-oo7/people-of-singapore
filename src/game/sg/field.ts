@@ -1,3 +1,4 @@
+import type { WalkRect } from '../../../shared/net/config'
 import type { OsmRoad, Pt } from './osm'
 
 // One signed-distance field over the carriageways drives the street: the pavement mesh and its kerb
@@ -9,8 +10,8 @@ export type Field = {
   x0: number
   z0: number
   cell: number
-  /** nodes per side */
-  n: number
+  cols: number
+  rows: number
   d: Float32Array
 }
 
@@ -31,14 +32,14 @@ const smin = (a: number, b: number, k: number) => {
 }
 
 /**
- * The field over a square of half-size `half` (m). Its border is forced to carriageway so every
- * pavement island closes into a loop inside the square.
+ * The border of the sampled rectangle is forced to carriageway so every
+ * pavement island closes into a loop inside the rectangle.
  */
-export function roadField(roads: OsmRoad[], half: number, cell = 0.4, k = 2.4): Field {
-  const n = Math.round((half * 2) / cell) + 1
-  const x0 = -half
-  const z0 = -half
-  const d = new Float32Array(n * n).fill(99)
+export function roadField(roads: OsmRoad[], rect: WalkRect, cell = 0.4, k = 2.4): Field {
+  const cols = Math.ceil((rect.maxX - rect.minX) / cell) + 1
+  const rows = Math.ceil((rect.maxZ - rect.minZ) / cell) + 1
+  const { minX: x0, minZ: z0 } = rect
+  const d = new Float32Array(cols * rows).fill(99)
   for (const r of roads) {
     if (!isCarriageway(r)) continue
     const w = r.width / 2
@@ -47,36 +48,34 @@ export function roadField(roads: OsmRoad[], half: number, cell = 0.4, k = 2.4): 
       const [ax, az] = r.pts[s]
       const [bx, bz] = r.pts[s + 1]
       const i0 = Math.max(0, Math.floor((Math.min(ax, bx) - reach - x0) / cell))
-      const i1 = Math.min(n - 1, Math.ceil((Math.max(ax, bx) + reach - x0) / cell))
+      const i1 = Math.min(cols - 1, Math.ceil((Math.max(ax, bx) + reach - x0) / cell))
       const j0 = Math.max(0, Math.floor((Math.min(az, bz) - reach - z0) / cell))
-      const j1 = Math.min(n - 1, Math.ceil((Math.max(az, bz) + reach - z0) / cell))
+      const j1 = Math.min(rows - 1, Math.ceil((Math.max(az, bz) + reach - z0) / cell))
       for (let j = j0; j <= j1; j++)
         for (let i = i0; i <= i1; i++) {
           const v = segDist(x0 + i * cell, z0 + j * cell, ax, az, bx, bz) - w
-          const o = j * n + i
+          const o = j * cols + i
           d[o] = smin(d[o], v, k)
         }
     }
   }
-  for (let i = 0; i < n; i++) {
-    d[i] = d[(n - 1) * n + i] = -1
-    d[i * n] = d[i * n + n - 1] = -1
-  }
-  return { x0, z0, cell, n, d }
+  for (let i = 0; i < cols; i++) d[i] = d[(rows - 1) * cols + i] = -1
+  for (let j = 0; j < rows; j++) d[j * cols] = d[j * cols + cols - 1] = -1
+  return { x0, z0, cell, cols, rows, d }
 }
 
-/** Bilinear sample. Outside the square counts as carriageway. */
+/** Bilinear sample. Outside the field counts as carriageway. */
 export function sample(f: Field, x: number, z: number) {
   const fx = (x - f.x0) / f.cell
   const fz = (z - f.z0) / f.cell
   const i = Math.floor(fx)
   const j = Math.floor(fz)
-  if (i < 0 || j < 0 || i >= f.n - 1 || j >= f.n - 1) return -1
+  if (i < 0 || j < 0 || i >= f.cols - 1 || j >= f.rows - 1) return -1
   const tx = fx - i
   const tz = fz - j
-  const o = j * f.n + i
+  const o = j * f.cols + i
   const a = f.d[o] + (f.d[o + 1] - f.d[o]) * tx
-  const b = f.d[o + f.n] + (f.d[o + f.n + 1] - f.d[o + f.n]) * tx
+  const b = f.d[o + f.cols] + (f.d[o + f.cols + 1] - f.d[o + f.cols]) * tx
   return a + (b - a) * tz
 }
 
@@ -86,25 +85,25 @@ export function sample(f: Field, x: number, z: number) {
  * (counter-clockwise in x/z), holes inside them as negative.
  */
 export function contours(f: Field, eps = 0.06): Pt[][] {
-  const { n, d, cell, x0, z0 } = f
-  const at = (i: number, j: number) => d[j * n + i]
+  const { cols, rows, d, cell, x0, z0 } = f
+  const at = (i: number, j: number) => d[j * cols + i]
   // a crossing on grid edge h(i,j) = (i,j)-(i+1,j) or v(i,j) = (i,j)-(i,j+1)
   const point = (key: number): Pt => {
     const vert = key % 2
     const idx = (key - vert) / 2
-    const i = idx % n
-    const j = (idx - i) / n
+    const i = idx % cols
+    const j = (idx - i) / cols
     const a = at(i, j)
     const b = vert ? at(i, j + 1) : at(i + 1, j)
     const t = a / (a - b)
     return vert ? [x0 + i * cell, z0 + (j + t) * cell] : [x0 + (i + t) * cell, z0 + j * cell]
   }
-  const H = (i: number, j: number) => (j * n + i) * 2
-  const V = (i: number, j: number) => (j * n + i) * 2 + 1
+  const H = (i: number, j: number) => (j * cols + i) * 2
+  const V = (i: number, j: number) => (j * cols + i) * 2 + 1
   // oriented links (next[from] = to), so pavement islands wind counter-clockwise
   const next = new Map<number, number>()
-  for (let j = 0; j < n - 1; j++)
-    for (let i = 0; i < n - 1; i++) {
+  for (let j = 0; j < rows - 1; j++)
+    for (let i = 0; i < cols - 1; i++) {
       const a = at(i, j) > 0 ? 1 : 0 // (i, j)
       const b = at(i + 1, j) > 0 ? 1 : 0 // (i+1, j)
       const c = at(i + 1, j + 1) > 0 ? 1 : 0 // (i+1, j+1)
@@ -209,19 +208,19 @@ export function islands(loops: Pt[][]): { outer: Pt[]; holes: Pt[][] }[] {
 
 /** Turn pavement islands smaller than `minArea` m² back into road (slivers between carriageways). */
 export function fillSlivers(f: Field, minArea: number) {
-  const { n, d } = f
-  const seen = new Uint8Array(n * n)
+  const { cols, rows, d } = f
+  const seen = new Uint8Array(cols * rows)
   const limit = minArea / (f.cell * f.cell)
-  for (let start = 0; start < n * n; start++) {
+  for (let start = 0; start < cols * rows; start++) {
     if (seen[start] || d[start] <= 0) continue
     // flood the 4-connected pavement component; small ones go back to road
     const comp = [start]
     seen[start] = 1
     for (let k = 0; k < comp.length; k++) {
       const o = comp[k]
-      const i = o % n
-      for (const q of [i > 0 ? o - 1 : -1, i < n - 1 ? o + 1 : -1, o - n, o + n]) {
-        if (q < 0 || q >= n * n || seen[q] || d[q] <= 0) continue
+      const i = o % cols
+      for (const q of [i > 0 ? o - 1 : -1, i < cols - 1 ? o + 1 : -1, o - cols, o + cols]) {
+        if (q < 0 || q >= cols * rows || seen[q] || d[q] <= 0) continue
         seen[q] = 1
         comp.push(q)
       }

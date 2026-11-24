@@ -8,7 +8,7 @@ import { player } from '../people/bodies'
 import { getPeople } from '../people/directory'
 import { isTyping, look } from '../player/input'
 import { useGame } from '../store'
-import { goTo } from '../travel/goTo'
+import { goTo, walkable } from '../travel/goTo'
 import { useRoute } from '../travel/route'
 import type { TravelTarget } from '../travel/target'
 import { geomOf, mapPlaces } from './data'
@@ -87,7 +87,7 @@ function MapCard() {
   const route = useRoute()
   const info = districtInfo(district)
   const geom = useMemo(() => geomOf(district), [district])
-  const pins = useMemo(() => pinsOf(mapPlaces(district), geom.portal, geom.walk), [district, geom])
+  const pins = useMemo(() => pinsOf(mapPlaces(district), geom.portal, geom.walk, walkable), [district, geom])
   const box = useMemo(() => regionBox(geom.walk, pins), [geom, pins])
 
   const stage = useRef<HTMLDivElement>(null)
