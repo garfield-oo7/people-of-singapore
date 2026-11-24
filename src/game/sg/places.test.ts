@@ -8,8 +8,10 @@ vi.mock('@shared/net/config', () => import('../../../shared/net/config'))
 import { inWalk } from '../../../shared/net/config'
 import { getDistrict } from '../districts/active'
 import '../districts'
+import { approach } from '../nav'
 import type { OsmDistrict } from './osm'
 import { classify, placesOf } from './places'
+import { pavilions } from './raffles/layout'
 import { RAFFLES_OSM } from './raffles/osm.generated'
 import { RAFFLES_PLACES } from './raffles/places.generated'
 import { TP_OSM } from './tanjongpagar/osm.generated'
@@ -140,6 +142,21 @@ describe('hand-placed places', () => {
       expect(exits[0].kind).toBe('transit')
     }
     expect(places.filter((p) => p.name === 'Raffles Place Park').map((p) => p.id)).toEqual(['hand:raffles-park'])
+  })
+
+  it('ends the walk to a Raffles Place MRT exit in front of its entrance, not beside the pavilion', () => {
+    for (const pav of pavilions) {
+      const exit = placesOf('raffles').find((p) => p.id === `hand:raffles-mrt-${pav.ref.toLowerCase()}`)!
+      const stop = approach('raffles', exit.x, exit.z)
+      expect(stop, pav.ref).not.toBeNull()
+      // in the pavilion's frame: along its axis out of the entrance (the steps' side), and across it
+      const dx = stop![0] - pav.x
+      const dz = stop![1] - pav.z
+      const along = dx * Math.sin(pav.yaw) + dz * Math.cos(pav.yaw)
+      const across = dx * Math.cos(pav.yaw) - dz * Math.sin(pav.yaw)
+      expect(along, pav.ref).toBeGreaterThan(9.9)
+      expect(Math.abs(across), pav.ref).toBeLessThan(2.5)
+    }
   })
 
   it('leaves no OSM exit beside a hand-placed one, even if OSM renames it', () => {
