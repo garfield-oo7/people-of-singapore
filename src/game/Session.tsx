@@ -8,7 +8,7 @@ import { redeemInvite, submitApplication, submitProfile, useOnboarding } from '.
 import { SIGNIN_KEY, useAccess } from './access'
 import { useGame } from './store'
 import { useConnect } from './connect'
-import { startChat, stopChat } from './chat'
+import { catchUpChat, startChat, stopChat } from './chat'
 
 /** Requests, matches, chats and your email setting (Phase 5G). Members only; a no-op otherwise. */
 function refreshConnect() {
@@ -20,6 +20,8 @@ function refreshConnect() {
   void c.loadSettings()
   void c.load()
   void startChat()
+  // messages the live channel missed, acknowledged as received (chat.ts)
+  void catchUpChat()
 }
 
 /** True once, right after signing in with a code sent from the sign-in screen. */

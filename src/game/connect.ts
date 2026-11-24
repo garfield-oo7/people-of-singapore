@@ -2,8 +2,11 @@ import { create } from 'zustand'
 import { supabase } from '@/lib/supabase'
 import type { Intent } from '@/lib/intents'
 import { apply, messageToast, whatsNew, type Conn, type Tab } from './connections'
+import { coverOf, onScreenThread, type View } from './chatModel'
+import { isMapOpen } from './map/state'
 import { useDirectory } from './people/directory'
 import { useGame } from './store'
+import { useNet } from './net/useNet'
 
 // CONNECT (CLAUDE.md Phase 5G): Discovery → Intent → Mutual match → a chat inside the city.
 // This store owns your list of connections: it fetches it, takes events from the chat (a message
@@ -69,10 +72,18 @@ type ConnectState = {
 }
 
 const isMember = () => useDirectory.getState().me?.status === 'approved'
-/** The Connections screen is open and you can see it. */
-const openNow = () => useGame.getState().connectOpen && typeof document !== 'undefined' && document.visibilityState === 'visible'
+/** The tray, the tab, the chat open in the tray and anything drawn over it (Playing Elsewhere, the warp, search, pause…), right now. */
+export const viewNow = (): View => {
+  const g = useGame.getState()
+  return {
+    open: g.connectOpen,
+    visible: typeof document !== 'undefined' && document.visibilityState === 'visible',
+    threadId: useConnect.getState().threadId,
+    cover: coverOf({ ...g, mapOpen: isMapOpen(), elsewhere: useNet.getState().status === 'replaced' }),
+  }
+}
 /** The chat on screen right now, if any. */
-const viewing = (): string | null => (openNow() ? useConnect.getState().threadId : null)
+const viewing = (): string | null => onScreenThread(viewNow())
 
 let readTimer: ReturnType<typeof setTimeout> | null = null
 
