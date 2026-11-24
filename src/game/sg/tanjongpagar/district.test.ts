@@ -10,6 +10,7 @@ import { nearbyColliderIds, resolveCircle } from '../../player/collision'
 import { WALK_RECT } from '../../../../shared/net/config'
 import { TP_OSM } from './osm.generated'
 import { insidePoly } from '../field'
+import { occupants, marketOccupant } from './shopUnits'
 import { TP_ID } from '.'
 import { BUS, HEROES, KOPI_COUNTERS, KOPI_OPEN, KOPITIAM, SHOPHOUSES, STOPS, TP_SEATS, behind, curb, inWindow, stopPose } from './layout'
 
@@ -20,6 +21,12 @@ active.def = tp
 const blocked = (x: number, z: number) => tp.colliders.some((b) => b.min[1] < 1.6 && b.max[1] > 0.3 && x > b.min[0] && x < b.max[0] && z > b.min[2] && z < b.max[2])
 
 describe('Tanjong Pagar', () => {
+  it('leaves the Craig corner unnamed and identifies the market by its building way', () => {
+    expect(occupants.get(String(KOPITIAM.b.id))).toBeNull()
+    expect(marketOccupant?.place.id).toBe('osm:w171975666')
+    expect(marketOccupant?.place.name).toBe('Tanjong Pagar Market And Food Centre')
+  })
+
   it('builds its shophouse rows from the map', () => {
     expect(SHOPHOUSES.length).toBeGreaterThan(300)
     expect(HEROES.length).toBeGreaterThan(30)
