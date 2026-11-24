@@ -52,7 +52,7 @@ function walkOut(d: DistrictDef, x: number, z: number): [number, number][] {
   return out
 }
 
-describe.each(['tanjongpagar', 'raffles'] as DistrictId[])('%s', (id) => {
+describe.each(['tanjongpagar', 'raffles', 'marinabay'] as DistrictId[])('%s', (id) => {
   const d = getDistrict(id)
   const r = walkRectOf(d)
   const inside = (x: number, z: number) => x > r.minX + 0.5 && x < r.maxX - 0.5 && z > r.minZ + 0.5 && z < r.maxZ - 0.5

@@ -4,13 +4,14 @@ import { getDistrict } from '../districts/active'
 import type { DistrictId } from '../districts/registry'
 import type { OsmArea, OsmDistrict, Pt } from '../sg/osm'
 import { placesOf } from '../sg/places'
+import { MB_OSM } from '../sg/marinabay/osm.generated'
 import { RAFFLES_OSM } from '../sg/raffles/osm.generated'
 import { TP_OSM } from '../sg/tanjongpagar/osm.generated'
 import type { MapPlace } from '../travel/target'
 import { FIXTURE_PLACES } from './fixtures'
 import { inRect, reachBox, type Box } from './model'
 
-const OSM: Partial<Record<DistrictId, OsmDistrict>> = { raffles: RAFFLES_OSM, tanjongpagar: TP_OSM }
+const OSM: Partial<Record<DistrictId, OsmDistrict>> = { marinabay: MB_OSM, raffles: RAFFLES_OSM, tanjongpagar: TP_OSM }
 
 export type MapGeom = {
   id: DistrictId
@@ -48,7 +49,7 @@ export function geomOf(id: DistrictId): MapGeom {
   const def = getDistrict(id)
   const osm = OSM[id]
   const walk = WALK_RECT[id as RoomDistrict]
-  const reach = reachBox(walk)
+  const reach = id === 'marinabay' ? { x0: walk.minX - 160, x1: 1050, z0: -490, z1: 540 } : reachBox(walk)
   const g: MapGeom = {
     id,
     walk,

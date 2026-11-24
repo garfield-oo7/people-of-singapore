@@ -25,7 +25,7 @@ const TITLE = 'SINGAPORE'
 /** The app's default district (DEFAULT_DISTRICT in shared/net/config.ts). Shot with no ?district=, so the default itself is checked. */
 const DEFAULT = 'raffles'
 /** --district <id> opens /?district=<id>; the HUD must then name it. */
-const DISTRICT_HUD = { tanjongpagar: 'TANJONG PAGAR', raffles: 'RAFFLES PLACE' }
+const DISTRICT_HUD = { tanjongpagar: 'TANJONG PAGAR', raffles: 'RAFFLES PLACE', marinabay: 'MARINA BAY' }
 const VIEWPORT = { width: 1280, height: 800 }
 /**
  * Settled: the counters are identical, and the camera moved under CAM_EPS m, over this many newly drawn
