@@ -72,19 +72,25 @@ await t.rpc(ben, 'respond_connect_v2', conn, true)
 
 const HOUR = 3_600_000
 const now = Date.now()
+// anchored to Singapore calendar days so the separators read the same at any hour: three days ago, yesterday,
+// and today between midnight SGT and a few minutes ago
+const SGT = 8 * HOUR
+const sgtMidnight = Math.floor((now + SGT) / (24 * HOUR)) * 24 * HOUR - SGT
+const at = (day, hour) => (sgtMidnight - day * 24 * HOUR + hour * HOUR - now) / -HOUR // hours ago
+const todayStep = Math.min(0.1, (now - sgtMidnight - 5 * 60_000) / HOUR / 17)
 const history = [
-  [72, ana, 'Hi Ben! Saw you’re building the payments API at your place.'],
-  [71.9, ana, 'Would love to swap notes over kopi.'],
-  [71.5, ben, 'Hey Ana, sure. This week is busy but next is open.'],
-  [71.4, ben, 'Lau Pa Sat works for me.'],
-  [26, ana, 'Next Tuesday lunch?'],
-  [25.8, ben, 'Tuesday is good. 12:30?'],
-  [25.7, ana, '12:30 it is.'],
-  [25.5, ana, 'Satay street side or inside the hawker hall?'],
-  [25.2, ben, 'Inside, out of the sun.'],
-  [24.9, ben, 'I’ll grab a table near stall 10.'],
+  [at(3, 10), ana, 'Hi Ben! Saw you’re building the payments API at your place.'],
+  [at(3, 10.1), ana, 'Would love to swap notes over kopi.'],
+  [at(3, 10.5), ben, 'Hey Ana, sure. This week is busy but next is open.'],
+  [at(3, 10.6), ben, 'Lau Pa Sat works for me.'],
+  [at(1, 12), ana, 'Next Tuesday lunch?'],
+  [at(1, 12.2), ben, 'Tuesday is good. 12:30?'],
+  [at(1, 12.3), ana, '12:30 it is.'],
+  [at(1, 12.5), ana, 'Satay street side or inside the hawker hall?'],
+  [at(1, 12.8), ben, 'Inside, out of the sun.'],
+  [at(1, 13.1), ben, 'I’ll grab a table near stall 10.'],
   ...Array.from({ length: 16 }, (_, i) => [
-    2 - i * 0.1,
+    5 / 60 + (15 - i) * todayStep,
     i % 3 === 2 ? ben : ana,
     [
       'Quick one: are you still on the design system team?',
@@ -268,6 +274,7 @@ function drop(u) {
 
 const errors = []
 const pressFallbacks = []
+const touchNotes = []
 const steps = []
 const shots = []
 let failed = false
@@ -327,9 +334,10 @@ async function enter(page) {
   )
 }
 
-// A real tap or click when it would reach the element. Otherwise (something else on top, or the canvas holding
-// the pointer: pointer lock on desktop) the reason is recorded and the element's own click is used, since a tap
-// that lands on the 3D canvas does something else (it closes the tray).
+// A real tap or click when Playwright's trial says it would reach the element. Otherwise the element's own click is
+// used and the reason (what is on top, the element's position, the trial's log) goes to proof.json. Under
+// SwiftShader with two pages a frame can take seconds, and Playwright's stable / hit-target checks and the tray's
+// slide-in wait on frames, so the trial gets a long timeout.
 async function press(page, touch, sel) {
   const el = await page.waitForSelector(sel, { timeout: STEP_MS })
   const top = await el.evaluate((x) => {
@@ -340,9 +348,14 @@ async function press(page, touch, sel) {
     for (let n = hit; n && chain.length < 4; n = n.parentElement) chain.push(`${n.tagName.toLowerCase()}${n.className && typeof n.className === 'string' ? `.${n.className.trim().split(/\s+/).join('.')}` : ''}`)
     return chain.join(' < ')
   })
-  const reaches = !top && (await (touch ? el.tap({ trial: true, timeout: 3000 }) : el.click({ trial: true, timeout: 3000 })).then(() => true, () => false))
-  if (reaches) return touch ? el.tap() : el.click()
-  pressFallbacks.push({ sel, why: top ? `${top} is on top` : 'the pointer is held elsewhere (pointer lock or capture)' })
+  let trial = null
+  if (!top) await (touch ? el.tap({ trial: true, timeout: 45_000 }) : el.click({ trial: true, timeout: 45_000 })).catch((e) => (trial = e.message))
+  if (!top && !trial) return touch ? el.tap() : el.click()
+  const rect = await el.evaluate((x) => {
+    const r = x.getBoundingClientRect()
+    return { top: Math.round(r.top), bottom: Math.round(r.bottom), left: Math.round(r.left), right: Math.round(r.right), vw: innerWidth, vh: innerHeight }
+  })
+  pressFallbacks.push({ sel, rect, why: top ? `${top} is on top` : trial.slice(0, 1500) })
   await el.evaluate((x) => x.click())
 }
 
@@ -352,7 +365,7 @@ async function openChat(page, touch) {
   else await press(page, touch, 'button[aria-label^="Connections"]')
   await page.waitForSelector(`.cn-row[data-id="${conn}"]`, { timeout: STEP_MS })
   await press(page, touch, `.cn-row[data-id="${conn}"]`)
-  await page.waitForFunction((n) => document.querySelectorAll('.ch-list .ch-msg').length >= n, history.length, { timeout: STEP_MS })
+  await page.waitForFunction((n) => document.querySelectorAll('.ch-list .ch-msg').length >= n, history.length, { timeout: LOAD_MS, polling: 250 })
 }
 
 /** What the tick under Ana's last message says. */
@@ -390,8 +403,11 @@ try {
   // 1. Ana opens the chat: three days of history under day separators
   await openChat(desk, false)
   const days = await desk.$$eval('.ch-day', (els) => els.map((e) => e.textContent?.trim()))
-  check(days.length === 3 && days.at(-1) === 'TODAY' && days.includes('YESTERDAY'), 'day separators split the history by city day', days)
+  check(days.length === 3 && days[1] === 'YESTERDAY' && days[2] === 'TODAY', 'day separators split the history by city day', days)
   await shot(desk, '01-desktop-history.png')
+  await desk.$$eval('.ch-day', (els) => els.at(-2)?.scrollIntoView({ block: 'center' }))
+  await shot(desk, '01b-desktop-separators.png')
+  await desk.$eval('.ch-list', (el) => (el.scrollTop = el.scrollHeight))
 
   // 2. Ben's phone is offline (his chat not opened): Ana's message is sent, not delivered
   drop(ben)
@@ -476,7 +492,15 @@ try {
   await phone.waitForTimeout(2000)
   check(!(await msgByBody(m3)).seen_at, 'a message scrolled off screen is not seen')
   await shot(phone, '06-phone-jump.png')
-  await press(phone, true, '.ch-jump')
+  // a real finger on the button: wait until it sits inside the screen, then touch its centre
+  const box = await until(async () => {
+    const b = await (await phone.$('.ch-jump'))?.boundingBox()
+    return b && b.y >= 0 && b.y + b.height <= 844 && b.x >= 0 && b.x + b.width <= 390 && b
+  }, 15_000)
+  check(!!box, '"↓ NEW MESSAGE" sits inside the phone screen', box)
+  const jumpTrial = await (await phone.$('.ch-jump')).tap({ trial: true, timeout: 45_000 }).then(() => 'ok', (e) => e.message.slice(0, 1500))
+  touchNotes.push({ sel: '.ch-jump', trial: jumpTrial })
+  await phone.touchscreen.tap(box.x + box.width / 2, box.y + box.height / 2)
   check(await until(async () => (await msgByBody(m3))?.seen_at, 10_000), 'jumping to it marks it seen')
   check(!(await phone.$('.ch-jump')), 'and the jump button goes')
 
@@ -518,7 +542,7 @@ try {
 const receiptCalls = calls.filter((c) => ['ack_messages', 'chat_inbox', 'send_typing'].includes(c.fn))
 writeFileSync(
   join(out, 'proof.json'),
-  JSON.stringify({ base, conn, ok: !failed, steps, shots, errors, pressFallbacks, calls: receiptCalls, broadcasts: broadcasts.filter((b) => b.event !== 'connections') }, null, 2),
+  JSON.stringify({ base, conn, ok: !failed, steps, shots, errors, pressFallbacks, touchNotes, calls: receiptCalls, broadcasts: broadcasts.filter((b) => b.event !== 'connections') }, null, 2),
 )
 console.log(failed ? `chat-proof: FAILED (see ${join(out, 'proof.json')})` : `chat-proof: ok (${shots.length} screenshots in ${out})`)
 process.exit(failed ? 1 : 0)
