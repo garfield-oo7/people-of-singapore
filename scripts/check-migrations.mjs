@@ -8,7 +8,8 @@
 // --schema also checks that supabase/schema.sql is exactly the header plus every migration, and replays
 // that one file. Run it on the integrated branch only: worker branches leave schema.sql to the merger.
 //
-// The upgrade base is --base <ref>, else the newest merge-base of HEAD with `singapore` and `origin/singapore`.
+// The upgrade base is --base <ref>, else the newest merge-base of HEAD with `singapore` and `origin/singapore`. If
+// those two merge-bases have diverged, the gate stops and asks for --base.
 // When no migration was added since the base the upgrade leg exercises none, and the run says so: on the
 // integrated branch itself, pass --base <tip before the merge>.
 // Migrations present at the base must be unchanged. Supabase tracks a migration by its 14-digit version, so no two
@@ -67,7 +68,13 @@ function resolveBase() {
   }
   const bases = [local, remote].filter(Boolean).map((ref) => tryGit('merge-base', 'HEAD', ref)).filter(Boolean);
   if (!bases.length) throw new Error('cannot find singapore or origin/singapore for the upgrade base; pass --base <ref>');
-  return bases.reduce((newest, b) => (isAncestor(newest, b) ? b : newest));
+  const [a, b = a] = bases;
+  if (isAncestor(a, b)) return b;
+  if (isAncestor(b, a)) return a;
+  // diverged: either one could hide an edit to a migration only the other has
+  throw new Error(
+    `the merge-bases with singapore (${a.slice(0, 7)}) and origin/singapore (${b.slice(0, 7)}) have diverged; pass --base <ref> (the deployed tip)`,
+  );
 }
 
 function baseMigrations(ref) {
@@ -144,7 +151,13 @@ const byVersion = Map.groupBy(tree, (m) => version(m.name));
 for (const [v, files] of byVersion)
   if (files.length > 1) fail(`version ${v} is used by ${files.map((m) => m.name).join(' and ')}; each migration needs its own`);
 
-const baseRef = resolveBase();
+let baseRef;
+try {
+  baseRef = resolveBase();
+} catch (e) {
+  console.error(`check-migrations: ${e.message}`);
+  process.exit(1);
+}
 const base = baseMigrations(baseRef);
 const inTree = new Map(tree.map((m) => [m.name, m.sql]));
 const newest = base.at(-1)?.name ?? '';
