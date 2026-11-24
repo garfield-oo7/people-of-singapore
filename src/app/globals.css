@@ -3164,8 +3164,9 @@ html.touch .find-chips {
     font-size: 15px;
   }
 
+  /* below the district's landmark chip and the touch MAP button, which end about 104px down */
   .tracker {
-    top: calc(env(safe-area-inset-top, 0px) + 62px);
+    top: calc(env(safe-area-inset-top, 0px) + 112px);
     padding: 6px 14px;
     max-width: calc(100vw - 24px);
   }
