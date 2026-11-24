@@ -24,7 +24,6 @@ export const SITE_TITLE = 'People of Singapore — walk the city, meet its desig
 export const SITE_DESCRIPTION =
   'A stylised 3D Singapore you can walk through. Every character is a real designer or builder: find them in Raffles Place and Tanjong Pagar, see what they’re building, and say hi.'
 
-// TODO(owner): confirm contact email
 /** Where people write to us (privacy requests, reports, anything else). */
 export const CONTACT_EMAIL = 'hello@peopleofsingapore.com'
 
