@@ -95,3 +95,120 @@ it('preloads the landing cast before district registration and the member look b
     preload.mockRestore()
   }
 })
+
+it('checks every part against every body at the decoded joint transforms and inverse binds', async () => {
+  const { COMPATIBLE_PARTS, PART_SLOTS, partFile } = await import('./look')
+  const { compatibleBind, partMeshes } = await import('./Avatar')
+  const loader = new GLTFLoader().setMeshoptDecoder(MeshoptDecoder)
+  const ids = [...COMPATIBLE_PARTS.f, ...COMPATIBLE_PARTS.m]
+  expect(ids.map(partFile).sort()).toEqual(ALL_FILES.filter((file) => file !== '/models/robot.glb').sort())
+  const scenes = await Promise.all(ids.map(async (id) => {
+    const bytes = await readFile(new URL(partFile(id).replace('/models/', ''), models))
+    const { scene } = await loader.parseAsync(Uint8Array.from(bytes).buffer, '')
+    return { id, scene }
+  }))
+  for (const body of scenes) {
+    const ref = partMeshes(body.scene, 'body', body.id)[0].skeleton
+    expect(ref.bones).toHaveLength(62)
+    for (const donor of scenes) {
+      for (const slot of PART_SLOTS) {
+        const meshes = partMeshes(donor.scene, slot, donor.id)
+        expect(meshes.length, `${donor.id} ${slot}`).toBeGreaterThan(0)
+        const family: readonly string[] = COMPATIBLE_PARTS.f
+        const expected = family.includes(body.id) === family.includes(donor.id)
+        for (const mesh of meshes) {
+          expect(Boolean(compatibleBind(ref, mesh.skeleton)), `${body.id} / ${donor.id} ${slot} ${mesh.name}`).toBe(expected)
+        }
+      }
+    }
+  }
+})
+
+it('builds one grounded, painted mesh from different GLBs and keeps helmet hair paint invisible', async () => {
+  const { Color, SkinnedMesh } = await import('three')
+  const { buildTailoredCharacter } = await import('./Avatar')
+  const { CLOTHING_COLORS, HAIR_COLORS, SKIN_COLORS, avatarModelFiles, partFile } = await import('./look')
+  const loader = new GLTFLoader().setMeshoptDecoder(MeshoptDecoder)
+  const look = {
+    version: 1, kind: 'tailored', head: 'swat_m', body: 'developer', legs: 'pm', feet: 'maker',
+    hair: 'rose', top: 'ochre', bottom: 'teal', shoes: 'flame', skin: 'sand',
+  } as const
+  const byFile = new Map(await Promise.all(avatarModelFiles(look).map(async (file) => {
+    const bytes = await readFile(new URL(file.replace('/models/', ''), models))
+    const { scene } = await loader.parseAsync(Uint8Array.from(bytes).buffer, '')
+    return [file, scene] as const
+  })))
+  const sources = {
+    head: byFile.get(partFile(look.head))!, body: byFile.get(partFile(look.body))!,
+    legs: byFile.get(partFile(look.legs))!, feet: byFile.get(partFile(look.feet))!,
+  }
+  const built = buildTailoredCharacter(sources, look)
+  const meshes: InstanceType<typeof SkinnedMesh>[] = []
+  built.root.traverse((node) => { if (node instanceof SkinnedMesh) meshes.push(node) })
+  expect(meshes).toHaveLength(1)
+  const [mesh] = meshes
+  expect(mesh.geometry.groups).toHaveLength(0)
+  const bounds = new Box3().setFromObject(built.root, true)
+  expect(bounds.min.y * built.scale + built.offset).toBeCloseTo(0, 6)
+  expect(bounds.max.y * built.scale + built.offset).toBeCloseTo(1.75, 6)
+  const colors = mesh.geometry.getAttribute('color')
+  const hasColor = (hex: string) => {
+    const c = new Color(hex)
+    return Array.from({ length: colors.count }, (_, i) => i).some((i) =>
+      Math.abs(c.r - colors.getX(i)) + Math.abs(c.g - colors.getY(i)) + Math.abs(c.b - colors.getZ(i)) < 1e-6,
+    )
+  }
+  for (const hex of [CLOTHING_COLORS.ochre, CLOTHING_COLORS.teal, CLOTHING_COLORS.flame, SKIN_COLORS.sand]) expect(hasColor(hex)).toBe(true)
+  expect(hasColor(HAIR_COLORS.rose)).toBe(false)
+  const repaint = buildTailoredCharacter(sources, { ...look, hair: 'powder' })
+  const helmet = repaint.root.getObjectByName(mesh.name)
+  expect(helmet).toBeInstanceOf(SkinnedMesh)
+  if (helmet instanceof SkinnedMesh) expect(helmet.geometry.getAttribute('color').array).toEqual(colors.array)
+})
+
+it('keeps the whole tailored silhouette inside the cull sphere during the modular clips and seat pose', async () => {
+  const { AnimationMixer, Group, Vector3 } = await import('three')
+  const { buildTailoredCharacter } = await import('./Avatar')
+  const { findLegs, seatLegs } = await import('../sit/pose')
+  const loader = new GLTFLoader().setMeshoptDecoder(MeshoptDecoder)
+  const load = async (file: string) => {
+    const bytes = await readFile(new URL('characters/' + file + '.glb', models))
+    return loader.parseAsync(Uint8Array.from(bytes).buffer, '')
+  }
+  const [moonshot, maker, swat, developer] = await Promise.all(['moonshot', 'maker', 'swat_m', 'developer'].map(load))
+  const look = {
+    version: 1, kind: 'tailored', head: 'moonshot', body: 'maker', legs: 'swat_m', feet: 'developer',
+    hair: 'default', top: 'default', bottom: 'default', shoes: 'default', skin: 'default',
+  } as const
+  const built = buildTailoredCharacter({ head: moonshot.scene, body: maker.scene, legs: swat.scene, feet: developer.scene }, look)
+  const feet = new Group()
+  const rig = new Group()
+  feet.add(rig)
+  rig.scale.setScalar(built.scale)
+  rig.position.y = built.offset
+  rig.add(built.root)
+  const mixer = new AnimationMixer(rig)
+  const center = new Vector3(0, 1.75 / 2, 0)
+  const withinCullSphere = () => {
+    feet.updateMatrixWorld(true)
+    const { min, max } = new Box3().setFromObject(rig, true)
+    const far = new Vector3(...[min.x, min.y, min.z].map((x, i) =>
+      Math.max(Math.abs(x - center.getComponent(i)), Math.abs(max.getComponent(i) - center.getComponent(i))),
+    ))
+    expect(far.length()).toBeLessThan(built.radius)
+  }
+  for (const clip of maker.animations) {
+    const action = mixer.clipAction(clip).play()
+    for (let i = 0; i < 6; i++) {
+      mixer.setTime(clip.duration * i / 6)
+      withinCullSphere()
+    }
+    action.stop()
+  }
+  const legs = findLegs(built.root)
+  expect(legs).not.toBeNull()
+  if (!legs) return
+  seatLegs(rig, legs, 0, 0.41)
+  rig.position.y = built.offset - seatLegs(rig, legs, 1, 0.41)
+  withinCullSphere()
+})

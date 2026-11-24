@@ -1,7 +1,7 @@
 'use client'
 
 import * as THREE from 'three'
-import { useEffect, useMemo, useRef, type MutableRefObject } from 'react'
+import { useEffect, useMemo, useRef, useState, type MutableRefObject } from 'react'
 import { useFrame } from '@react-three/fiber'
 import { useAnimations, useGLTF } from '@react-three/drei'
 import { clone as cloneSkinned } from 'three/examples/jsm/utils/SkeletonUtils.js'
@@ -11,7 +11,13 @@ import { ALL_FILES, CLIPS, getCharacter, type CharacterDef, type Rig } from './r
 import { lights } from '../materials'
 import { findLegs, seatLegs } from '../sit/pose'
 import { residentModelFiles, useDirectory } from '../people/directory'
+import { profileRowLook } from '../people/profiles'
 import { modelUrl } from './modelUrl'
+import { ModelBoundary } from './ModelBoundary'
+import {
+  avatarModelFiles, CLOTHING_COLORS, HAIR_COLORS, lookFromCharacter, lookKey, PART_PAINT, PART_SLOTS,
+  partFile, SKIN_COLORS, type Look, type PartId, type TailoredLook,
+} from './look'
 
 export type AvatarState = {
   mode: 'idle' | 'walk' | 'run'
@@ -87,14 +93,14 @@ function prepareSource(scene: THREE.Object3D) {
  * arms out), stored in each mesh's local space so it travels with the character.
  * Lets off-screen people skip both the view and the sun's shadow pass.
  */
-function setCullBounds(root: THREE.Object3D, feet: THREE.Vector3) {
+function setCullBounds(root: THREE.Object3D, feet: THREE.Vector3, radius: number) {
   const center = feet.clone()
   center.y += HEIGHT / 2
   root.traverse((o) => {
     const m = o as THREE.SkinnedMesh
     if (!m.isSkinnedMesh) return
     const inv = m.matrixWorld.clone().invert()
-    m.boundingSphere = new THREE.Sphere(center.clone().applyMatrix4(inv), (HEIGHT * 0.8) / m.matrixWorld.getMaxScaleOnAxis())
+    m.boundingSphere = new THREE.Sphere(center.clone().applyMatrix4(inv), radius / m.matrixWorld.getMaxScaleOnAxis())
     m.frustumCulled = true
   })
 }
@@ -120,77 +126,208 @@ function mergeParts(root: THREE.Object3D) {
   }
   for (const list of groups.values()) {
     const ref = list[0]
-    const refInv = ref.skeleton.boneInverses
-    // Each body section is exported with its own bind data. When a part's boneInverses
-    // equal the reference's times ONE constant matrix D (checked on every bone), that D
-    // can be baked into the part's vertices and the part can share the reference rig.
-    const fix = new Map<THREE.SkinnedMesh, THREE.Matrix4>()
-    for (const m of list) {
-      if (m.skeleton.bones.length !== ref.skeleton.bones.length || !m.skeleton.bones.every((b, i) => b === ref.skeleton.bones[i])) continue
-      const inv = m.skeleton.boneInverses
-      const D = refInv[0].clone().invert().multiply(inv[0])
-      const t = new THREE.Matrix4()
-      const ok = inv.every((b, i) => {
-        t.multiplyMatrices(refInv[i], D)
-        return t.elements.every((e, j) => Math.abs(e - b.elements[j]) < 1e-4 * Math.max(1, Math.abs(b.elements[j])))
-      })
-      if (ok) fix.set(m, D)
-    }
-    const same = list.filter((m) => fix.has(m))
-    if (same.length < 2) continue
-    // Skinned vertices end up at  sum(bone * boneInverse) * bindMatrix * position,  so
-    // baking D * bindMatrix into each part's vertices lets parts from anywhere in the
-    // rig share one mesh, bound to the reference skeleton with an identity bind matrix.
-    let geos = same.map((m) => {
-      const g = m.geometry.clone()
-      // the GLBs are meshopt-quantized (16-bit positions/normals): expand to floats
-      // before transforming, or the results get clamped back into small integers
-      for (const name of ['position', 'normal']) {
-        const a = g.getAttribute(name)
-        if (!a || a.array instanceof Float32Array) continue
-        const f = new Float32Array(a.count * a.itemSize)
-        for (let i = 0; i < a.count; i++) for (let c = 0; c < a.itemSize; c++) f[i * a.itemSize + c] = a.getComponent(i, c)
-        g.setAttribute(name, new THREE.BufferAttribute(f, a.itemSize))
-      }
-      g.applyMatrix4(fix.get(m)!.clone().multiply(m.bindMatrix))
-      for (const name of Object.keys(g.attributes)) if (!['position', 'normal', 'skinIndex', 'skinWeight'].includes(name)) g.deleteAttribute(name)
-      g.morphAttributes = {}
-      g.clearGroups()
-      // parts store weights/indices in different formats (normalized bytes vs floats);
-      // unify them so the merged buffers mean the same thing for every part
-      const sw = g.getAttribute('skinWeight')
-      const si = g.getAttribute('skinIndex')
-      const w = new Float32Array(sw.count * 4)
-      const ix = new Uint16Array(si.count * 4)
-      for (let i = 0; i < sw.count; i++)
-        for (let c = 0; c < 4; c++) {
-          w[i * 4 + c] = sw.getComponent(i, c)
-          ix[i * 4 + c] = si.getComponent(i, c)
-        }
-      g.setAttribute('skinWeight', new THREE.BufferAttribute(w, 4))
-      g.setAttribute('skinIndex', new THREE.Uint16BufferAttribute(ix, 4))
-      const col = (m.material as THREE.MeshStandardMaterial).color
-      const n = g.getAttribute('position').count
-      const arr = new Float32Array(n * 3)
-      for (let i = 0; i < n; i++) (arr[i * 3] = col.r), (arr[i * 3 + 1] = col.g), (arr[i * 3 + 2] = col.b)
-      g.setAttribute('color', new THREE.BufferAttribute(arr, 3))
-      return g
+    const parts = list.flatMap((mesh) => {
+      if (!mesh.skeleton.bones.every((bone, i) => bone === ref.skeleton.bones[i])) return []
+      const correction = bindCorrection(ref.skeleton, mesh.skeleton)
+      return correction ? [{ mesh, correction, color: (mesh.material as THREE.MeshStandardMaterial).color }] : []
     })
-    if (geos.some((g) => !g.index)) geos = geos.map((g) => (g.index ? g.toNonIndexed() : g))
-    const geo = mergeGeometries(geos, false)
-    if (!geo) continue
-    const mat = (ref.material as THREE.MeshStandardMaterial).clone()
-    mat.color.set('#ffffff')
-    mat.vertexColors = true
-    const merged = new THREE.SkinnedMesh(geo, mat)
-    merged.name = 'merged-parts'
-    merged.castShadow = true
-    merged.receiveShadow = true
-    merged.frustumCulled = false
-    merged.bind(ref.skeleton, new THREE.Matrix4())
-    ref.parent!.add(merged)
-    for (const m of same) m.removeFromParent()
+    if (parts.length < 2) continue
+    const geometry = mergePaintedGeometry(parts)
+    if (!geometry) continue
+    const material = (ref.material as THREE.MeshStandardMaterial).clone()
+    material.color.set('#ffffff')
+    material.vertexColors = true
+    ref.parent!.add(bindMesh(geometry, material, ref.skeleton))
+    for (const { mesh } of parts) {
+      const material = mesh.material
+      if (material instanceof THREE.Material) material.dispose()
+      mesh.removeFromParent()
+    }
   }
+}
+
+/** One matrix must map every donor inverse bind onto the reference skeleton. */
+function bindCorrection(ref: THREE.Skeleton, donor: THREE.Skeleton) {
+  const a = ref.boneInverses
+  const b = donor.boneInverses
+  if (!a.length || a.length !== b.length) return null
+  const correction = a[0].clone().invert().multiply(b[0])
+  const scratch = new THREE.Matrix4()
+  return b.every((matrix, i) => {
+    scratch.multiplyMatrices(a[i], correction)
+    return scratch.elements.every((e, j) => Math.abs(e - matrix.elements[j]) < 1e-4 * Math.max(1, Math.abs(matrix.elements[j])))
+  }) ? correction : null
+}
+
+type PaintedPart = { mesh: THREE.SkinnedMesh; correction: THREE.Matrix4; color: THREE.Color }
+
+/** Bake inverse-bind correction and paint into the vertices before sharing a skeleton. */
+function mergePaintedGeometry(parts: PaintedPart[]) {
+  let geos = parts.map(({ mesh: m, correction, color: col }) => {
+    const g = m.geometry.clone()
+    // the GLBs are meshopt-quantized (16-bit positions/normals): expand to floats
+    // before transforming, or the results get clamped back into small integers
+    for (const name of ['position', 'normal']) {
+      const a = g.getAttribute(name)
+      if (!a || a.array instanceof Float32Array) continue
+      const f = new Float32Array(a.count * a.itemSize)
+      for (let i = 0; i < a.count; i++) for (let c = 0; c < a.itemSize; c++) f[i * a.itemSize + c] = a.getComponent(i, c)
+      g.setAttribute(name, new THREE.BufferAttribute(f, a.itemSize))
+    }
+    g.applyMatrix4(correction.multiply(m.bindMatrix))
+    for (const name of Object.keys(g.attributes)) if (!['position', 'normal', 'skinIndex', 'skinWeight'].includes(name)) g.deleteAttribute(name)
+    g.morphAttributes = {}
+    g.clearGroups()
+    // parts store weights/indices in different formats (normalized bytes vs floats);
+    // unify them so the merged buffers mean the same thing for every part
+    const sw = g.getAttribute('skinWeight')
+    const si = g.getAttribute('skinIndex')
+    const w = new Float32Array(sw.count * 4)
+    const ix = new Uint16Array(si.count * 4)
+    for (let i = 0; i < sw.count; i++)
+      for (let c = 0; c < 4; c++) {
+        w[i * 4 + c] = sw.getComponent(i, c)
+        ix[i * 4 + c] = si.getComponent(i, c)
+      }
+    g.setAttribute('skinWeight', new THREE.BufferAttribute(w, 4))
+    g.setAttribute('skinIndex', new THREE.Uint16BufferAttribute(ix, 4))
+    const n = g.getAttribute('position').count
+    const arr = new Float32Array(n * 3)
+    for (let i = 0; i < n; i++) (arr[i * 3] = col.r), (arr[i * 3 + 1] = col.g), (arr[i * 3 + 2] = col.b)
+    g.setAttribute('color', new THREE.BufferAttribute(arr, 3))
+    return g
+  })
+  if (geos.some((g) => !g.index)) {
+    geos = geos.map((g) => {
+      if (!g.index) return g
+      const expanded = g.toNonIndexed()
+      g.dispose()
+      return expanded
+    })
+  }
+  const geometry = mergeGeometries(geos)
+  for (const g of geos) g.dispose()
+  return geometry
+}
+
+function bindMesh(geometry: THREE.BufferGeometry, material: THREE.MeshStandardMaterial, rig: THREE.Skeleton) {
+  const mesh = new THREE.SkinnedMesh(geometry, material)
+  mesh.name = 'merged-parts'
+  mesh.castShadow = true
+  mesh.receiveShadow = true
+  mesh.frustumCulled = false
+  mesh.bind(rig, new THREE.Matrix4())
+  return mesh
+}
+
+function scaleBones(root: THREE.Object3D) {
+  root.traverse((bone) => {
+    if (bone instanceof THREE.Bone && Object.hasOwn(PROPORTIONS, bone.name)) bone.scale.setScalar(PROPORTIONS[bone.name])
+  })
+}
+
+function measure(root: THREE.Object3D) {
+  root.updateMatrixWorld(true)
+  return new THREE.Box3().setFromObject(root, true)
+}
+
+function ground(box: THREE.Box3) {
+  const h = box.max.y - box.min.y
+  const scale = h > 0.01 && h < 1000 ? HEIGHT / h : 1
+  return { scale, offset: -box.min.y * scale }
+}
+
+type BuiltAvatar = ReturnType<typeof buildCharacter>
+
+function disposeAvatar(root: THREE.Object3D) {
+  root.traverse((node) => {
+    if (!(node instanceof THREE.Mesh)) return
+    if (node instanceof THREE.SkinnedMesh) node.skeleton.dispose()
+    if (node.name === 'merged-parts') node.geometry.dispose()
+    for (const material of Array.isArray(node.material) ? node.material : [node.material]) material.dispose()
+  })
+}
+
+const partSuffix = { head: '_Head', body: '_Body', legs: '_Legs', feet: '_Feet' } as const
+type Slot = keyof typeof partSuffix
+
+export function partMeshes(scene: THREE.Object3D, slot: Slot, part: PartId) {
+  const meshes: THREE.SkinnedMesh[] = []
+  scene.traverse((node) => {
+    if (!(node instanceof THREE.SkinnedMesh)) return
+    const name = node.name.replace(/_\d+$/, '')
+    if (name.endsWith(partSuffix[slot]) || (part === 'maker' && slot === 'body' && name === 'Backpack')) meshes.push(node)
+  })
+  return meshes
+}
+
+export function compatibleBind(ref: THREE.Skeleton, donor: THREE.Skeleton) {
+  if (ref.bones.length !== donor.bones.length || !donor.bones.every((bone, i) => {
+    const base = ref.bones[i]
+    return bone.name === base.name && bone.parent?.name === base.parent?.name &&
+      bone.matrix.elements.every((x, j) => Math.abs(x - base.matrix.elements[j]) < 1e-7)
+  })) return null
+  return bindCorrection(ref, donor)
+}
+
+const paintKey = { head: 'hair', body: 'top', legs: 'bottom', feet: 'shoes' } as const
+
+export function buildTailoredCharacter(sources: Record<Slot, THREE.Object3D>, look: TailoredLook): BuiltAvatar {
+  for (const scene of new Set(Object.values(sources))) prepareSource(scene)
+  const root = cloneSkinned(sources.body)
+  const body = partMeshes(root, 'body', look.body)[0]
+  if (!body) throw new Error(`Missing body mesh for ${look.body}`)
+  const bodyPaint = getCharacter(PART_PAINT[look.body].preset).colors
+  const skin = look.skin === 'default'
+    ? bodyPaint.Skin ?? getCharacter(PART_PAINT[look.head].preset).colors.Skin ?? SKIN_COLORS.amber
+    : SKIN_COLORS[look.skin]
+  const parts = PART_SLOTS.flatMap((slot) => {
+    const part = look[slot]
+    const config = PART_PAINT[part]
+    const defaults = getCharacter(config.preset).colors
+    const hair = look.hair
+    const clothing = slot === 'head' ? 'default' : look[paintKey[slot]]
+    const paint = slot === 'head'
+      ? hair !== 'default' && HAIR_COLORS[hair]
+      : clothing !== 'default' && CLOTHING_COLORS[clothing]
+    const meshes = partMeshes(sources[slot], slot, part)
+    if (!meshes.length) throw new Error(`Missing ${slot} mesh for ${part}`)
+    return meshes.map((mesh) => {
+      const correction = compatibleBind(body.skeleton, mesh.skeleton)
+      const material = mesh.material
+      if (!correction || !(material instanceof THREE.MeshStandardMaterial)) {
+        throw new Error(`Incompatible ${slot} mesh for ${part}`)
+      }
+      const name = material.name
+      const channels: readonly string[] = config[slot]
+      const color = material.color.clone()
+      if (Object.hasOwn(defaults, name)) color.set(defaults[name])
+      if (name === 'Skin') {
+        color.set(skin)
+      } else if (name === 'Skin_Darker') {
+        if (look.skin === 'default' && bodyPaint.Skin_Darker) color.set(bodyPaint.Skin_Darker)
+        else color.set(skin).multiplyScalar(0.72)
+      } else if (paint && channels.includes(name)) {
+        color.set(paint)
+      }
+      return { mesh, correction, color }
+    })
+  })
+  const geometry = mergePaintedGeometry(parts)
+  if (!geometry) throw new Error('Could not merge tailored avatar geometry')
+  const material = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.55, metalness: 0.05 })
+  nightLift(material)
+  const remove: THREE.Mesh[] = []
+  root.traverse((node) => { if (node instanceof THREE.Mesh) remove.push(node) })
+  for (const node of remove) node.removeFromParent()
+  root.add(bindMesh(geometry, material, body.skeleton))
+  scaleBones(root)
+  const bounds = measure(root)
+  const placement = ground(bounds)
+  const maxX = Math.max(Math.abs(bounds.min.x), Math.abs(bounds.max.x)) * placement.scale
+  const maxZ = Math.max(Math.abs(bounds.min.z), Math.abs(bounds.max.z)) * placement.scale
+  const radius = Math.max(HEIGHT * 0.8, Math.hypot(maxX, HEIGHT / 2, maxZ) + 0.15)
+  return { root, ...placement, radius }
 }
 
 const boundsByModel = new WeakMap<THREE.Object3D, Map<string, { scale: number; offset: number }>>()
@@ -203,15 +340,7 @@ function characterPlacement(source: THREE.Object3D, root: THREE.Object3D, def: C
   const cached = byStyle.get(style)
   if (cached) return cached
 
-  root.updateMatrixWorld(true)
-  root.traverse((o) => {
-    const mesh = o as THREE.SkinnedMesh
-    if (mesh.isSkinnedMesh) mesh.skeleton.update()
-  })
-  const box = new THREE.Box3().setFromObject(root, true)
-  const h = box.max.y - box.min.y
-  const scale = h > 0.01 && h < 1000 ? HEIGHT / h : 1
-  const placement = { scale, offset: -box.min.y * scale }
+  const placement = ground(measure(root))
   byStyle.set(style, placement)
   return placement
 }
@@ -248,14 +377,9 @@ export function buildCharacter(source: THREE.Object3D, def: CharacterDef) {
       if ((mat as THREE.MeshStandardMaterial).isMeshStandardMaterial && !(mat as THREE.MeshPhysicalMaterial).isMeshPhysicalMaterial) nightLift(mat)
   })
 
-  if (def.rig === 'modular') {
-    root.traverse((o) => {
-      const s = PROPORTIONS[o.name]
-      if (s && (o as THREE.Bone).isBone) o.scale.setScalar(s)
-    })
-  }
+  if (def.rig === 'modular') scaleBones(root)
 
-  return { root, ...characterPlacement(source, root, def) }
+  return { root, ...characterPlacement(source, root, def), radius: HEIGHT * 0.8 }
 }
 
 /**
@@ -287,13 +411,52 @@ type Foot = { bone: THREE.Object3D | null; lifted: boolean; last: number }
  * `onStep` fires when a foot actually plants in the animation: it must clearly
  * lift, then come back down near the ground (hysteresis, so heel+toe count once).
  */
-export function Avatar({ id, state, onStep }: { id: string; state: MutableRefObject<AvatarState>; onStep?: () => void }) {
-  const def = getCharacter(id)
+type AvatarMotion = { state: MutableRefObject<AvatarState>; onStep?: () => void }
+
+export function Avatar({ id, look, ...motion }: AvatarMotion & { id: string; look?: Look }) {
+  const appearance = look ?? lookFromCharacter(id)
+  const files = avatarModelFiles(appearance)
+  return (
+    <ModelBoundary key={files.join('|')} file={files}>
+      {appearance.kind === 'preset'
+        ? <PresetAvatar key={appearance.character} character={appearance.character} {...motion} />
+        : <TailoredAvatar key={lookKey(appearance)} look={appearance} {...motion} />}
+    </ModelBoundary>
+  )
+}
+
+function PresetAvatar({ character, ...motion }: AvatarMotion & { character: string }) {
+  const def = getCharacter(character)
   const gltf = useGLTF(modelUrl(def.file))
   const built = useMemo(() => buildCharacter(gltf.scene, def), [gltf, def])
+  return <AnimatedAvatar built={built} animations={gltf.animations} rig={def.rig} {...motion} />
+}
+
+function TailoredAvatar({ look: appearance, ...motion }: AvatarMotion & { look: TailoredLook }) {
+  const [look] = useState(appearance) // Keyed by appearance so the mixer always binds to the current skeleton.
+  // Start donor requests together. Scalar cache keys share parsed GLBs with presets
+  // and with other tailored looks that use any of these parts.
+  for (const file of avatarModelFiles(look)) useGLTF.preload(modelUrl(file))
+  const body = useGLTF(modelUrl(partFile(look.body)))
+  const head = useGLTF(modelUrl(partFile(look.head)))
+  const legs = useGLTF(modelUrl(partFile(look.legs)))
+  const feet = useGLTF(modelUrl(partFile(look.feet)))
+  const built = useMemo(
+    () => buildTailoredCharacter({ body: body.scene, head: head.scene, legs: legs.scene, feet: feet.scene }, look),
+    [body, head, legs, feet, look],
+  )
+  return <AnimatedAvatar built={built} animations={body.animations} rig="modular" {...motion} />
+}
+
+function AnimatedAvatar({ built, animations, rig, state, onStep }: AvatarMotion & {
+  built: BuiltAvatar
+  animations: THREE.AnimationClip[]
+  rig: Rig
+}) {
   const group = useRef<THREE.Group>(null!)
-  const { actions } = useAnimations(gltf.animations, group)
-  const clips = CLIPS[def.rig]
+  const { actions } = useAnimations(animations, group)
+  const clips = CLIPS[rig]
+  useEffect(() => () => disposeAvatar(built.root), [built])
   const current = useRef<string>('')
   const feet = useMemo<Foot[]>(() => {
     const find = (n: string) => built.root.getObjectByName(n) ?? null
@@ -329,7 +492,7 @@ export function Avatar({ id, state, onStep }: { id: string; state: MutableRefObj
       bounded.current = built
       const g = group.current
       g.updateWorldMatrix(true, true)
-      setCullBounds(built.root, new THREE.Vector3().setFromMatrixPosition((g.parent ?? g).matrixWorld))
+      setCullBounds(built.root, new THREE.Vector3().setFromMatrixPosition((g.parent ?? g).matrixWorld), built.radius)
     }
     const st = state.current
     const sit = st.sit ?? 0
@@ -348,7 +511,7 @@ export function Avatar({ id, state, onStep }: { id: string; state: MutableRefObj
     }
     const walk = actions[clips.walk]
     const run = actions[clips.run]
-    const stride = STRIDE[def.rig]
+    const stride = STRIDE[rig]
     if (walk) walk.timeScale = THREE.MathUtils.clamp(st.speed / stride.walk, 0.8, 2.2)
     if (run) run.timeScale = THREE.MathUtils.clamp(st.speed / stride.run, 0.8, 1.6)
 
@@ -391,7 +554,10 @@ export function startAvatarPreloads() {
     for (const file of residentModelFiles(district)) preloadModel(file)
   }
   const landing = useGame.getState().district
-  preloadModel(getCharacter(useDirectory.getState().me?.character ?? 'invisible').file)
+  const preloadMember = (me: ReturnType<typeof useDirectory.getState>['me']) => {
+    for (const file of avatarModelFiles(profileRowLook(me) ?? lookFromCharacter(me?.character ?? 'invisible'))) preloadModel(file)
+  }
+  preloadMember(useDirectory.getState().me)
   preloadCast(landing)
   const unsubscribeGame = useGame.subscribe((state, previous) => {
     const district = state.travel?.to ?? state.district
@@ -401,7 +567,7 @@ export function startAvatarPreloads() {
     }
   })
   const unsubscribeDirectory = useDirectory.subscribe(({ me, real }, previous) => {
-    if (me && me.character !== previous.me?.character) preloadModel(getCharacter(me.character).file)
+    if (me !== previous.me) preloadMember(me)
     if (real !== previous.real) {
       const { travel, district } = useGame.getState()
       preloadCast(travel?.to ?? district)

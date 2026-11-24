@@ -4,7 +4,7 @@ import { PEOPLE as SAMPLES, type Profile } from './profiles'
 import type { Status } from '../status'
 import { getDistrict } from '../districts/active'
 import { sceneDistrict } from '../districts/registry'
-import { getCharacter } from '../characters/roster'
+import { avatarModelFiles, lookFromCharacter } from '../characters/look'
 
 // Who lives in the district: real approved profiles from Supabase + the
 // sample cast (retired automatically once the real community is big enough).
@@ -104,7 +104,7 @@ export function residentModelFiles(district: ReturnType<typeof sceneDistrict>): 
   const { real } = useDirectory.getState()
   // Preloading needs the cast and their districts. Placement needs the registered district layouts.
   const cast = hasSamples() ? [...SAMPLES, ...real] : real
-  return new Set(cast.filter((p) => sceneDistrict(p) === district).map((p) => getCharacter(p.character).file))
+  return new Set(cast.filter((p) => sceneDistrict(p) === district).flatMap((p) => avatarModelFiles(p.look ?? lookFromCharacter(p.character))))
 }
 
 export const hasSamples = () => useDirectory.getState().real.length < RETIRE_SAMPLES_AT
