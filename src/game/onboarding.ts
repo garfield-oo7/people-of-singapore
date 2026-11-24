@@ -366,6 +366,8 @@ export async function submitApplication(): Promise<{ ok: boolean; error?: string
         : error.message
       : res?.state === 'member'
         ? 'You’re already in the city.'
+        : res?.state === 'hidden'
+          ? 'This account can’t apply.'
         : res?.state === 'in_review'
           ? 'Your application is already being reviewed.'
           : res?.state === 'signed_out'
@@ -376,43 +378,6 @@ export async function submitApplication(): Promise<{ ok: boolean; error?: string
   }
   useOnboarding.getState().patch({ pendingSubmit: false, pendingApply: false })
   return { ok: true }
-}
-
-/**
- * Apply to join while it's free (src/lib/apply.ts), not signed in: no email confirmation first. The server
- * finds or makes the account for this email and the application goes straight to review.
- */
-export async function sendApplication(): Promise<{ ok: boolean; error?: string }> {
-  const d = useOnboarding.getState().draft
-  useOnboarding.setState({ saving: true, error: null })
-  const res = (await fetch('/api/apply/submit', {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({
-      email: d.email.trim(),
-      answers: { why: d.appWhy.trim().slice(0, ANSWER_MAX), whatsapp: normWhatsapp(d.whatsapp) ?? '' },
-      profile: payload(d),
-    }),
-  })
-    .then((r) => r.json())
-    .catch(() => null)) as { ok: boolean; state?: string } | null
-  useOnboarding.setState({ saving: false })
-  // already in the queue with this email: same screen, nothing to fix
-  if (res?.ok || res?.state === 'in_review') {
-    useOnboarding.getState().patch({ pendingSubmit: false, pendingApply: false })
-    return { ok: true }
-  }
-  const msg = !res
-    ? 'Couldn’t reach the server. Check your connection and try again.'
-    : res.state === 'member'
-      ? 'That email is already in the city. Sign in instead.'
-      : res.state === 'signin_required'
-        ? 'That email already has an account. Sign in first, then apply.'
-      : res.state === 'invalid'
-        ? 'Some answers are too short or too long. Check them and try again.'
-        : 'Something went wrong. Try again in a moment.'
-  useOnboarding.setState({ error: msg })
-  return { ok: false, error: msg }
 }
 
 export async function signOut() {

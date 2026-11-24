@@ -1,8 +1,7 @@
 import { create } from 'zustand'
 import { supabase } from '@/lib/supabase'
 import { getPeople, useDirectory } from './people/directory'
-import { redeemInvite, sendApplication, sendEmailCode, submitApplication, useOnboarding } from './onboarding'
-import { APPLICATIONS_FREE } from '@/lib/apply'
+import { redeemInvite, sendEmailCode, submitApplication, useOnboarding } from './onboarding'
 import { useGame } from './store'
 
 // THE GATE (CLAUDE.md Phase 5D). Being visible is earned: an invite code (instant) or
@@ -30,7 +29,11 @@ export type Stage = 'gate' | 'code' | 'steps' | 'result' | 'signin'
 /** unknown: no account with that email (sign-in never creates one) */
 export type SigninState = 'idle' | 'sending' | 'sent' | 'unknown' | 'bad' | 'error'
 
-/** Applied from this browser without signing in (free applications): reopening shows the queue, not the gate. */
+/**
+ * Applied from this browser without signing in, before 2026-11-24 (free applications then skipped the emailed code):
+ * reopening shows the queue, not the gate, and asks them to sign in once so a reviewer can accept them. Nothing
+ * sets it any more; signing in clears it.
+ */
 const APPLIED_KEY = 'pob.applied'
 const appliedHere = () => {
   try {
@@ -194,15 +197,6 @@ export const useAccess = create<Access>((set, get) => ({
         if (!r.ok) return
         set({ stage: 'result', result: 'saved', status: 'applied' })
         return get().pay()
-      }
-      // free: nothing to pay for, so no email confirmation — straight to the queue
-      if (APPLICATIONS_FREE) {
-        const r = await sendApplication()
-        if (!r.ok) return
-        try {
-          localStorage.setItem(APPLIED_KEY, '1')
-        } catch {}
-        return set({ stage: 'result', result: 'review', status: 'review' })
       }
       ob.patch({ pendingApply: true, pendingInvite: '' })
       await sendEmailCode(ob.draft.email)

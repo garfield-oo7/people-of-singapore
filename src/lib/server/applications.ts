@@ -65,21 +65,29 @@ export async function recordPayment(p: DodoPayment): Promise<ApplicationRow['sta
   return app.status
 }
 
-/** REJECT (or no decision in time): refund through Dodo, then wait for refund.succeeded. */
+/** The states a reviewer can still decide (REJECT, or RETRY REFUND after a failed one). */
+export const DECIDABLE = ['paid', 'under_review', 'refund_failed'] as const
+
+/**
+ * REJECT (or no decision in time): refund through Dodo, then wait for refund.succeeded.
+ * The rejection is claimed first, and only while the application is still undecided: another reviewer may have
+ * accepted it since this one read it, and then nothing is written and nothing is refunded (security audit
+ * 2026-11-24, g04).
+ */
 export async function rejectAndRefund(app: ApplicationRow, reason: string, reviewer: string | null) {
   const base = { reason: reason.slice(0, 400) || null, reviewer, decided_at: new Date().toISOString() }
-  if (!app.payment_id) {
-    await db().update({ ...base, status: 'rejected' }).eq('id', app.id)
-    return { ok: true as const, status: 'rejected' as const }
-  }
+  const { data: claimed } = await db().update({ ...base, status: 'rejected' }).eq('id', app.id).in('status', DECIDABLE).select('id')
+  if (!claimed?.length) return { ok: false as const, status: 'conflict' as const }
+  if (!app.payment_id) return { ok: true as const, status: 'rejected' as const }
+  const settle = (patch: Partial<ApplicationRow>) => db().update(patch).eq('id', app.id).eq('status', 'rejected')
   try {
     const r = await refundPayment(app.payment_id, reason || 'Application not approved', { application_id: app.id })
     const status = r.status === 'succeeded' ? 'refunded' : r.status === 'failed' ? 'refund_failed' : 'rejected'
-    await db().update({ ...base, status, refund_id: r.refund_id }).eq('id', app.id)
+    await settle({ status, refund_id: r.refund_id })
     return { ok: status !== 'refund_failed', status }
   } catch (e) {
     console.error('[apply] refund failed', app.id, e)
-    await db().update({ ...base, status: 'refund_failed' }).eq('id', app.id)
+    await settle({ status: 'refund_failed' })
     return { ok: false as const, status: 'refund_failed' as const, error: String(e) }
   }
 }

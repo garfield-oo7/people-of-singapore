@@ -576,6 +576,7 @@ const RESULT: Record<string, { tag: string; title: string; chip: string; tone: "
 /** After the steps (or when reopening with an application in flight). */
 function ResultScreen({ onDone }: { onDone: () => void }) {
   const result = useAccess((s) => s.result) ?? "review";
+  const signedIn = useDirectory((s) => !!s.userId);
   const choose = useAccess((s) => s.choose);
   const email = useOnboarding((s) => s.draft.email);
   const setStep = useOnboarding((s) => s.setStep);
@@ -625,6 +626,12 @@ function ResultScreen({ onDone }: { onDone: () => void }) {
             We review every application within 72 hours. Keep an eye on <b>{email || "your inbox"}</b> — that’s
             where the decision lands. Until then you’re still a ghost, so explore all you like.
           </p>
+          {!signedIn && (
+            <p className="cr-copy gate-aside">
+              Sign in once with that email (SIGN IN in the pause menu) so we know it’s yours. We can’t accept an
+              application until its email is confirmed.
+            </p>
+          )}
           <p className="cr-copy gate-aside">
             {APPLICATIONS_FREE ? "Got an invite code meanwhile? Use it and you’re in straight away." : "Got an invite code meanwhile? Use it and your fee is refunded."}
           </p>

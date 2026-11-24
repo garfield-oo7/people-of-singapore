@@ -1,4 +1,4 @@
-import { getApplication, rejectAndRefund } from '@/lib/server/applications'
+import { DECIDABLE, getApplication, rejectAndRefund } from '@/lib/server/applications'
 import { isAdmin, json, userFrom } from '@/lib/server/supabaseAdmin'
 
 // REJECT + REFUND from the admin page, and RETRY REFUND for refund_failed (CLAUDE.md 5E-B).
@@ -13,9 +13,10 @@ export async function POST(req: Request) {
   if (!id) return json({ error: 'bad_request' }, 400)
   const app = await getApplication(id)
   if (!app) return json({ error: 'missing' }, 404)
-  if (!['paid', 'under_review', 'refund_failed'].includes(app.status)) return json({ error: 'not_reviewable', status: app.status }, 409)
+  if (!(DECIDABLE as readonly string[]).includes(app.status)) return json({ error: 'not_reviewable', status: app.status }, 409)
 
   const note = (reason ?? app.reason ?? '').trim()
   const r = await rejectAndRefund(app, note, user.id)
-  return json(r, r.ok ? 200 : 502)
+  // conflict: another reviewer decided it after we read it, and their decision stands
+  return json(r, r.ok ? 200 : r.status === 'conflict' ? 409 : 502)
 }
