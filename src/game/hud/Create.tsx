@@ -584,8 +584,13 @@ function ResultScreen({ onDone }: { onDone: () => void }) {
   const paying = useAccess((s) => s.paying);
   const payError = useAccess((s) => s.payError);
   const reason = useAccess((s) => s.reason);
+  const resend = useAccess((s) => s.resend);
   const pay = useAccess((s) => s.pay);
   const r = RESULT[result];
+  const sendAgain = () => {
+    setStep(0);
+    choose("pay");
+  };
   const useCode = () => {
     setStep(0);
     choose("invite");
@@ -630,6 +635,15 @@ function ResultScreen({ onDone }: { onDone: () => void }) {
             <p className="cr-copy gate-aside">
               Sign in once with that email (SIGN IN in the pause menu) so we know it’s yours. We can’t accept an
               application until its email is confirmed.
+            </p>
+          )}
+          {signedIn && resend && (
+            <p className="cr-copy gate-aside">
+              This application was sent before your email was confirmed, so we can’t accept it yet. Check your profile
+              and answers and send it again — it keeps its place in the queue.{" "}
+              <button className="gate-switch" onClick={sendAgain}>
+                SEND IT AGAIN ▸
+              </button>
             </p>
           )}
           <p className="cr-copy gate-aside">

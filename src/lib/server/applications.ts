@@ -76,7 +76,9 @@ export const DECIDABLE = ['paid', 'under_review', 'refund_failed'] as const
  */
 export async function rejectAndRefund(app: ApplicationRow, reason: string, reviewer: string | null) {
   const base = { reason: reason.slice(0, 400) || null, reviewer, decided_at: new Date().toISOString() }
-  const { data: claimed } = await db().update({ ...base, status: 'rejected' }).eq('id', app.id).in('status', DECIDABLE).select('id')
+  const { data: claimed, error: claimError } = await db().update({ ...base, status: 'rejected' }).eq('id', app.id).in('status', DECIDABLE).select('id')
+  // a failed write is not another reviewer's decision: nothing was claimed, nothing is refunded
+  if (claimError) return { ok: false as const, status: 'error' as const, error: claimError.message }
   if (!claimed?.length) return { ok: false as const, status: 'conflict' as const }
   if (!app.payment_id) return { ok: true as const, status: 'rejected' as const }
   const settle = (patch: Partial<ApplicationRow>) => db().update(patch).eq('id', app.id).eq('status', 'rejected')

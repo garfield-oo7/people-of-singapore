@@ -351,7 +351,7 @@ export async function redeemInvite(): Promise<{ ok: boolean; error?: string }> {
  * Pay path, after sign-in (the emailed code confirmed the email): save the profile + four
  * answers as an application. Nothing goes live and nothing is charged here (CLAUDE.md 5E-A).
  */
-export async function submitApplication(): Promise<{ ok: boolean; error?: string }> {
+export async function submitApplication(): Promise<{ ok: boolean; error?: string; status?: string }> {
   if (!supabase) return { ok: false, error: 'Sign-in isn’t configured yet.' }
   const d = useOnboarding.getState().draft
   useOnboarding.setState({ saving: true, error: null })
@@ -361,7 +361,7 @@ export async function submitApplication(): Promise<{ ok: boolean; error?: string
   }
   const { data, error } = await supabase.rpc('submit_application', { p_answers: answers, p_profile: payload(d) })
   useOnboarding.setState({ saving: false })
-  const res = data as { ok: boolean; state?: string } | null
+  const res = data as { ok: boolean; state?: string; status?: string } | null
   if (error || !res?.ok) {
     const msg = error
       ? error.code === 'PGRST202'
@@ -381,7 +381,12 @@ export async function submitApplication(): Promise<{ ok: boolean; error?: string
   }
   // the application keeps the answers now: this browser doesn't need them any more
   useOnboarding.getState().patch({ pendingSubmit: false, pendingApply: false, pendingFor: '', whatsapp: '', appWhy: '' })
-  return { ok: true }
+  return { ok: true, status: res.status }
+}
+
+/** Starts one way in. Whatever an earlier, abandoned flow left pending is dropped, so a sign-in finishes only this one. */
+export function beginFlow(path: 'invite' | 'pay', code = '') {
+  useOnboarding.getState().patch({ pendingApply: path === 'pay', pendingInvite: path === 'invite' ? code : '' })
 }
 
 /**

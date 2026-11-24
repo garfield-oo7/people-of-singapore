@@ -57,7 +57,8 @@ type Report = {
 }
 
 /** From admin_applicant_state(): the applicant's profile status (null: none yet) and whether their email is confirmed. */
-type Applicant = { status: string | null; confirmed: boolean }
+/** confirmedAt: when the applicant's email was confirmed (null: never). ACCEPT needs the application filed after it. */
+type Applicant = { status: string | null; confirmedAt: string | null }
 
 const STATUS_LABEL: Record<App['status'], string> = {
   draft: 'DRAFT',
@@ -142,8 +143,8 @@ export default function AdminClient() {
     const ids = list.map((a) => a.user_id)
     if (ids.length) {
       const { data: st } = await supabase.rpc('admin_applicant_state', { p_ids: ids })
-      const rows = (st ?? []) as { user_id: string; profile_status: string | null; email_confirmed: boolean }[]
-      setApplicants(new Map(rows.map((r) => [r.user_id, { status: r.profile_status, confirmed: r.email_confirmed }])))
+      const rows = (st ?? []) as { user_id: string; profile_status: string | null; email_confirmed_at: string | null }[]
+      setApplicants(new Map(rows.map((r) => [r.user_id, { status: r.profile_status, confirmedAt: r.email_confirmed_at }])))
     }
   }, [])
 
@@ -393,7 +394,10 @@ export default function AdminClient() {
 
 const APPROVE_ERROR: Record<string, string> = {
   applicant_hidden: 'They were hidden by moderation. Un-hide them in the SQL editor first if that was a mistake.',
-  email_unconfirmed: 'Nobody has confirmed this email yet. ACCEPT works once the applicant signs in with the emailed code.',
+  email_unconfirmed:
+    'This application was filed before its email was confirmed. ACCEPT works once the applicant signs in with the emailed code and sends it again.',
+  invalid_profile: 'This application’s profile is missing a name or role, or has fields of the wrong type. Reject it or ask them to apply again.',
+  not_reviewable: 'Another reviewer already decided this one. Reloading.',
 }
 
 function Card({ a, who, onDone, onError }: { a: App; who: Applicant | undefined; onDone: () => void; onError: (e: string) => void }) {
@@ -403,7 +407,8 @@ function Card({ a, who, onDone, onError }: { a: App; who: Applicant | undefined;
   const p = reviewProfile(a.profile)
   const member = who?.status === 'approved'
   const hidden = who?.status === 'hidden'
-  const unconfirmed = who?.confirmed === false
+  // compared as instants: the two timestamps may not be formatted alike
+  const unconfirmed = !!who && (!who.confirmedAt || Date.parse(a.created_at) < Date.parse(who.confirmedAt))
   const links = { portfolio: safeUrl(p.portfolio), linkedin: safeUrl(p.linkedin), x: safeUrl(p.x) }
   const reviewable = a.status === 'paid' || a.status === 'under_review'
 
@@ -417,7 +422,10 @@ function Card({ a, who, onDone, onError }: { a: App; who: Applicant | undefined;
     })
     setBusy(false)
     const r = (await res.json().catch(() => ({}))) as { ok?: boolean; state?: string; error?: string }
-    if (!r.ok) return onError(APPROVE_ERROR[r.state ?? ''] ?? `Couldn’t approve (${r.state ?? r.error ?? res.status}).`)
+    if (!r.ok) {
+      if (r.state === 'not_reviewable') onDone()
+      return onError(APPROVE_ERROR[r.state ?? ''] ?? `Couldn’t approve (${r.state ?? r.error ?? res.status}).`)
+    }
     onDone()
   }
 

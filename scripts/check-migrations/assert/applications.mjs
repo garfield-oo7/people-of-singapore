@@ -65,7 +65,9 @@ export default async function applications(t) {
     t.eq(await status(id), undefined, 'nothing is published');
 
     // the owner signs in with the emailed code, which confirms the email: the snapshot is still not theirs
-    await t.sql(`update auth.users set email_confirmed_at = now() + interval '1 second' where id = $1`, [id]);
+    // (filed a minute ago, confirmed now: the real order of events)
+    await t.sql(`update public.applications set created_at = now() - interval '1 minute' where id = $1`, [appId]);
+    await t.sql(`update auth.users set email_confirmed_at = now() where id = $1`, [id]);
     t.eq(await t.rpc(admin, 'approve_application', appId, null), { ok: false, state: 'email_unconfirmed' }, 'signing in alone does not make an earlier snapshot theirs');
     // they send their own, which replaces it
     const mine = await submit(owner, { name: 'Real Victim', role: 'Real Role' });

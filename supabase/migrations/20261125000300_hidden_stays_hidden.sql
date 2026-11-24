@@ -269,6 +269,8 @@ declare
   v_other uuid;
 begin
   if not is_member(me) then return jsonb_build_object('ok', false, 'state', 'not_member'); end if;
+  -- one report at a time per reporter, so two at once cannot both pass the duplicate and daily checks
+  perform pg_advisory_xact_lock(hashtext('report_member:' || me::text));
   select * into c from connections where id = p_conn and me in (from_id, to_id);
   if not found then return jsonb_build_object('ok', false, 'state', 'not_found'); end if;
   v_other := case when c.from_id = me then c.to_id else c.from_id end;

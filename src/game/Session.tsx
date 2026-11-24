@@ -49,6 +49,11 @@ export function Session() {
         // pay path: the email is confirmed — save the application (nothing goes live)
         const r = await submitApplication()
         if (!r.ok) return useGame.getState().showToast(`COULDN’T SAVE — ${r.error?.toUpperCase()}`, 'bad')
+        // sent again over one filed before the email was confirmed: it's in the queue already, nothing to pay
+        if (r.status === 'under_review') {
+          useAccess.setState({ status: 'review', resend: false })
+          return useGame.getState().showToast('EMAIL CONFIRMED · SENT FOR REVIEW', 'good')
+        }
         // they already pressed "submit": carry on to the checkout (or, while free, straight to review)
         useAccess.setState({ status: 'applied' })
         useGame.getState().showToast(APPLICATIONS_FREE ? 'EMAIL CONFIRMED · SENT FOR REVIEW' : 'EMAIL CONFIRMED · TAKING YOU TO PAYMENT', 'good')

@@ -1,7 +1,7 @@
 import { create } from 'zustand'
 import { supabase } from '@/lib/supabase'
 import { getPeople, useDirectory } from './people/directory'
-import { redeemInvite, sendEmailCode, submitApplication, useOnboarding } from './onboarding'
+import { beginFlow, redeemInvite, sendEmailCode, submitApplication, useOnboarding } from './onboarding'
 import { useGame } from './store'
 
 // THE GATE (CLAUDE.md Phase 5D). Being visible is earned: an invite code (instant) or
@@ -97,6 +97,8 @@ type Access = {
   payError: string | null
   /** The reviewer's note on a decided application. */
   reason: string | null
+  /** The application in review was filed before this email was confirmed: it can't be accepted until they send it again. */
+  resend: boolean
   signin: SigninState
   /** Open the flow straight on the sign-in screen (from the pause menu). */
   signinNext: boolean
@@ -137,6 +139,7 @@ export const useAccess = create<Access>((set, get) => ({
   paying: false,
   payError: null,
   reason: null,
+  resend: false,
   signin: 'idle',
   signinNext: false,
 
@@ -195,15 +198,17 @@ export const useAccess = create<Access>((set, get) => ({
       if (useDirectory.getState().userId) {
         const r = await submitApplication()
         if (!r.ok) return
+        // sent again over one filed before this email was confirmed: it stays in the queue, now as theirs
+        if (r.status === 'under_review') return set({ stage: 'result', result: 'review', status: 'review', resend: false })
         set({ stage: 'result', result: 'saved', status: 'applied' })
         return get().pay()
       }
-      ob.patch({ pendingApply: true, pendingInvite: '' })
+      beginFlow('pay')
       await sendEmailCode(ob.draft.email)
       if (useOnboarding.getState().mail === 'sent') set({ stage: 'result', result: 'confirm' })
       return
     }
-    ob.patch({ pendingInvite: code })
+    beginFlow('invite', code ?? '')
     if (useDirectory.getState().userId) {
       ob.patch({ pendingSubmit: true })
       const r = await redeemInvite()
@@ -231,12 +236,12 @@ export const useAccess = create<Access>((set, get) => ({
     if (me) return
     const { data } = await supabase
       .from('applications')
-      .select('status, reason')
+      .select('status, reason, created_at')
       .eq('user_id', userId)
       .order('created_at', { ascending: false })
       .limit(1)
       .maybeSingle()
-    const row = data as { status: string; reason: string | null } | null
+    const row = data as { status: string; reason: string | null; created_at: string } | null
     const st = row?.status
     // no application on this account: the "applied here" hint was for another email
     if (!st) return get().status === 'review' ? set({ status: 'ghost' }) : undefined
@@ -248,7 +253,10 @@ export const useAccess = create<Access>((set, get) => ({
           : st === 'approved'
             ? 'visible'
             : 'rejected'
-    set({ status, reason: row?.reason ?? null })
+    const { data: auth } = await supabase.auth.getSession()
+    const confirmed = auth.session?.user.email_confirmed_at
+    const resend = status === 'review' && !!row && (!confirmed || row.created_at < confirmed)
+    set({ status, reason: row?.reason ?? null, resend })
   },
 
   pay: async () => {

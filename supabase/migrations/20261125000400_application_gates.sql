@@ -9,8 +9,11 @@
 --   g03  it also let anyone apply in someone else's name, and ACCEPT published that as their profile.
 --        Applying now needs the emailed sign-in code first (owner, 2026-11-24), so the route is gone and its
 --        function is closed to the server as well. ACCEPT waits until the applicant's email is confirmed
---        ('email_unconfirmed'), which also covers applications already queued without one, and the confirmed
---        owner may replace an application that was filed for their email before they ever confirmed it.
+--        and the application was filed after that ('email_unconfirmed'), which also covers applications already
+--        queued without one: the confirmed owner replaces an application filed for their email before they ever
+--        confirmed it, and only then can it be accepted. ACCEPT also refuses a snapshot that doesn't fit a profile
+--        ('invalid_profile'), and for someone who joined by invite while it waited it closes the application and
+--        leaves their live profile alone.
 -- The review page reads hidden / unconfirmed through admin_applicant_state (admins only).
 --
 -- approve_application is 20261125000100_goal.sql's (parity U3: the goal travels with the profile) with only the
@@ -23,7 +26,8 @@
 
 create or replace function public.application_profile_valid(p jsonb) returns boolean
 language sql immutable set search_path = public, pg_temp as $$
-  select case when jsonb_typeof(p) is distinct from 'object' then false else
+  -- coalesce: a missing name or role makes the comparisons NULL, and NULL must read as invalid
+  select coalesce(case when jsonb_typeof(p) is distinct from 'object' then false else
     jsonb_typeof(p -> 'name') = 'string' and char_length(p ->> 'name') >= 2
     and jsonb_typeof(p -> 'role') = 'string' and char_length(p ->> 'role') >= 2
     and not exists (
@@ -33,7 +37,7 @@ language sql immutable set search_path = public, pg_temp as $$
           or (e.key = 'open_to_work' and jsonb_typeof(e.value) not in ('boolean', 'null'))
           or (e.key = 'skills' and (jsonb_typeof(e.value) <> 'array'
               or exists (select 1 from jsonb_array_elements(e.value) s where jsonb_typeof(s) <> 'string'))))
-  end
+  end, false)
 $$;
 
 -- ---------------------------------------------------------------------------
@@ -73,7 +77,8 @@ begin
     for update;
 
   if cur.id is not null and cur.status not in ('draft', 'submitted') then
-    -- filed for this email before its owner ever confirmed it (someone else may have typed it): theirs to replace
+    -- filed for this email before its owner ever confirmed it (someone else may have typed it): theirs to replace.
+    -- The replacement is filed now, by the confirmed owner, which is what lets ACCEPT publish it.
     select email_confirmed_at into confirmed from auth.users where id = uid;
     if cur.status = 'under_review' and confirmed is not null and cur.created_at < confirmed then
       begin
@@ -81,7 +86,8 @@ begin
           email = mail,
           why = trim(p_answers ->> 'why'),
           whatsapp = wa,
-          profile = p_profile
+          profile = p_profile,
+          created_at = now()
         where id = cur.id;
       exception when check_violation or not_null_violation then
         return jsonb_build_object('ok', false, 'state', 'invalid');
@@ -133,6 +139,7 @@ declare
   a public.applications;
   p jsonb;
   st text;
+  confirmed timestamptz;
   -- the whitespace String.trim() removes
   ws constant text := E' \t\n\r\f\u000b                 　﻿';
   g_text text;
@@ -156,9 +163,16 @@ begin
     return jsonb_build_object('ok', false, 'state', 'applicant_hidden');
   end if;
 
-  -- g03: publish only what the mailbox's owner stands behind
-  if (select email_confirmed_at from auth.users where id = a.user_id) is null then
+  -- g03: publish only what the mailbox's owner filed: after their email was confirmed (an application filed
+  -- before then may be someone else's; signing in later doesn't change that, sending it again does)
+  select email_confirmed_at into confirmed from auth.users where id = a.user_id;
+  if confirmed is null or a.created_at < confirmed then
     return jsonb_build_object('ok', false, 'state', 'email_unconfirmed');
+  end if;
+
+  -- an older snapshot that doesn't fit what a profile needs (the review page shows it as text)
+  if public.application_profile_valid(a.profile) is not true then
+    return jsonb_build_object('ok', false, 'state', 'invalid_profile');
   end if;
 
   p := a.profile;
@@ -201,7 +215,9 @@ begin
     -- an approved member's goal is theirs (they may have joined by invite and set one since applying)
     note_text = case when pr.status = 'approved' or excluded.note_text is null then pr.note_text else excluded.note_text end,
     note_emoji = case when pr.status = 'approved' or excluded.note_text is null then pr.note_emoji else excluded.note_emoji end,
-    note_expires_at = case when pr.status = 'approved' or excluded.note_text is null then pr.note_expires_at end;
+    note_expires_at = case when pr.status = 'approved' or excluded.note_text is null then pr.note_expires_at end
+  -- joined by invite while the application waited: their live profile is theirs, ACCEPT only closes the application
+  where pr.status <> 'approved';
 
   if not exists (select 1 from public.invites where owner = a.user_id) then
     perform public.issue_invites(a.user_id, public.setting_int('invites_per_member', 2));
@@ -219,12 +235,12 @@ end $$;
 -- ---------------------------------------------------------------------------
 
 create or replace function public.admin_applicant_state(p_ids uuid[])
-returns table (user_id uuid, profile_status text, email_confirmed boolean)
+returns table (user_id uuid, profile_status text, email_confirmed_at timestamptz)
 language plpgsql stable security definer set search_path = public, pg_temp as $$
 begin
   if not is_admin() then raise exception 'admins only'; end if;
   return query
-    select u.id, pr.status, u.email_confirmed_at is not null
+    select u.id, pr.status, u.email_confirmed_at
       from auth.users u
       left join public.profiles pr on pr.id = u.id
      where u.id = any(p_ids);
