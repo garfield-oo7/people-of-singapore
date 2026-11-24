@@ -6,6 +6,7 @@ import { useConnect, type Conn } from '../connect'
 import { MSG_MAX, blockMember, loadOlder, noteOnScreen, openThread, reportMember, sendMessage, sendTyping, useChat, type Msg } from '../chat'
 import { dayKey, dayLabel, isTyping, seenLabel, tickOf, wantsJump, type Tick } from '../chatModel'
 import { useMap } from '../map/state'
+import { useNet } from '../net/useNet'
 import { getPeople, useDirectory } from '../people/directory'
 import { getCharacter } from '../characters/roster'
 import { placeName } from '../districts/registry'
@@ -188,6 +189,10 @@ export function Thread({ c, onBack }: { c: Conn; onBack: () => void }) {
     const offMap = useMap.subscribe((m, was) => {
       if (m.open !== was.open) soon()
     })
+    // the Playing Elsewhere card covers the tray; PLAY HERE lifts it
+    const offNet = useNet.subscribe((n, was) => {
+      if ((n.status === 'replaced') !== (was.status === 'replaced')) soon()
+    })
     soon()
     return () => {
       cancelAnimationFrame(frame)
@@ -202,6 +207,7 @@ export function Thread({ c, onBack }: { c: Conn; onBack: () => void }) {
       document.removeEventListener('visibilitychange', soon)
       offGame()
       offMap()
+      offNet()
     }
   }, [c.id])
   useEffect(() => remeasure.current(), [msgs])

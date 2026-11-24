@@ -169,10 +169,11 @@ describe('seen', () => {
     expect(toMarkSeen({ ...open, open: false }, 'c1', all, list, ME)).toEqual([])
   })
 
-  it('never marks anything while something covers the tray: the warp, the portal, search, pause, a card or the map', () => {
+  it('never marks anything while something covers the tray: Playing Elsewhere, the warp, the portal, search, pause, a card or the map', () => {
     const clear = { travel: null, portalOpen: false, searchOpen: false, paused: false, openId: null, mapOpen: false }
     expect(coverOf(clear)).toBe(null)
     const covers = {
+      elsewhere: { ...clear, elsewhere: true },
       travel: { ...clear, travel: { to: 'tanjongpagar', stage: 'cover' } },
       portal: { ...clear, portalOpen: true },
       search: { ...clear, searchOpen: true },

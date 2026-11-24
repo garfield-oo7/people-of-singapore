@@ -151,7 +151,7 @@ export function tickOf(m: Msg): Tick {
 // ---------------------------------------------------------------------------
 
 /** Something drawn over the Connections tray, or taking the screen from it. */
-export type Cover = 'travel' | 'portal' | 'search' | 'pause' | 'card' | 'map'
+export type Cover = 'elsewhere' | 'travel' | 'portal' | 'search' | 'pause' | 'card' | 'map'
 
 export type View = {
   /** the Connections tray is open */
@@ -164,9 +164,11 @@ export type View = {
   cover?: Cover | null
 }
 
-/** What, if anything, has the screen instead of the tray: the district warp, the portal picker, search, pause, a
- * profile card or the city map. */
+/** What, if anything, has the screen instead of the tray: the Playing Elsewhere card, the district warp, the portal
+ * picker, search, pause, a profile card or the city map. */
 export function coverOf(s: {
+  /** this tab was replaced by another tab or device: the Playing Elsewhere card covers everything */
+  elsewhere?: boolean
   travel: unknown
   portalOpen: boolean
   searchOpen: boolean
@@ -174,6 +176,7 @@ export function coverOf(s: {
   openId: string | null
   mapOpen: boolean
 }): Cover | null {
+  if (s.elsewhere) return 'elsewhere'
   if (s.travel) return 'travel'
   if (s.portalOpen) return 'portal'
   if (s.searchOpen) return 'search'
