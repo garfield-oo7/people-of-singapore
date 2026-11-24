@@ -163,6 +163,8 @@ export function Player() {
     const tracking = game.trip ? legEnd(game.trip) : undefined
     const stage = tracking ? game.trackStage : null
     const cinematic = stage === 'fly' || stage === 'hold'
+    // until FOUND the trip has you: no seat or person is on offer
+    const onTrip = cinematic || stage === 'walk'
     const play = game.phase === 'play' && !talking && !game.searchOpen && !game.paused && !cinematic && !game.portalOpen && !game.travel && !isMapOpen()
     const select = game.phase === 'create'
     if (game.district !== s.district) {
@@ -271,10 +273,11 @@ export function Player() {
       }
     }
 
-    // --- sitting: E near a free seat, up again on E or a fresh move -----
-    const held = !!(ix || iz) || stage === 'walk'
-    const person = play ? talkTo(s.pos, s.facing) : null
-    const seat: SitFrame | null = sitStep(s.pos.x, s.pos.z, s.facing, dt, play, held && !s.moveHeld, person?.d)
+    // --- sitting: E near a free seat, up again on E, a fresh move or the trip's walk (whatever is open) ---
+    const held = !!(ix || iz)
+    const offer = play && !onTrip
+    const person = offer ? talkTo(s.pos, s.facing) : null
+    const seat: SitFrame | null = sitStep(s.pos.x, s.pos.z, s.facing, dt, offer, (held && !s.moveHeld) || stage === 'walk', person?.d)
     s.moveHeld = held
     if (seat) v.wish.set(0, 0, 0)
 
@@ -426,8 +429,8 @@ export function Player() {
     camera.position.copy(s.camPos)
     camera.lookAt(s.lookAt)
 
-    // --- who can I talk to? (closest person roughly in front of you; a seat nearer than them wins E) ---
-    if (play) {
+    // --- who can I talk to? (closest person roughly in front of you; a seat nearer than them wins E; nobody mid-trip) ---
+    if (play || onTrip) {
       const best = seat || useSit.getState().near ? null : (person?.id ?? null)
       if (best !== game.focusId) game.setFocus(best)
     }

@@ -2,8 +2,8 @@ import { create } from 'zustand'
 import { claim, nearestFree, release, standOf } from './occupancy'
 import type { Place } from './places'
 
-// You, sitting. E (or a tap on the prompt) near a free place sits you down; E or a fresh press of a move key
-// stands you up. The player controller calls sitStep every frame and draws you where it says.
+// You, sitting. E (or a tap on the prompt) near a free place sits you down; E, a fresh press of a move key
+// or a trip setting off stands you up. The player controller calls sitStep every frame and draws you where it says.
 
 /** How far you can be from a place to sit on it, m. */
 const REACH = 1.4
@@ -51,11 +51,12 @@ function lerpAngle(a: number, b: number, k: number) {
 export type SitFrame = { x: number; z: number; face: number; k: number; h: number }
 
 /**
- * One frame. `play`: you're free to act (no menu, no cinematic); `moved`: a move key was just pressed;
+ * One frame. `play`: you're free to act (no menu, no cinematic), so seats are offered and E works;
+ * `up`: get up now, whatever is on screen (a fresh move key, a trip setting off);
  * `person`: how far the person you'd talk to is (a place nearer than them is offered instead).
  * Returns where to draw you while you're on a seat, or null when you're on your feet.
  */
-export function sitStep(x: number, z: number, face: number, dt: number, play: boolean, moved: boolean, person = Infinity): SitFrame | null {
+export function sitStep(x: number, z: number, face: number, dt: number, play: boolean, up: boolean, person = Infinity): SitFrame | null {
   let press = pressed
   pressed = false
   if (!sitting) {
@@ -69,7 +70,7 @@ export function sitStep(x: number, z: number, face: number, dt: number, play: bo
     press = false // that press sat you down
   }
   const s = sitting
-  if (play && (press || moved) && s.stage !== 'up') {
+  if (((play && press) || up) && s.stage !== 'up') {
     const to = standOf(s.place) ?? [x, z]
     // getting up halfway down starts from where you are
     sitting = { stage: 'up', place: s.place, to, t: s.stage === 'down' ? 1 - s.t : 0 }
