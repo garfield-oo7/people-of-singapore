@@ -150,11 +150,13 @@ def body_field(x, y, z):
     # Two rounded lobes at the end of the tail above the fan.
     stops = [2.30, 2.62, 3.05, 3.62, 4.28, 4.78, 5.21, 5.41, 5.63]
     axis = interpolate(y, stops, [1.55, 1.61, 1.63, 1.64, 1.72, 1.82, 2.00, 2.12, 2.16])
+    # The terminal lobes curl back under the lower jaw.
+    axis -= 0.55 * np.clip((y - 5.57) / 0.48, 0, 1) ** 1.4
     rx_fin = interpolate(y, stops, [0.12, 0.16, 0.15, 0.14, 0.16, 0.19, 0.22, 0.22, 0.15])
     rz_fin = interpolate(y, stops, [0.16, 0.16, 0.14, 0.14, 0.145, 0.155, 0.18, 0.18, 0.15])
     # Round over the top and split the lip. Both blades run all the way
     # down to the scaled rosette on the front of the pedestal.
-    top_cap = np.maximum(y - 5.61, 0) / 0.51
+    top_cap = np.maximum(y - 5.66, 0) / 0.51
     terminal = (
         np.sqrt(((x - axis) / (rx_fin * 1.5)) ** 2 + ((abs(z) - 0.105) / (rz_fin * 1.55)) ** 2 + top_cap**2) - 1
     ) * 0.16
@@ -199,7 +201,7 @@ def scales():
                 axis=-1,
             )
             shade = np.concatenate(
-                (0.94 + 0.055 * v + 0.034 * np.cos(u * 4 * np.pi) * v**2, np.full((1, 9), 0.70))
+                (0.90 + 0.05 * v + (0.07 + 0.16 * curl) * np.cos(u * 4 * np.pi) * v, np.full((1, 9), 0.70))
             )
             surface(np.concatenate((p, under)), STONE, shade=shade)
 
@@ -421,10 +423,10 @@ def pedestal():
         t = (angle + 1.1) / 7
         spiral = 0.50 - 0.46 * t
         radius = 0.17 - 0.115 * t
-        x = 2.22 + (spiral + radius * np.cos(cross)) * np.cos(angle)
-        y = 0.73 + (spiral + radius * np.cos(cross)) * np.sin(angle)
+        x = 2.40 + (spiral + radius * np.cos(cross)) * np.cos(angle)
+        y = 0.90 + (spiral + radius * np.cos(cross)) * np.sin(angle)
         z = side * (1.05 + 0.16 * t + radius * np.sin(cross))
-        surface(np.stack((x,y,z), axis=-1), "#a3d3d1", reverse=side > 0)
+        surface(np.stack((x,y,z), axis=-1), "#a3d3d1", reverse=side < 0)
     # Thin round coping underneath the tile.
     a, v = np.meshgrid(np.linspace(0, TAU, 85), np.array([0, 0.04, 0.12, 0.14]))
     r = np.array([0.975, 1, 1, 0.973])[:, None]
@@ -591,7 +593,7 @@ if __name__ == "__main__":
             mid = (center + tip) / 2
             spread = np.array([-0.04 * dz, 0, 0.04 * dx])
             leaf = trimesh.Trimesh([center, mid + spread, tip, mid - spread, mid + [0, 0.04, 0]],
-                                    [[0, 4, 1], [1, 4, 2], [2, 4, 3], [3, 4, 0]], process=False)
+                                    [[0, 1, 4], [1, 2, 4], [2, 3, 4], [3, 0, 4]], process=False)
             foliage.append(add(leaf, ["#4f7344", "#688450", "#769453"][i % 3]))
     kerb = surface(pool[1:], "#a59e92")
     companion = trimesh.util.concatenate([cub, *wave_parts, soil, kerb, *foliage])
