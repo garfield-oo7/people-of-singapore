@@ -33,6 +33,8 @@ export function harness(db) {
   const t = {
     as,
     sql: (text, params) => as('postgres', text, params),
+    // a whole SQL file as the superuser in one implicit transaction, as a migration is applied (re-run checks)
+    exec: (text) => db.exec(text),
 
     // select public.<fn>($1, $2, ...) as the caller; returns the function's value
     async rpc(who, fn, ...args) {

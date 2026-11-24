@@ -9,7 +9,7 @@
 -- The sender hears each change as a 'receipt' broadcast on their private topic "user:<id>".
 --
 -- Typing: send_typing relays a short-lived 'typing' event to the other person in an accepted, unblocked
--- match, at most once every 2 seconds per person and chat. The client hides it after ttl seconds.
+-- match, at most once every 2 seconds per person and chat. The client hides it ttl seconds after its server time.
 --
 -- messages and the new chat_typing table stay closed to direct reads and writes; everything goes
 -- through the functions below. Safe to re-run.
@@ -24,15 +24,9 @@ alter table public.messages add column if not exists seen_at timestamptz;
 alter table public.messages drop constraint if exists messages_seen_implies_delivered;
 alter table public.messages add constraint messages_seen_implies_delivered check (seen_at is null or delivered_at is not null);
 
--- Messages from before this migration: the recipient's client had loaded everything up to their last
--- read (mark_read runs from an open thread), so those were delivered. Whether they were seen is unknown,
--- so seen stays empty.
-update public.messages m
-   set delivered_at = case when m.sender_id = c.from_id then c.to_read_at else c.from_read_at end
-  from public.connections c
- where c.id = m.connection_id
-   and m.delivered_at is null
-   and m.created_at <= case when m.sender_id = c.from_id then c.to_read_at else c.from_read_at end;
+-- Messages from before this migration keep both receipts empty. The thread-wide read time can't stand in for
+-- delivered: the app fetches only the newest page, so an older message can sit before the read time without ever
+-- having reached the recipient's client. Their client acknowledges each message as it fetches it.
 
 -- The recipient acknowledges messages they received ('delivered') or had on screen ('seen'). Messages that
 -- aren't theirs to acknowledge are skipped; the answer counts the ones that changed.
@@ -101,7 +95,16 @@ language sql stable security definer set search_path = public as $$
            limit 200) x
 $$;
 
--- thread_messages, same signature, now with each message's receipts.
+-- The chat the caller may read: an accepted match they're in, both of them still members, no block between
+-- them (the same rules as chat_inbox and ack_messages).
+create or replace function public.readable_thread(p_conn uuid) returns uuid
+language sql stable security definer set search_path = public as $$
+  select t.id from my_thread(p_conn) t
+   where t.id is not null and is_member(auth.uid()) and not is_blocked(t.from_id, t.to_id)
+$$;
+
+-- thread_messages, same signature, now with each message's receipts. It reads through readable_thread, which also
+-- asks for the caller's own membership and no block (my_thread alone checks only the other person).
 create or replace function public.thread_messages(p_conn uuid, p_before timestamptz default null, p_limit int default 50) returns jsonb
 language sql stable security definer set search_path = public as $$
   select coalesce(jsonb_agg(jsonb_build_object('id', x.id, 'connection_id', x.connection_id, 'sender_id', x.sender_id,
@@ -109,11 +112,30 @@ language sql stable security definer set search_path = public as $$
                                                'delivered_at', x.delivered_at, 'seen_at', x.seen_at)
                             order by x.created_at), '[]'::jsonb)
     from (select * from messages
-           where connection_id = (my_thread(p_conn)).id
+           where connection_id = readable_thread(p_conn)
            and created_at < coalesce(p_before, 'infinity'::timestamptz)
            order by created_at desc
            limit least(greatest(coalesce(p_limit, 50), 1), 100)) x
 $$;
+
+-- The current receipts of your own messages in one chat, by id (at most 200): after a reconnect the client refreshes
+-- the ticks of older messages it has loaded, whose receipt broadcasts it may have missed.
+create or replace function public.message_receipts(p_conn uuid, p_ids uuid[]) returns jsonb
+language plpgsql stable security definer set search_path = public as $$
+declare
+  me uuid := auth.uid();
+  v_conn uuid;
+begin
+  if me is null then return jsonb_build_object('ok', false, 'state', 'signed_out'); end if;
+  if not is_member(me) then return jsonb_build_object('ok', false, 'state', 'not_member'); end if;
+  if coalesce(cardinality(p_ids), 0) > 200 then return jsonb_build_object('ok', false, 'state', 'too_many'); end if;
+  v_conn := readable_thread(p_conn);
+  if v_conn is null then return jsonb_build_object('ok', false, 'state', 'not_found'); end if;
+  return jsonb_build_object('ok', true, 'state', 'ok', 'receipts', coalesce((
+    select jsonb_agg(jsonb_build_object('id', m.id, 'delivered_at', m.delivered_at, 'seen_at', m.seen_at))
+      from messages m
+     where m.connection_id = v_conn and m.sender_id = me and m.id = any(p_ids)), '[]'::jsonb));
+end $$;
 
 -- ---------------------------------------------------------------------------
 -- typing
@@ -144,8 +166,9 @@ begin
    where chat_typing.at <= now() - interval '2 seconds';
   if not found then return jsonb_build_object('ok', false, 'state', 'slow_down'); end if;
 
+  -- at: the server's time, so the client can drop an event that arrives late or after the message that ended it
   perform notify_user(case when c.from_id = me then c.to_id else c.from_id end, 'typing',
-    jsonb_build_object('connection_id', c.id, 'from', me, 'ttl', 6));
+    jsonb_build_object('connection_id', c.id, 'from', me, 'ttl', 6, 'at', now()));
   return jsonb_build_object('ok', true, 'state', 'sent');
 end $$;
 
@@ -153,14 +176,16 @@ end $$;
 -- grants
 -- ---------------------------------------------------------------------------
 
+revoke execute on function public.readable_thread(uuid) from anon, authenticated, public;
+
 revoke execute on function
   public.ack_messages(uuid[], text), public.chat_inbox(), public.thread_messages(uuid, timestamptz, int),
-  public.send_typing(uuid)
+  public.send_typing(uuid), public.message_receipts(uuid, uuid[])
 from anon, authenticated, public;
 
 grant execute on function
   public.ack_messages(uuid[], text), public.chat_inbox(), public.thread_messages(uuid, timestamptz, int),
-  public.send_typing(uuid)
+  public.send_typing(uuid), public.message_receipts(uuid, uuid[])
 to authenticated;
 
 revoke all on public.chat_typing, public.messages from anon, authenticated;

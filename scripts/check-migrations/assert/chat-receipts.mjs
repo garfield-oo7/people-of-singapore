@@ -1,8 +1,19 @@
 // Chat receipts and typing (parity U6): only the recipient acknowledges a message, acknowledgements
 // never go backwards, and typing reaches only the other person in an accepted, unblocked match, at most
-// once every 2 seconds. Run as the sender, the recipient, an outsider, a blocked and an unmatched member.
+// once every 2 seconds. Run as the sender, the recipient, an outsider, a blocked, an unmatched and a former member.
+
+import { readFileSync, readdirSync } from 'node:fs';
+import { join } from 'node:path';
+
+const MIGRATIONS = join(import.meta.dirname, '../../../supabase/migrations');
+// by suffix, so the merger can renumber the file
+const migration = () => readFileSync(join(MIGRATIONS, readdirSync(MIGRATIONS).find((f) => f.endsWith('_chat_receipts.sql'))), 'utf8');
 
 export default async function chatReceipts(t) {
+  // the upgrade leg's seeded history (and the fresh leg's nothing): no message starts out delivered or seen
+  const [{ n: preset }] = await t.sql(`select count(*)::int as n from public.messages where delivered_at is not null or seen_at is not null`);
+  t.eq(preset, 0, 'no message is delivered or seen before its recipient acknowledges it');
+
   const ana = await t.user({ name: 'Ana Sender' });
   const ben = await t.user({ name: 'Ben Recipient' });
   const cat = await t.user({ name: 'Cat Outsider' });
@@ -90,6 +101,8 @@ export default async function chatReceipts(t) {
   const [typing] = await typings(ben);
   t.eq(typing?.payload.connection_id, conn, 'typing reaches the other person');
   t.eq(typing?.payload.ttl, 6, 'typing carries its expiry');
+  const typedAt = Date.parse(typing?.payload.at);
+  t.ok(Number.isFinite(typedAt) && Math.abs(Date.now() - typedAt) < 60_000, 'typing carries the server time it was sent');
   t.eq(typing?.private, true, 'the typing broadcast is private');
   t.eq((await typings(ana)).length, 0, 'typing never echoes to the typist');
   t.eq((await typings(cat)).length, 0, 'typing never reaches an outsider');
@@ -133,4 +146,71 @@ export default async function chatReceipts(t) {
   t.eq((await t.rpc(gus, 'send_typing', blocked)).state, 'not_found', 'the blocker cannot send typing');
   t.eq((await typings(gus)).length + (await typings(fay)).length, 0, 'no typing crosses a block');
   t.eq(await row(f1), { delivered_at: null, seen_at: null }, 'the blocked message stays unacknowledged');
+
+  // the thread read follows the same rules as the inbox: no thread for either side of a block...
+  t.eq(await t.rpc(gus, 'thread_messages', blocked), [], 'the blocker cannot read the blocked thread');
+  t.eq(await t.rpc(fay, 'thread_messages', blocked), [], 'the blocked member cannot read the thread');
+  // ...nor for a former member whose match is still accepted (moderation hid them)
+  const jo = await t.user({ name: 'Jo Former' });
+  const kim = await t.user({ name: 'Kim Stays' });
+  const kept = await match(jo, kim);
+  const j1 = await say(jo, kept, 'Still there?');
+  t.eq((await t.rpc(jo, 'thread_messages', kept)).map((m) => m.id), [j1], 'a member reads their thread');
+  await t.sql(`update public.profiles set status = 'hidden' where id = $1`, [jo.id]);
+  t.eq(await t.rpc(jo, 'thread_messages', kept), [], 'a former member cannot read their old thread');
+  t.eq(await t.rpc(kim, 'thread_messages', kept), [], 'nor can the other side once they are gone');
+
+  // receipts of your own older messages, for refreshing ticks after a reconnect
+  const rec = await t.rpc(ana, 'message_receipts', conn, [m1, m2, b1]);
+  t.eq(rec.ok, true, 'the sender asks for receipts');
+  t.eq(rec.receipts.map((r) => r.id).sort(), [m1, m2].sort(), 'only the caller’s own messages come back');
+  const r1now = rec.receipts.find((r) => r.id === m1);
+  t.ok(r1now?.delivered_at && r1now?.seen_at, 'with their current receipts');
+  t.eq(Object.keys(r1now ?? {}).sort(), ['delivered_at', 'id', 'seen_at'], 'and nothing else (no body)');
+  t.eq((await t.rpc(ben, 'message_receipts', conn, [m1])).receipts, [], 'the recipient gets nothing for messages they did not send');
+  t.eq((await t.rpc(cat, 'message_receipts', conn, [m1])).state, 'not_found', 'an outsider gets nothing');
+  t.eq((await t.rpc(pen, 'message_receipts', conn, [m1])).state, 'not_member', 'a pending member gets nothing');
+  t.eq((await t.rpc(ana, 'message_receipts', conn, Array.from({ length: 201 }, () => m1))).state, 'too_many', 'at most 200 ids at once');
+  t.eq((await t.rpc(fay, 'message_receipts', blocked, [f1])).state, 'not_found', 'a block stops it');
+  t.eq((await t.rpc(jo, 'message_receipts', kept, [j1])).state, 'not_member', 'a former member gets nothing');
+  t.eq((await t.rpc(dan, 'message_receipts', ended, [e1])).state, 'not_found', 'an ended match gets nothing');
+  t.eq(await t.error('anon', `select public.message_receipts($1, $2)`, [conn, [m1]]), '42501', 'a guest cannot ask for receipts');
+  t.eq(await t.error(ana, `select public.readable_thread($1)`, [conn]), '42501', 'the thread guard is not callable directly');
+
+  // upgrade: a thread the recipient opened before receipts existed. The app fetched the newest 50 of 51 messages
+  // and marked the thread read, so the oldest never reached their client. Re-applying the migration over it must
+  // leave every receipt unset (no backfill from the read time) and change nothing else.
+  const hal = await t.user({ name: 'Hal Upgrade' });
+  const ivy = await t.user({ name: 'Ivy Upgrade' });
+  const old = await match(hal, ivy);
+  await t.sql(
+    `insert into public.messages (connection_id, sender_id, body, created_at)
+     select $1, $2, 'Before receipts ' || n, now() - interval '2 days' + n * interval '1 minute' from generate_series(1, 51) n`,
+    [old, hal.id],
+  );
+  const page = await t.rpc(ivy, 'thread_messages', old, null, 50);
+  t.ok(page.length === 50 && !page.some((m) => m.body === 'Before receipts 1'), 'the recipient fetched the newest 50, not the 51st');
+  await t.rpc(ivy, 'mark_read', old);
+  const [{ read }] = await t.sql(`select to_read_at is not null as read from public.connections where id = $1`, [old]);
+  t.ok(read, 'the thread has a read time');
+  const snapshot = () => t.sql(`select id, delivered_at, seen_at from public.messages order by id`);
+  const before51 = await snapshot();
+  await t.exec(migration());
+  const [unfetched] = await t.sql(`select delivered_at, seen_at from public.messages where connection_id = $1 and body = 'Before receipts 1'`, [old]);
+  t.eq(unfetched, { delivered_at: null, seen_at: null }, 'the unfetched 51st message stays undelivered after the upgrade');
+  const [{ filled }] = await t.sql(`select count(*)::int as filled from public.messages where connection_id = $1 and (delivered_at is not null or seen_at is not null)`, [old]);
+  t.eq(filled, 0, 'no message in the read thread is marked delivered or seen by the upgrade');
+  t.eq(await snapshot(), before51, 're-running the migration changes no receipt');
+  t.eq((await t.rpc(ivy, 'chat_inbox')).length, 51, 'all 51 wait in the inbox for the recipient to acknowledge');
+
+  // deletion: chat_typing rows go with the chat and with the person
+  t.ok((await t.sql(`select 1 from public.chat_typing where connection_id = $1`, [conn])).length > 0, 'the chat has typing rows');
+  await t.sql(`delete from public.connections where id = $1`, [conn]);
+  t.eq(await t.sql(`select 1 from public.chat_typing where connection_id = $1`, [conn]), [], 'deleting a chat deletes its typing rows');
+  const lu = await t.user({ name: 'Lu Leaving' });
+  const mo = await t.user({ name: 'Mo Staying' });
+  const bye = await match(lu, mo);
+  t.eq((await t.rpc(lu, 'send_typing', bye)).state, 'sent', 'a member about to leave types');
+  await t.sql(`delete from auth.users where id = $1`, [lu.id]);
+  t.eq(await t.sql(`select 1 from public.chat_typing where user_id = $1`, [lu.id]), [], 'deleting an account deletes its typing rows');
 }
