@@ -23,6 +23,9 @@ export const eastShutters = new Map<number, string>([
   [89, SG.SIGN_NAVY],
   [91, C.GLASS],
 ])
+// The frontage beside the spawn is 112 Tanjong Pagar Road (OSM building way).
+// The snapshot has no occupant here. Use an unsigned recessed glazed entrance.
+export const SPAWN_SHOP = 172814091
 export const MODERNIST = 172814097
 export const CRAIG_CORNER = 172814173
 // These corner units open onto a different road from their postal address.

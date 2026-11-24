@@ -25,7 +25,7 @@ import { Mural } from './Mural'
 import { TP_OSM } from './osm.generated'
 import { ARC, BUS, TP_SEATS, PARK_TREES, streetRect, GF, HEROES, KOPI_COUNTERS, KOPI_GABLE, KOPI_OPEN, KOPI_TABLES, KOPITIAM, MRT_SIGN, PALMS, PARKED, TERRACE_CARS, PODIUM_PIERS, STONE_TABLES, STOPS, stopPose, inWindow, TP_PORTAL, UF, VOID_COLUMNS, VOID_CORE, VOID_H, ZEBRAS, curb, kerbsAt, type Frontage } from './layout'
 import { HeritageShelter, ModernistFront, ParkedCar, ParkTree, StopPole, StreetPalm } from './Street'
-import { CRAIG_CORNER, MODERNIST } from './overrides'
+import { CRAIG_CORNER, MODERNIST, SPAWN_SHOP } from './overrides'
 import { DebugCam } from '../DebugCam'
 import { SG } from '../palette'
 
@@ -52,7 +52,7 @@ function facadeSpecs(): Map<Frontage, FacadeSpec> {
       wall: f.wall,
       trim: f.trim,
       shutter: f.shutter,
-      front: kopi || f.b.id === CRAIG_CORNER ? 'open' : FRONTS[f.seed % FRONTS.length],
+      front: f.b.id === SPAWN_SHOP ? 'glazed-entry' : kopi || f.b.id === CRAIG_CORNER ? 'open' : FRONTS[f.seed % FRONTS.length],
       sign,
       seed: f.seed,
     })

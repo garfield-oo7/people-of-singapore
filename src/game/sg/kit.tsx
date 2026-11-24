@@ -144,7 +144,7 @@ const tileMat = () => (tiles ??= new THREE.MeshStandardMaterial({ map: tileTex()
 
 // --- the shophouse facade ----------------------------------------------------------------------
 
-export type ShopFront = 'glass' | 'pintu' | 'shutter' | 'open'
+export type ShopFront = 'glass' | 'glazed-entry' | 'pintu' | 'shutter' | 'open'
 
 export type FacadeSpec = {
   late: boolean
@@ -191,14 +191,20 @@ export function ShophouseFacade({ s }: { s: FacadeSpec }) {
   if (s.sign) els.push(<SignBoard key={k++} spec={s.sign} w={Math.min(W - 0.9, 5.6)} h={0.62} p={[W / 2, gf - 0.92, 0.04]} frame={UI.INK_SOFT} depth={0.08} />)
   // shopfront at the back of the five-foot way
   const sf = -arc
-  if (s.front === 'glass') {
+  if (s.front === 'glass' || s.front === 'glazed-entry') {
     els.push(<Box key={k++} s={[W - 0.6, 0.35, 0.12]} p={[W / 2, 3.0, sf + 0.06]} c={UI.INK_SOFT} />)
-    const panes = Math.max(2, Math.round((W - 0.8) / 1.4))
+    const panes = s.front === 'glazed-entry' ? 3 : Math.max(2, Math.round((W - 0.8) / 1.4))
     const pw = (W - 0.8) / panes
     for (let i = 0; i < panes; i++) {
       const cx = 0.4 + (i + 0.5) * pw
       els.push(<GlassPane key={k++} p={[cx, 1.55, sf + 0.02]} w={pw - 0.12} h={2.6} warm={i % 2 === 0} />)
       els.push(<Box key={k++} s={[0.08, 2.75, 0.12]} p={[0.4 + i * pw, 1.55, sf + 0.06]} c={UI.INK_SOFT} />)
+    }
+    if (s.front === 'glazed-entry') {
+      // The centre light is the door. Its head, threshold and pull stand proud of the glazing.
+      els.push(<Box key={k++} s={[pw, 0.10, 0.13]} p={[W / 2, 2.42, sf + 0.08]} c={UI.INK_SOFT} />)
+      els.push(<Box key={k++} s={[pw, 0.10, 0.18]} p={[W / 2, 0.23, sf + 0.08]} c={C.STEEL} />)
+      els.push(<Box key={k++} s={[0.05, 0.52, 0.09]} p={[W / 2 + pw * 0.32, 1.23, sf + 0.15]} c={C.STEEL} />)
     }
   } else if (s.front === 'pintu') {
     // centre doorway with pintu pagar half-doors, barred windows either side
