@@ -474,14 +474,17 @@ export function StoneTable({ p }: { p: V3 }) {
   )
 }
 
-/** Kopitiam marble table with stools. */
-export function KopiTable({ p }: { p: V3 }) {
+/** Round tabletop grill with a suspended extractor and four seats. */
+export function GrillTable({ p }: { p: V3 }) {
   return (
     <group position={p}>
       <Cyl rt={0.04} h={0.74} p={[0, 0.37, 0]} c={C.GRILLE} metal={0.5} rough={0.4} grade={false} />
-      <Cyl rt={0.45} h={0.05} p={[0, 0.76, 0]} c={C.WALL_WHITE} rough={0.35} grade={false} />
+      <Cyl rt={0.45} h={0.05} p={[0, 0.76, 0]} c={C.WOOD} rough={0.35} grade={false} />
+      <Cyl rt={0.23} h={0.025} p={[0, 0.80, 0]} c={C.GRILLE} />
+      <Cyl rt={0.09} rb={0.24} h={0.24} p={[0, 2.30, 0]} c={C.TERRACOTTA} />
+      <Cyl rt={0.075} h={1.35} p={[0, 3.08, 0]} c={C.TERRACOTTA} />
       {KOPI_STOOLS.angles.map((a) => (
-        <Cyl key={a} rt={0.17} h={KOPI_STOOLS.top} p={[Math.sin(a) * KOPI_STOOLS.r, KOPI_STOOLS.top / 2, Math.cos(a) * KOPI_STOOLS.r]} c={a < 2 ? C.SIGN_RED : SG.PERANAKAN_TEAL} rough={0.5} grade={false} />
+        <Cyl key={a} rt={0.17} h={KOPI_STOOLS.top} p={[Math.sin(a) * KOPI_STOOLS.r, KOPI_STOOLS.top / 2, Math.cos(a) * KOPI_STOOLS.r]} c={C.WOOD} rough={0.5} grade={false} />
       ))}
     </group>
   )

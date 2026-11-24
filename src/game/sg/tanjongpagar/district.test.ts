@@ -12,7 +12,7 @@ import { TP_OSM } from './osm.generated'
 import { insidePoly } from '../field'
 import { occupants, marketOccupant } from './shopUnits'
 import { TP_ID } from '.'
-import { BUS, HEROES, KOPI_COUNTERS, KOPI_OPEN, KOPITIAM, SHOPHOUSES, STOPS, TP_SEATS, behind, curb, inWindow, stopPose } from './layout'
+import { BUS, HEROES, BANQUETTES, DINING_DEPTH, BBQ_CORNER, SHOPHOUSES, STOPS, TP_SEATS, behind, curb, inWindow, stopPose } from './layout'
 
 const parkBenches = TP_SEATS.filter(s => s.parkBench)
 const tp = getDistrict(TP_ID)
@@ -21,8 +21,10 @@ active.def = tp
 const blocked = (x: number, z: number) => tp.colliders.some((b) => b.min[1] < 1.6 && b.max[1] > 0.3 && x > b.min[0] && x < b.max[0] && z > b.min[2] && z < b.max[2])
 
 describe('Tanjong Pagar', () => {
-  it('leaves the Craig corner unnamed and identifies the market by its building way', () => {
-    expect(occupants.get(String(KOPITIAM.b.id))).toBeNull()
+  it('places Guiga at 134 Tanjong Pagar Road and the market at Block 6', () => {
+    expect(occupants.get(String(BBQ_CORNER.b.id))?.place.name).toBe('Guiga Korean BBQ')
+    expect(occupants.get('172814100')?.place.name).toBe('Buko Nero')
+    for (const wrong of ['172814110', '172814101', '172814535']) expect(occupants.get(wrong)).toBeNull()
     expect(marketOccupant?.place.id).toBe('osm:w171975666')
     expect(marketOccupant?.place.name).toBe('Tanjong Pagar Market And Food Centre')
   })
@@ -32,11 +34,11 @@ describe('Tanjong Pagar', () => {
     expect(HEROES.length).toBeGreaterThan(30)
   })
 
-  it('puts the narrow front of 101 on Tanjong Pagar Road and keeps the kopitiam open to Craig Road', () => {
+  it('puts the narrow front of 101 on Tanjong Pagar Road and keeps the barbecue restaurant open to Craig Road', () => {
     const front = HEROES.find(f => f.b.street === 'Tanjong Pagar Road' && f.b.no === '101')!
     expect(front.width).toBeLessThan(6)
     expect(front.out[0]).toBeLessThan(-0.95)
-    expect(KOPITIAM.out[1]).toBeGreaterThan(0.95)
+    expect(BBQ_CORNER.out[1]).toBeGreaterThan(0.95)
   })
 
   it('places both stops on their own kerb and a bench only at the heritage shelter', () => {
@@ -59,15 +61,15 @@ describe('Tanjong Pagar', () => {
     for (const place of places) expect(standPoint(place, tp.colliders)).not.toBeNull()
   })
 
-  it('keeps a standing player in front of the solid stall counters', () => {
-    const { o, ux, out } = KOPITIAM
-    for (const { along, depth } of KOPI_COUNTERS) {
-      const back = KOPI_OPEN - depth / 2
+  it('keeps a standing player in front of the rear banquettes', () => {
+    const { o, ux, out } = BBQ_CORNER
+    for (const { along, depth } of BANQUETTES) {
+      const back = DINING_DEPTH - depth / 2
       expect(blocked(o[0] + ux[0] * along - out[0] * back, o[1] + ux[1] * along - out[1] * back)).toBe(true)
     }
-    for (const place of TP_SEATS.flatMap(placesOn).filter(p => insidePoly(p.x, p.z, KOPITIAM.b.poly))) {
+    for (const place of TP_SEATS.flatMap(placesOn).filter(p => insidePoly(p.x, p.z, BBQ_CORNER.b.poly))) {
       const point = standPoint(place, tp.colliders)!
-      expect(behind(KOPITIAM, ...point) + BODY_R).toBeLessThan(KOPI_OPEN - KOPI_COUNTERS[0].depth)
+      expect(behind(BBQ_CORNER, ...point) + BODY_R).toBeLessThan(DINING_DEPTH - BANQUETTES[0].depth)
     }
   })
 
@@ -97,7 +99,7 @@ describe('Tanjong Pagar', () => {
   })
 
   it('keeps you out of the buildings but lets you walk the five-foot way', () => {
-    const f = HEROES.find((h) => h.out[0] > 0.5 && h.width > 3 && h !== KOPITIAM)!
+    const f = HEROES.find((h) => h.out[0] > 0.5 && h.width > 3 && h !== BBQ_CORNER)!
     const at = (u: number, d: number) => [f.o[0] + f.ux[0] * u - f.out[0] * d, f.o[1] + f.ux[1] * u - f.out[1] * d] as const
     const [ix, iz] = at(f.width / 2, f.depth - 2)
     expect(blocked(ix, iz)).toBe(true)
@@ -144,7 +146,7 @@ describe('Tanjong Pagar', () => {
   })
 
   it('pushes a walker out of a wall', () => {
-    const f = HEROES.find((h) => h !== KOPITIAM && h.depth > 8)!
+    const f = HEROES.find((h) => h !== BBQ_CORNER && h.depth > 8)!
     // just inside the shopfront, behind the five-foot way
     const p = { x: f.o[0] - f.out[0] * 2.4 + f.ux[0] * (f.width / 2), y: 0.15, z: f.o[1] - f.out[1] * 2.4 + f.ux[1] * (f.width / 2) }
     const v = { ...p, set() {} } as unknown as import('three').Vector3
