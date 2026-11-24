@@ -1,9 +1,10 @@
 import { registerDistrict } from '../../districts/active'
-import { benches, bounds, colliders, kiosk, plazaHeight, portal, spawn, trees } from './layout'
+import { MB_SEATS, benches, bounds, colliders, kiosk, plazaHeight, portal, spawn, trees } from './layout'
 
 registerDistrict({
   id: 'marinabay',
   bounds,
+  seats: MB_SEATS,
   spawn,
   portal,
   arrival: spawn,
@@ -13,7 +14,7 @@ registerDistrict({
   area: 'WATERFRONT PROMENADE',
   landmarks: [
     { ...portal, r: 5, label: 'PORTAL PLAZA' },
-    { ...kiosk, r: 9, label: 'TIDE & TAMARIND' },
+    { ...kiosk, r: 9, label: 'PROMENADE KIOSK' },
     { x: 6, z: 2, r: 14, label: 'MERLION PARK' },
     { x: 26, z: -22, r: 15, label: 'BAY LOOKOUT' },
     { x: -4, z: -24, r: 9, label: 'JUBILEE BRIDGE' },
@@ -48,8 +49,8 @@ registerDistrict({
       ],
     },
     'mb-kiosk': {
-      label: 'TIDE & TAMARIND',
-      blurb: 'Lime soda in the shade by the kiosk',
+      label: 'PROMENADE KIOSK',
+      blurb: 'In the shade by the promenade',
       slots: [
         [1, 31, 1.2],
         [2, 28, 1.4],

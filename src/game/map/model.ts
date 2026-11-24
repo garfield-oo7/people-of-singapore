@@ -41,13 +41,12 @@ export const inRect = (w: WalkRect, x: number, z: number) => x >= w.minX && x <=
 const grow = (w: WalkRect, d: number): Box => ({ x0: w.minX - d, x1: w.maxX + d, z0: w.minZ - d, z1: w.maxZ + d })
 
 /** What the map draws: the walkable window plus REACH. Nothing outside it is drawn or listed. */
-export const reachBox = (walk: WalkRect): Box => grow(walk, REACH)
+export const reachBox = (walk: WalkRect, metres = REACH): Box => grow(walk, metres)
 
 export const inBox = (b: Box, x: number, z: number) => x >= b.x0 && x <= b.x1 && z >= b.z0 && z <= b.z1
 
 /** The district's places and its portal as pins, the portal first. Places past the reach are dropped. */
-export function pinsOf(places: readonly MapPlace[], portal: { x: number; z: number }, walk: WalkRect, canWalk: (place: MapPlace) => boolean): Pin[] {
-  const reach = reachBox(walk)
+export function pinsOf(places: readonly MapPlace[], portal: { x: number; z: number }, walk: WalkRect, canWalk: (place: MapPlace) => boolean, reach = reachBox(walk)): Pin[] {
   const pins: Pin[] = [{ id: 'portal', label: 'PORTAL', kind: 'portal', x: portal.x, z: portal.z, rank: Infinity, walkable: true, place: null }]
   for (const p of places) {
     if (!inBox(reach, p.x, p.z)) continue

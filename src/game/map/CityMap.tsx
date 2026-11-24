@@ -87,7 +87,7 @@ function MapCard() {
   const route = useRoute()
   const info = districtInfo(district)
   const geom = useMemo(() => geomOf(district), [district])
-  const pins = useMemo(() => pinsOf(mapPlaces(district), geom.portal, geom.walk, walkable), [district, geom])
+  const pins = useMemo(() => pinsOf(mapPlaces(district), geom.portal, geom.walk, walkable, geom.reach), [district, geom])
   const box = useMemo(() => regionBox(geom.walk, pins), [geom, pins])
 
   const stage = useRef<HTMLDivElement>(null)

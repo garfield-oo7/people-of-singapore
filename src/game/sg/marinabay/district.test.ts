@@ -2,7 +2,8 @@ import { describe, expect, it, vi } from 'vitest'
 
 vi.mock('@shared/net/config', () => import('../../../../shared/net/config'))
 import { active, getDistrict } from '../../districts/active'
-import { findPath } from '../../nav'
+import { placesOn, standPoint } from '../../sit/places'
+import { findPath, reachable } from '../../nav'
 import { FOUNTAIN, isWater, nearShore } from './layout'
 import { contours, islands, ringArea } from '../field'
 import { MB_OSM } from './osm.generated'
@@ -29,6 +30,18 @@ describe('Merlion Park', () => {
     expect(blocked(...FOUNTAIN)).toBe(true)
     expect(isWater(-6, -32)).toBe(false)
     expect(blocked(-6.1, -32.2)).toBe(false)
+  })
+  it('lets a visitor stand up from every waterfront seat and reach the fountain', () => {
+    active.def = district
+    for (const place of district.seats!.flatMap(placesOn)) {
+      const stand = standPoint(place, district.colliders)
+      expect(stand, JSON.stringify(place)).not.toBeNull()
+      expect(blocked(...stand!)).toBe(false)
+      expect(isWater(...stand!)).toBe(false)
+      expect(findPath(district.spawn.x, district.spawn.z, ...stand!)).not.toBeNull()
+    }
+    expect(reachable('marinabay', ...FOUNTAIN)).toBe(true)
+    expect(reachable('marinabay', 698, 343)).toBe(false)
   })
   it('has clear paths from the arrival to the portal and every resident slot', () => {
     active.def = district

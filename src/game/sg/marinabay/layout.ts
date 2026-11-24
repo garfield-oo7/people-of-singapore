@@ -1,3 +1,5 @@
+import type { Seat } from '../../sit/seat'
+import { seatBlocks } from '../../sit/places'
 import { BOUNDS } from '@shared/net/config'
 import { portalColliders, type AABB } from '../../layout'
 import { shoreField } from './shore'
@@ -35,6 +37,16 @@ export const benches: Pt[] = [
   [-14, -6],
   [-1, 19],
   [-30, 14],
+]
+// Two granite sitting ledges on the upper promenade tread, facing the reservoir.
+export const stepSeats: Seat[] = [
+  { x: 6.9, z: 8.0, h: 0.30, yaw: Math.PI / 2, w: 1.2 },
+  { x: 5.8, z: -5.0, h: 0.30, yaw: Math.PI / 2, w: 1.2 },
+]
+export const MB_SEATS: Seat[] = [
+  ...benches.map(([x, z]) => ({ x, z, h: 0.545, yaw: Math.PI / 2, w: 2.4 })),
+  ...stepSeats,
+  ...trees.slice(0, 3).map(([x, z]) => ({ x: x + 1.73, z, h: 0.43, yaw: Math.PI / 2, w: 0.6 })),
 ]
 export const parkSign: Pt = [6.4, -12.4]
 export const waterY = -2.3
@@ -97,5 +109,6 @@ export function colliders() {
   out.push(box(...FOUNTAIN, 6.55, 4.5, 9.2), box(...CUB, 3.48, 3.48, 2.06), box(kiosk.x, kiosk.z, 4.1, 7.2, 3.7), box(...parkSign, 0.65, 3.5, 1.9))
   trees.forEach(([x, z]) => out.push(box(x, z, 0.8, 0.8, 3.5)))
   benches.forEach(([x, z]) => out.push(box(x, z, 0.85, 2.8, 0.9)))
+  out.push(...seatBlocks(MB_SEATS, () => 0))
   return out
 }

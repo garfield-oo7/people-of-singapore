@@ -13,7 +13,7 @@ import { contours, islands } from '../field'
 import { shoreField } from './shore'
 import { cap, Geo, ribbon, walls } from '../build'
 import { MB_OSM } from './osm.generated'
-import { benches, FOUNTAIN, kiosk, nearShore, stepZone, STEP_H, STEP_N, STEP_W, parkSign, railSegments, trees, WATER, waterY } from './layout'
+import { benches, FOUNTAIN, kiosk, nearShore, stepSeats, plazaHeight, stepZone, STEP_H, STEP_N, STEP_W, parkSign, railSegments, trees, WATER, waterY } from './layout'
 import { Sculpture } from './sculpt'
 import type { Pt } from '../osm'
 
@@ -161,14 +161,6 @@ function Kiosk() {
           c={i % 2 ? MB.canopy : C.WALL_BUTTER}
         />
       ))}
-      <SignBoard
-        spec={{ en: 'TIDE & TAMARIND', sub: 'LIME SODA  ·  TEH  ·  KOPI', bg: MB.kioskSign, fg: MB.kioskText }}
-        w={4.35}
-        h={0.83}
-        p={[-2.01, 3.37, 0]}
-        r={[0, -Math.PI / 2, 0]}
-        frame={C.WOOD}
-      />
       {[-1.8, -1.25, 1.7].map((z, i) => (
         <Cyl key={z} rt={0.185} h={0.47} p={[-2.14, 1.42, z]} c={[C.TERRACOTTA, C.WALL_BUTTER, C.WALL_MINT][i]} />
       ))}
@@ -213,6 +205,7 @@ export function Promenade() {
         <meshStandardMaterial vertexColors roughness={0.39} metalness={0.48} />
       </mesh>
       <StaticMerge>
+        {stepSeats.map(seat => <Box key={seat.z} s={[0.58, seat.h, seat.w]} p={[seat.x, plazaHeight(seat.x, seat.z) + seat.h / 2, seat.z]} c={MB.treadLight} />)}
         <Kiosk />
         {benches.map((p, i) => (
           <Bench key={i} p={p} />
