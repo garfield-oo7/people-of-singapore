@@ -113,6 +113,8 @@ type Access = {
   signin: SigninState
   /** Open the flow straight on the sign-in screen (from the pause menu). */
   signinNext: boolean
+  /** Opened by Edit on your profile: the profile editor, even for an applicant with a pending profile. */
+  editing: boolean
   /** Called when "Become visible" opens. Members skip the gate entirely. */
   open: (member: boolean) => void
   choose: (path: Path) => void
@@ -154,10 +156,11 @@ export const useAccess = create<Access>((set, get) => ({
   resend: false,
   signin: 'idle',
   signinNext: false,
+  editing: false,
 
   open: (member) => {
-    const { status, linkCode, signinNext } = get()
-    if (member) return set({ stage: 'steps', path: null, result: null, signinNext: false })
+    const { status, linkCode, signinNext, editing } = get()
+    if (member || editing) return set({ stage: 'steps', path: null, result: null, signinNext: false })
     if (signinNext) return set({ stage: 'signin', path: null, result: null, signin: 'idle', signinNext: false })
     // an application in flight shows its status instead of the gate
     if (status === 'applied') return set({ stage: 'result', result: 'saved' })
@@ -288,7 +291,11 @@ export const useAccess = create<Access>((set, get) => ({
       return
     }
     // free for now (src/lib/apply.ts): sent straight to review
-    if (body.status === 'under_review') return set({ paying: false, stage: 'result', result: 'review', status: 'review', resend: false })
+    if (body.status === 'under_review') {
+      // checkout keeps the application's date: an old saved draft still needs sending again, so read it back
+      set({ paying: false, stage: 'result', result: 'review', status: 'review' })
+      return get().loadApplication()
+    }
     if (body.error === 'already_paid') {
       set({ paying: false })
       return get().loadApplication()

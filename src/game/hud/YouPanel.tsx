@@ -7,6 +7,7 @@ import { useNet } from '../net/useNet'
 import { getCharacter } from '../characters/roster'
 import { isTyping, requestLook } from '../player/input'
 import { useGame } from '../store'
+import { useAccess } from '../access'
 import { useCanSetStatus } from './StatusEditor'
 
 // THE YOU PANEL — one panel, three tabs: PROFILE (V) · STATUS (N) · INVITES (I).
@@ -123,6 +124,7 @@ function edit(step: number) {
   const ob = useOnboarding.getState()
   ob.fromProfile()
   ob.setStep(step)
+  useAccess.setState({ editing: true })
   useGame.getState().startCreate()
 }
 

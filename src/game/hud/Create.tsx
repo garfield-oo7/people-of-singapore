@@ -706,7 +706,9 @@ export function Create() {
   const path = useAccess((s) => s.path);
   const codeState = useAccess((s) => s.codeState);
   const accessStatus = useAccess((s) => s.status);
-  const member = isMember(useDirectory((s) => s.me), accessStatus);
+  const editing = useAccess((s) => s.editing);
+  // Edit on your profile saves the profile, even for an applicant with a pending one
+  const member = isMember(useDirectory((s) => s.me), accessStatus) || editing;
   const signedIn = useDirectory((s) => !!s.userId);
   const panel = useRef<HTMLDivElement>(null);
   const [sel, setSel] = useState(0);
@@ -743,6 +745,8 @@ export function Create() {
     useAccess.getState().open(isMember(useDirectory.getState().me, useAccess.getState().status));
     setSel(0);
     setSigninEmail(useOnboarding.getState().draft.email);
+    // the edit intent lasts while this panel is open
+    return () => useAccess.setState({ editing: false });
   }, [phase]);
 
   // the emailed code signed this tab in while the panel waits on "check your email":
