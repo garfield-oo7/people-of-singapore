@@ -55,6 +55,16 @@ describe('walkable', () => {
     expect(Math.hypot(x - tower.x, z - tower.z)).toBeLessThanOrEqual(30)
   })
 
+  it('offers the expanded Raffles Market Street corner through the map and travel controller', () => {
+    const [x, z] = raffles.spots['raffles-market-corner'].slots[0]
+    const place = at('raffles', x, z, 'Malacca corner')
+    const pin = pinsOf([place], raffles.portal, WALK_RECT.raffles, walkable)[1]
+    expect(reachable('raffles', x, z)).toBe(true)
+    expect(targetOf(pin)).toEqual({ kind: 'place', place })
+    const stop = approach('raffles', x, z)!
+    expect(findPath(raffles.spawn.x, raffles.spawn.z, ...stop)).not.toBeNull()
+  })
+
   it('keeps all three Duxton Hill places on the map without a walk-to across the terrace backs', () => {
     const tp = getDistrict('tanjongpagar')
     const names = ['Sago house', '10 Design', 'Latteria']

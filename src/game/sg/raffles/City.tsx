@@ -6,8 +6,11 @@ import { lights } from '../../materials'
 import type { OsmBuilding, Pt } from '../osm'
 import { RAFFLES_OSM } from './osm.generated'
 import { buildings, foot, lobbyOutline, pavilionIds, porticoColumns } from './layout'
+import { streetLamps } from './streets'
+import { southernSkyline } from './southernSkyline'
 import { R } from './palette'
-import { chevronCrownEastLimit, northeastSetbacks, republicGraniteTop, towerOverrides, westPodium } from './overrides'
+import { addFrontage, addStreets, chuliaPiers, marketArcadeFins } from './streetMesh'
+import { chevronCrownEastLimit, chuliaPodium, northeastSetbacks, republicGraniteTop, towerOverrides, westPodium } from './overrides'
 
 const { areas, roads } = RAFFLES_OSM
 /** Boat Quay's shophouse row on the river */
@@ -65,6 +68,13 @@ function curtainWall() {
             diffuseColor.rgb=mix(vColor.rgb,vColor.rgb*vec3(.33,.49,.40)*slat,shutter);
             lit=0.;
           }
+        }
+        if(abs(skin-8.)<.25) lit=1.;
+        if(night>0. && world.y<7.) {
+          float streetLight=0.;
+          ${streetLamps.map(([x,z]) => `streetLight=max(streetLight,1.-smoothstep(1.,10.,distance(world.xz,vec2(${x.toFixed(1)},${z.toFixed(1)}))));`).join('\n')}
+          lit+=streetLight*.21*(1.-world.y/8.);
+          if(abs(skin-9.)<.25) lit+=.27;
         }`,
       )
       .replace(
@@ -149,7 +159,7 @@ const pastel = R.QUAY_PASTEL
 function makeCity() {
   const batches = new Map<string, Faces>()
   const terrain = new Faces()
-  for (const b of buildings) {
+  for (const b of [...buildings, ...southernSkyline]) {
     if (pavilionIds.includes(b.id)) continue
     const p = b.poly,
       quay = onQuay(b),
@@ -191,14 +201,34 @@ function makeCity() {
     const trim = color.clone().multiplyScalar(1.12)
     const wallTop = Math.max(bottom, top - (quay ? 1.7 : 0.55))
     let upper = ring
-    if (override?.finish === 'granite') {
+    if (b.id === 1157548671) {
+      // CapitaLand's design fact sheet gives the City Room opening as 18 m.
+      const lobby = inset(0.55)
+      band(lobby, lobby, bottom, 18, new THREE.Color(R.LOBBY_GLASS), true)
+      band(ring, ring, 18, wallTop, color, true)
+      batch.cap(ring, 18, trim, 'down')
+      marketArcadeFins(batch, ring)
+    } else if (b.id === chuliaPodium.id) {
+      const lobby = inset(chuliaPodium.insetScale)
+      band(lobby, lobby, 0, chuliaPodium.height, new THREE.Color(R.DARK_GLASS), true)
+      batch.cap(ring, chuliaPodium.height, trim, 'down')
+      band(ring, ring, chuliaPodium.height, wallTop, color, true)
+      chuliaPiers(batch, ring)
+    } else if (override?.finish === 'granite') {
       band(ring, ring, bottom, republicGraniteTop, new THREE.Color(R.ROSE_GRANITE), true)
       upper = inset(0.9)
       band(ring, upper, republicGraniteTop, wallTop, color, true)
     } else {
       band(ring, ring, bottom, wallTop, color, true)
     }
-    if (northeastSetbacks.has(b.id)) batch.cap(ring, bottom, trim, 'down')
+    if (northeastSetbacks.has(b.id)) {
+      batch.cap(ring, bottom, new THREE.Color(R.ALUMINIUM), 'down')
+      if (b.id === 580002801) {
+        // Glazed return below the projecting 77 m floor, recessed towards the support.
+        const shoulder = inset(0.87)
+        band(shoulder, ring, bottom - 7.9, bottom, new THREE.Color(R.BLUE_GLASS), true)
+      }
+    }
     if (override?.finish === 'bands') {
       // The curved west end continues down to a recessed glass rotunda.
       batch.cap(ring, bottom, trim, 'down')
@@ -281,6 +311,7 @@ function makeCity() {
         band(awning, awning, 3.9, 4.2, trim)
       }
     }
+    addFrontage(batch, b, ring)
     if (quay) {
       batch.pitchedRoof(ring, wallTop, top, new THREE.Color(R.QUAY_ROOF))
     } else {
@@ -305,6 +336,7 @@ function makeCity() {
       terrain.tri([ex + dx, y, ez + dz], [x - dx, y, z - dz], [ex - dx, y, ez - dz], c)
     }
   }
+  addStreets(terrain)
   return [...batches.values(), terrain].map((batch) => batch.geometry())
 }
 export function City() {

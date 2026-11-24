@@ -6,7 +6,7 @@ vi.mock('@shared/net/config', () => import('../../../../shared/net/config'))
 import { active, getDistrict } from '../../districts/active'
 import { BODY_R, placesOn, standPoint } from '../../sit/places'
 import { buildWalkGrid, findPath } from '../../nav'
-import { nearbyColliders, resolveCircle } from '../../player/collision'
+import { nearbyColliderIds, resolveCircle } from '../../player/collision'
 import { WALK_RECT } from '../../../../shared/net/config'
 import { TP_OSM } from './osm.generated'
 import { insidePoly } from '../field'
@@ -142,7 +142,7 @@ describe('Tanjong Pagar', () => {
     const grid = buildWalkGrid(tp)
     let peak = 0
     for (let x=grid.x; x<=grid.maxX; x+=6) for (let z=grid.z; z<=grid.maxZ; z+=6)
-      peak = Math.max(peak, nearbyColliders(tp.colliders,x,z,8).length)
+      peak = Math.max(peak, nearbyColliderIds(tp.colliders,x,z).length)
     expect(peak).toBeLessThan(900)
   })
 })

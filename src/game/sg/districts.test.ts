@@ -4,10 +4,9 @@ import { describe, expect, it, vi } from 'vitest'
 vi.mock('@/lib/palette', () => import('../../lib/palette'))
 vi.mock('@shared/net/config', () => import('../../../shared/net/config'))
 import '../districts'
-import { active, getDistrict, type DistrictDef } from '../districts/active'
+import { active, getDistrict, walkRectOf, type DistrictDef } from '../districts/active'
 import type { DistrictId } from '../districts/registry'
-import { inWalk } from '../../../shared/net/config'
-import { findPath } from '../nav'
+import { buildWalkGrid, findPath, NAV_CELL } from '../nav'
 import { placesIn, standOf } from '../sit/occupancy'
 import { BODY_R, touches } from '../sit/places'
 
@@ -55,7 +54,8 @@ function walkOut(d: DistrictDef, x: number, z: number): [number, number][] {
 
 describe.each(['tanjongpagar', 'raffles'] as DistrictId[])('%s', (id) => {
   const d = getDistrict(id)
-  const inside = (x: number, z: number) => inWalk(d.id, x, z, -0.5)
+  const r = walkRectOf(d)
+  const inside = (x: number, z: number) => x > r.minX + 0.5 && x < r.maxX - 0.5 && z > r.minZ + 0.5 && z < r.maxZ - 0.5
   const places = [
     ['spawn', d.spawn.x, d.spawn.z],
     ['arrival', d.arrival.x, d.arrival.z],
@@ -63,9 +63,9 @@ describe.each(['tanjongpagar', 'raffles'] as DistrictId[])('%s', (id) => {
     ...Object.entries(d.spots).flatMap(([spot, s]) => s.slots.map(([x, z], i) => [`${spot} ${i}`, x, z])),
   ] as [string, number, number][]
 
-  it('puts every place people stand inside the walkable rectangle and clear of every collider', () => {
+  it('puts every place people stand inside the walkable square and clear of every collider', () => {
     for (const [name, x, z] of places) {
-      expect(inside(x, z), `${name} (${x.toFixed(1)}, ${z.toFixed(1)}) is outside the rectangle`).toBe(true)
+      expect(inside(x, z), `${name} (${x.toFixed(1)}, ${z.toFixed(1)}) is outside the square`).toBe(true)
       expect(blocked(d, x, z), `${name} (${x.toFixed(1)}, ${z.toFixed(1)}) touches a collider`).toBe(false)
     }
   })
@@ -98,7 +98,7 @@ describe.each(['tanjongpagar', 'raffles'] as DistrictId[])('%s', (id) => {
       const stand = standOf(p)
       expect(stand, `${at} has nowhere clear to stand up to`).not.toBeNull()
       const [x, z] = stand!
-      expect(inside(x, z), `${at}: its stand point is outside the rectangle`).toBe(true)
+      expect(inside(x, z), `${at}: its stand point is outside the square`).toBe(true)
       const out = walkOut(d, x, z)
       expect(out.length, `${at} is boxed in: you can't walk 3 m away from where you'd stand`).toBeGreaterThan(0)
       // the open ground round it joins the street: some way out is on the route grid from the spawn
@@ -123,4 +123,40 @@ describe.each(['tanjongpagar', 'raffles'] as DistrictId[])('%s', (id) => {
     const labels = [...d.landmarks.map((l) => l.label), ...Object.values(d.spots).flatMap((s) => [s.label, s.blurb])].join(' | ').toUpperCase()
     for (const banned of BANNED) expect(` ${labels} `).not.toMatch(new RegExp(`[^A-Z]${banned}[^A-Z]`))
   })
+})
+
+it('connects the complete Raffles walkable floor to spawn and reaches each street boundary', () => {
+  const d = getDistrict('raffles')
+  const g = buildWalkGrid(d)
+  const r = walkRectOf(d)
+  const start = Math.floor((d.spawn.z - r.minZ) / NAV_CELL) * g.cols + Math.floor((d.spawn.x - r.minX) / NAV_CELL)
+  expect(g.cells[start]).toBe(0)
+  // Raffles has no closed pockets. Include isolated open floor in the expected flood count.
+  const floor = g.cells.reduce((n, occupied) => n + Number(occupied !== 1), 0)
+  const queue = [start]
+  g.cells[start] = 2
+  const edges = new Set<string>()
+  for (let k = 0; k < queue.length; k++) {
+    const x = queue[k] % g.cols
+    const z = Math.floor(queue[k] / g.cols)
+    if (x === 0) edges.add('west')
+    if (z === 0) edges.add('north')
+    if (x === g.cols - 1) edges.add('east')
+    if (z === g.rows - 1) edges.add('south')
+    for (const [i, j] of [
+      [x - 1, z],
+      [x + 1, z],
+      [x, z - 1],
+      [x, z + 1],
+    ]) {
+      if (i < 0 || i >= g.cols || j < 0 || j >= g.rows) continue
+      const cell = j * g.cols + i
+      if (g.cells[cell]) continue
+      g.cells[cell] = 2
+      queue.push(cell)
+    }
+  }
+  expect(queue.length).toBe(floor)
+  expect(edges.size).toBe(4)
+  expect(Object.keys(d.spots)).toHaveLength(12)
 })

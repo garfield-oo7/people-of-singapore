@@ -25,17 +25,12 @@ export const INTEREST_DROP_R = 44
 export const ROOM_CAP = 150
 export const ROOM_HARD_CAP = 160
 
-/** Half-size of each district's walkable square, m. The game keeps the player inside it; the room rejects moves outside it. */
+/** Legacy square half-sizes, in metres. */
 export const BOUNDS: Record<RoomDistrict, number> = { tanjongpagar: 56, raffles: 46 }
 
-/**
- * A district's walkable window in its local frame, m. Districts are growing to the live sites' scale with
- * rectangles that are off-centre from spawn (research: Raffles 165 x 170 m, Tanjong Pagar 186 x 296 m), so new
- * code asks this, not BOUNDS. For now every window is BOUNDS' square; BOUNDS goes when the windows change.
- */
+/** Walking and network limits in the district's local frame, in metres. */
 export type WalkRect = { readonly minX: number; readonly maxX: number; readonly minZ: number; readonly maxZ: number }
-const square = (h: number): WalkRect => ({ minX: -h, maxX: h, minZ: -h, maxZ: h })
-export const WALK_RECT: Record<RoomDistrict, WalkRect> = { tanjongpagar: { minX: -96, maxX: 90, minZ: -152, maxZ: 144 }, raffles: square(BOUNDS.raffles) }
+export const WALK_RECT: Record<RoomDistrict, WalkRect> = { tanjongpagar: { minX: -96, maxX: 90, minZ: -152, maxZ: 144 }, raffles: { minX: -130, maxX: 35, minZ: -90, maxZ: 80 } }
 
 /** True when (x, z) lies inside the district's walkable window, grown by `pad` m on every side. */
 export const inWalk = (district: RoomDistrict, x: number, z: number, pad = 0) => {
