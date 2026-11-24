@@ -3,7 +3,7 @@
 import './goal.css'
 import { useEffect, useRef, useState } from 'react'
 import { useDirectory } from '../people/directory'
-import { activeStatus, useMyStatus, type Status } from '../status'
+import { activeStatus, useExpiryTick, useMyStatus, type Status } from '../status'
 import { useGame } from '../store'
 import { useMap } from '../map/state'
 import { useNet } from '../net/useNet'
@@ -12,17 +12,16 @@ import { openYou } from './YouPanel'
 
 // ADD YOUR GOAL: a member with no goal, or one that ran out, is asked for one, with the live cities' timing and copy.
 // A callout rises over your own tag (bottom right, the tag that opens the You panel and then shows the goal) a moment
-// after you arrive, shrinks to a pill after a while (or on LATER) and stays as the pill; setting a goal turns it into
-// a short "You're on the map" and it goes. Only over the plain street.
+// after you arrive, shrinks to a pill after a while (or on LATER) and stays as the pill; once the server has your goal
+// it turns into a short "You're on the map" and goes. Only over the plain street: its clocks stop while a panel or
+// the map covers it, so the card is never spent unseen.
 
-/** wait → full → pill (✕ or time) · goal set: full/pill → done → gone · goal gone again: gone/done → pill */
+/** wait → full → pill (LATER or time) · goal saved: full/pill → done → gone · no longer a member: gone · goal gone again: gone/done → pill */
 type Mode = 'wait' | 'full' | 'pill' | 'done' | 'gone'
 
 const CARD_AFTER_MS = 3500
 const PILL_AFTER_MS = 8500
 const DONE_FOR_MS = 2400
-/** an expiry passes while you stand still: look again this often */
-const RECHECK_MS = 30_000
 
 /** The card drops in once a session; after that the nudge comes back as the pill. */
 let cardShown = false
@@ -35,13 +34,11 @@ export function goalNeed(member: boolean, saved: Status | null, now = Date.now()
 
 export function GoalNudge() {
   const member = useDirectory((s) => s.me?.status === 'approved')
-  const saved = useMyStatus((s) => s.status)
-  const [now, setNow] = useState(() => Date.now())
-  useEffect(() => {
-    const id = setInterval(() => setNow(Date.now()), RECHECK_MS)
-    return () => clearInterval(id)
-  }, [])
-  const need = goalNeed(member, saved, now)
+  // what the server has, not the goal shown while a save is out: a save that fails must not say you're on the map
+  const saved = useMyStatus((s) => s.confirmed)
+  const saving = useMyStatus((s) => s.saving)
+  useExpiryTick(saved?.expiresAt)
+  const need = goalNeed(member, saved)
 
   const street = useGame(
     (s) =>
@@ -64,19 +61,17 @@ export function GoalNudge() {
   const [mode, setMode] = useState<Mode>(cardShown ? 'pill' : 'wait')
 
   useEffect(() => {
-    if (!need || mode !== 'wait') return
-    const id = setTimeout(() => {
-      cardShown = true
-      setMode('full')
-    }, CARD_AFTER_MS)
+    if (!need || mode !== 'wait' || !free) return
+    const id = setTimeout(() => setMode('full'), CARD_AFTER_MS)
     return () => clearTimeout(id)
-  }, [need, mode])
+  }, [need, mode, free])
 
   useEffect(() => {
-    if (mode !== 'full') return
+    if (mode !== 'full' || !need || !free) return
+    cardShown = true
     const id = setTimeout(() => setMode('pill'), PILL_AFTER_MS)
     return () => clearTimeout(id)
-  }, [mode])
+  }, [mode, need, free])
 
   useEffect(() => {
     if (mode !== 'done') return
@@ -84,16 +79,16 @@ export function GoalNudge() {
     return () => clearTimeout(id)
   }, [mode])
 
-  // a goal was set (or ran out again) since the last render
+  // the server took a goal, you stopped being a member, or the goal ran out again, since the last render
   const had = useRef(!!need)
   useEffect(() => {
     const before = had.current
     had.current = !!need
-    if (before && !need) setMode((m) => (m === 'full' || m === 'pill' ? 'done' : m))
+    if (before && !need) setMode((m) => (m === 'full' || m === 'pill' ? (member ? 'done' : 'gone') : m))
     else if (!before && need) setMode((m) => (m === 'gone' || m === 'done' ? 'pill' : m))
-  }, [need])
+  }, [need, member])
 
-  if (!free || mode === 'wait' || mode === 'gone' || (!need && mode !== 'done')) return null
+  if (!free || saving || mode === 'wait' || mode === 'gone' || (!need && mode !== 'done')) return null
 
   const open = () => openYou('status')
   const key = !isTouch && <span className="keycap">N</span>

@@ -104,11 +104,24 @@ export function usePeople(): Profile[] {
 
 export const hasSamples = () => samplesVisible
 
+/** Reads can land out of order: only one started after the last that landed may set the directory. */
+let started = 0
+let landed = 0
+
+const sessionUser = async () => (await supabase!.auth.getSession()).data.session?.user ?? null
+
+/**
+ * Read everyone again. Each call makes its own request, so the read after a save never shares one that started
+ * before it. A read that lands after a newer one, or after you signed in or out, is dropped: it would bring back
+ * the goal you just saved, or someone else's row as yours.
+ */
 export async function refreshDirectory() {
   if (!supabase) return useDirectory.setState({ loaded: true, error: 'setup' })
-  const { data: auth } = await supabase.auth.getSession()
-  const user = auth.session?.user ?? null
+  const seq = ++started
+  const user = await sessionUser()
   const { data, error } = await supabase.from('profiles').select('*')
+  if ((await sessionUser())?.id !== user?.id || seq < landed) return
+  landed = seq
   if (error) {
     const setup = error.code === 'PGRST205' || error.code === '42P01'
     if (setup) console.info('[directory] profiles table not found — run supabase/migrations/20261003193000_profiles.sql')
@@ -127,7 +140,6 @@ export async function refreshDirectory() {
     loaded: true,
   })
 }
-
 
 if (process.env.NODE_ENV !== 'production' && typeof window !== 'undefined') {
   ;(window as unknown as { __dir?: typeof useDirectory }).__dir = useDirectory

@@ -1,3 +1,4 @@
+import { useEffect, useReducer } from 'react'
 import { create } from 'zustand'
 import { supabase } from '@/lib/supabase'
 import { refreshDirectory, rowStatus, useDirectory } from './people/directory'
@@ -77,12 +78,37 @@ export function expiryFor(c: ClearAfter, custom: string, now = new Date()): numb
   return null
 }
 
+/** A custom "keep it until" with no date, or one already past: the editor won't save it, by button or by Enter. */
+export function customExpiryBad(c: ClearAfter, custom: string, now = new Date()): boolean {
+  if (c !== 'custom') return false
+  const end = expiryFor(c, custom, now)
+  return end === null || end <= now.getTime()
+}
+
 /** A goal worth showing: has something in it and hasn't run out. */
 export function activeStatus(s: Status | null | undefined, now = Date.now()): Status | null {
   if (!s) return null
   if (!s.text.trim() && !s.emoji.trim()) return null
   if (s.expiresAt !== null && s.expiresAt <= now) return null
   return s
+}
+
+/** Longest wait between looks at a timed goal (a sleeping laptop can hold a long timer past its time). */
+const EXPIRY_RECHECK_MS = 30_000
+
+/**
+ * Render again when a goal with this end runs out, so a goal leaves the screen while you stand still. Read the goal
+ * through activeStatus() in the same render. Your tag and the ADD YOUR GOAL nudge both use it, so they turn together.
+ */
+export function useExpiryTick(expiresAt: number | null | undefined) {
+  const [n, tick] = useReducer((x: number) => x + 1, 0)
+  useEffect(() => {
+    if (expiresAt == null) return
+    const left = expiresAt - Date.now()
+    if (left < 0) return
+    const id = setTimeout(tick, Math.min(left + 1, EXPIRY_RECHECK_MS))
+    return () => clearTimeout(id)
+  }, [expiresAt, n])
 }
 
 /** "until 6:30 PM" · "until Sun" · "" */
@@ -115,6 +141,8 @@ type MyStatus = {
   /** What the editor shows right now; your bubble previews it live. */
   draft: Status | null
   saving: boolean
+  /** The goal the server has accepted for you. `status` runs ahead of it while a save is out. */
+  confirmed: Status | null
   save: (s: Status) => Promise<Result>
   clear: () => Promise<Result>
   setDraft: (s: Status | null) => void
@@ -149,33 +177,42 @@ async function store(status: Status | null): Promise<Result> {
   return { ok: true }
 }
 
-export const useMyStatus = create<MyStatus>((set, get) => ({
-  status: typeof window === 'undefined' ? null : load(),
-  draft: null,
-  saving: false,
-  save: async (s) => {
-    const clean = { ...s, text: s.text.trim().slice(0, STATUS_MAX), emoji: s.emoji.trim() }
-    const status = activeStatus(clean)
+const initial = typeof window === 'undefined' ? null : load()
+const meId = () => useDirectory.getState().me?.id ?? null
+
+export const useMyStatus = create<MyStatus>((set, get) => {
+  /** Show `status` straight away; once the server takes it, it is confirmed. A failed save puts back what was there. */
+  const write = async (status: Status | null) => {
     const before = get().status
-    set({ status, draft: null, saving: true }) // show it straight away
+    const who = meId()
+    set({ status, draft: null, saving: true })
     const r = await store(status)
-    set(r.ok ? { saving: false } : { status: before, saving: false })
+    if (!r.ok) set({ status: before, saving: false })
+    else if (meId() === who) set({ confirmed: status, saving: false })
+    else {
+      // you signed out or in as someone else while it saved: yours is what the directory now says
+      const me = useDirectory.getState().me
+      const theirs = me ? (rowStatus(me) ?? null) : null
+      set({ status: theirs, confirmed: theirs, saving: false })
+    }
     return r
-  },
-  clear: async () => {
-    const before = get().status
-    set({ status: null, draft: null, saving: true })
-    const r = await store(null)
-    set(r.ok ? { saving: false } : { status: before, saving: false })
-    return r
-  },
-  setDraft: (draft) => set({ draft }),
-}))
+  }
+  return {
+    status: initial,
+    draft: null,
+    saving: false,
+    confirmed: initial,
+    save: (s) => write(activeStatus({ ...s, text: s.text.trim().slice(0, STATUS_MAX), emoji: s.emoji.trim() })),
+    clear: () => write(null),
+    setDraft: (draft) => set({ draft }),
+  }
+})
 
 // Members: your goal comes from your profile (any device). Follow it as it loads/refreshes.
 useDirectory.subscribe((d, prev) => {
   if (!d.me || d.me === prev.me || useMyStatus.getState().saving) return
-  useMyStatus.setState({ status: rowStatus(d.me) ?? null })
+  const status = rowStatus(d.me) ?? null
+  useMyStatus.setState({ status, confirmed: status })
 })
 
 /** Keep only the first emoji (grapheme) of whatever was typed or pasted into the slot. */

@@ -5,7 +5,7 @@ import { useNet } from '../net/useNet'
 import { useDirectory } from '../people/directory'
 import { useOnboarding } from '../onboarding'
 import { useAccess } from '../access'
-import { activeStatus, useMyStatus } from '../status'
+import { activeStatus, useExpiryTick, useMyStatus } from '../status'
 import { openYou } from './YouPanel'
 import { useCanSetStatus } from './StatusEditor'
 import { useGame } from '../store'
@@ -33,7 +33,9 @@ export function YouCard() {
   const startCreate = useGame((s) => s.startCreate)
   const me = useDirectory((s) => s.me)
   const status = useAccess((s) => s.status)
-  const myStatus = activeStatus(useMyStatus((s) => s.status))
+  const saved = useMyStatus((s) => s.status)
+  useExpiryTick(saved?.expiresAt) // a goal that runs out while you stand still leaves your tag
+  const myStatus = activeStatus(saved)
   const canStatus = useCanSetStatus()
   const invited = useAccess((s) => !!s.linkCode)
   const signedIn = useDirectory((s) => !!s.userId)

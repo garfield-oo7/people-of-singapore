@@ -12,6 +12,7 @@ import {
   STATUS_MAX,
   SUGGESTIONS,
   activeStatus,
+  customExpiryBad,
   expiryFor,
   firstEmoji,
   untilLabel,
@@ -70,6 +71,8 @@ export function StatusEditor() {
   const commit = async () => {
     if (!text.trim() && !emoji && !activeStatus(useMyStatus.getState().status)) return close()
     const setting = !!(text.trim() || emoji)
+    // Enter goes through here as well as SAVE: a custom date that is missing or past keeps the editor open
+    if (setting && customExpiryBad(after, custom)) return
     close()
     const r = setting ? await save({ text, emoji, expiresAt: expiryFor(after, custom) }) : await clear()
     useGame
@@ -98,7 +101,7 @@ export function StatusEditor() {
   if (!open) return null
   const has = !!(text.trim() || emoji)
   const expiry = expiryFor(after, custom)
-  const customBad = after === 'custom' && (expiry === null || expiry <= Date.now())
+  const customBad = customExpiryBad(after, custom)
 
   return (
     <YouShell>
