@@ -8,11 +8,15 @@
 #
 # Usage: scripts/check-migrations/diverged-base.sh
 set -u
-root=$(git rev-parse --show-toplevel)
-work=$(mktemp -d "${XDG_CACHE_HOME:-$HOME/.cache}/check-migrations-diverged.XXXXXX")
+# Setup must not fall through: every later step moves refs, and it has to be the throwaway clone's refs it moves.
+die() { echo "diverged-base: setup failed: $*" >&2; exit 2; }
+root=$(git rev-parse --show-toplevel) || die "not in a git checkout"
+work=$(mktemp -d "${XDG_CACHE_HOME:-$HOME/.cache}/check-migrations-diverged.XXXXXX") || die "mktemp"
+[ -n "$work" ] && [ -d "$work" ] || die "no work directory"
 trap '[ -n "${KEEP:-}" ] || rm -rf "$work"' EXIT
-git clone -q --shared --no-checkout "$root" "$work/repo"
-cd "$work/repo"
+git clone -q --shared --no-checkout "$root" "$work/repo" || die "git clone"
+cd "$work/repo" || die "cd into the clone"
+[ "$(git rev-parse --show-toplevel)" = "$(cd "$work/repo" && pwd -P)" ] || die "not inside the throwaway clone"
 git checkout -q --detach "$(git -C "$root" rev-parse HEAD)"
 ln -s "$root/node_modules" node_modules
 g() { git -c user.name=check -c user.email=check@example.invalid "$@"; }
