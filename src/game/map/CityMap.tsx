@@ -41,11 +41,6 @@ import { closeMap, isMapOpen, mapBlocked, openMap, useMap } from './state'
 const reducedMotion = () => typeof window !== 'undefined' && window.matchMedia('(prefers-reduced-motion: reduce)').matches
 
 /** The city map (M): owns the keys that open and close it, and closes itself when anything else takes the screen. */
-// scripted captures (dev only, like window.__dir): select a pin or a person without aiming at the canvas
-if (process.env.NODE_ENV !== 'production' && typeof window !== 'undefined') {
-  ;(window as unknown as { __map?: typeof useMap }).__map = useMap
-}
-
 export function CityMap() {
   const open = useMap((s) => s.open)
   const phase = useGame((s) => s.phase)

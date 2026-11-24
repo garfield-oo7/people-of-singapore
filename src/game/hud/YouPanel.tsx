@@ -107,7 +107,8 @@ export function useYouKeys() {
   const canStatus = useCanSetStatus()
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
-      if ((e.code !== 'KeyV' && !TAB_KEY[e.code]) || e.repeat || isTyping(e)) return
+      // plain keys only: Ctrl/Cmd+P is the browser's print, Ctrl+V a paste
+      if ((e.code !== 'KeyV' && !TAB_KEY[e.code]) || e.repeat || e.ctrlKey || e.metaKey || e.altKey || isTyping(e)) return
       const g = useGame.getState()
       const me = useDirectory.getState().me
       if (g.phase !== 'play' || !me || g.openId || g.searchOpen || g.paused || g.portalOpen || g.travel || g.connectOpen) return

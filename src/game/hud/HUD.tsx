@@ -5,6 +5,7 @@ import { useGame } from '../store'
 import { refreshDirectory } from '../people/directory'
 import { useMap } from '../map/state'
 import { GoalNudge } from './GoalNudge'
+import { freshReads } from './fresh'
 import { districtInfo } from '../districts/registry'
 import { ConnectHud } from './Connections'
 import { InvitesHud } from './Invites'
@@ -13,22 +14,18 @@ import { useClock } from '../scene/time'
 import { clockText, phaseAt } from '../scene/daylight'
 import { Minimap } from '../map/Minimap'
 
-/** Others change their goals while you play: read the directory again when you go looking for people. */
-const FRESH_AFTER_MS = 15_000
-
 function useFreshPeople() {
   useEffect(() => {
-    let last = 0
-    const fresh = () => {
-      if (Date.now() - last < FRESH_AFTER_MS) return
-      last = Date.now()
-      void refreshDirectory()
-    }
-    const offFind = useGame.subscribe((s, p) => s.searchOpen && !p.searchOpen && fresh())
-    const offMap = useMap.subscribe((s, p) => s.open && !p.open && fresh())
+    const fresh = freshReads(
+      () => void refreshDirectory(),
+      () => useGame.getState().searchOpen || useMap.getState().open,
+    )
+    const offFind = useGame.subscribe((s, p) => s.searchOpen && !p.searchOpen && fresh.opened())
+    const offMap = useMap.subscribe((s, p) => s.open && !p.open && fresh.opened())
     return () => {
       offFind()
       offMap()
+      fresh.stop()
     }
   }, [])
 }

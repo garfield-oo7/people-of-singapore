@@ -33,6 +33,9 @@ type App = {
     linkedin?: string | null
     x?: string | null
     open_to_work?: boolean
+    /** the goal from signup; ACCEPT puts it above their head (supabase/migrations/20261125000100_goal.sql) */
+    note_text?: string | null
+    note_emoji?: string | null
   }
   status: 'draft' | 'submitted' | 'paid' | 'under_review' | 'approved' | 'rejected' | 'refunded' | 'refund_failed'
   payment_id: string | null
@@ -504,6 +507,9 @@ function Card({ a, member, onDone, onError }: { a: App; member: boolean; onDone:
 
       <div className="adm-answers">
         <Q k="WHY HERE?" v={a.why} />
+        {typeof p.note_text === 'string' && p.note_text.trim() && (
+          <Q k="GOAL" v={[typeof p.note_emoji === 'string' ? p.note_emoji.trim() : '', p.note_text.trim().slice(0, 100)].filter(Boolean).join(' ')} />
+        )}
         {a.reason && !reviewable && (
           <div className="adm-q">
             <span className="adm-k">NOTE</span>
