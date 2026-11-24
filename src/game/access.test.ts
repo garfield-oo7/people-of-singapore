@@ -42,9 +42,10 @@ vi.mock('./onboarding', () => ({
   submitApplication: async () => ({ ok: true }),
   useOnboarding: { getState: () => ({ draft: { email: '' }, patch: () => {} }) },
 }))
-vi.mock('./store', () => ({ useGame: { getState: () => ({ showToast: () => {} }) } }))
+const startCreate = vi.fn()
+vi.mock('./store', () => ({ useGame: { getState: () => ({ showToast: () => {}, startCreate }) } }))
 
-const { filedBefore, isMember, useAccess } = await import('./access')
+const { filedBefore, hasApplicationToView, isMember, useAccess, viewApplication } = await import('./access')
 
 const legacy = { status: 'under_review', reason: null, created_at: '2026-11-01T00:00:00+00:00' }
 
@@ -116,5 +117,24 @@ describe('filedBefore compares instants as the database does', () => {
     expect(filedBefore('2026-11-20T00:00:00.000900+00:00', '2026-11-20T00:00:00.000100Z')).toBe(false)
     expect(filedBefore('2026-11-20T08:00:00+08:00', '2026-11-20T00:00:00.5Z')).toBe(true)
     expect(filedBefore('2026-11-20T00:00:00Z', null)).toBe(true)
+  })
+})
+
+describe('Your profile offers the application to a pending-profile applicant', () => {
+  const pending = { status: 'pending' as const }
+
+  it('when there is one to see', () => {
+    for (const st of ['applied', 'review', 'rejected'] as const) expect(hasApplicationToView(pending, st)).toBe(true)
+    expect(hasApplicationToView(pending, 'ghost')).toBe(false)
+    expect(hasApplicationToView({ status: 'approved' }, 'review')).toBe(false)
+    expect(hasApplicationToView(null, 'review')).toBe(false)
+  })
+
+  it('and opens it at the application, not the editor, with SEND IT AGAIN still there', () => {
+    useAccess.setState({ status: 'review', resend: true, editing: true })
+    viewApplication()
+    expect(startCreate).toHaveBeenCalled()
+    useAccess.getState().open(isMember(pending, useAccess.getState().status))
+    expect(useAccess.getState()).toMatchObject({ stage: 'result', result: 'review', resend: true })
   })
 })
