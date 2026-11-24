@@ -81,7 +81,7 @@ describe('Tanjong Pagar', () => {
     }
   })
 
-  it('keeps a distinct seat in reach of every kopitiam and void-deck hangout slot', () => {
+  it('keeps a distinct seat in reach of every barbecue restaurant and void-deck hangout slot', () => {
     const places = TP_SEATS.flatMap(placesOn)
     for (const id of ['tp-kopitiam', 'tp-voiddeck']) {
       for (const [x,z] of tp.spots[id].slots) {

@@ -11,7 +11,7 @@ import { Box, Cyl, Door, Shutter, type V3 } from '../world/kit'
 import type { Pt } from './osm'
 import { louvreTex, signAtlas, signCell, tileTex, type SgSign } from './textures'
 import { SG } from './palette'
-import { KOPI_STOOLS, SHELTER_BENCH, STONE_STOOLS } from './furniture'
+import { GRILL_STOOLS, SHELTER_BENCH, STONE_STOOLS } from './furniture'
 
 // Singapore street forms, built from the kit's bevelled pieces (design.md §6.1).
 
@@ -483,8 +483,8 @@ export function GrillTable({ p }: { p: V3 }) {
       <Cyl rt={0.23} h={0.025} p={[0, 0.80, 0]} c={C.GRILLE} />
       <Cyl rt={0.09} rb={0.24} h={0.24} p={[0, 2.30, 0]} c={C.TERRACOTTA} />
       <Cyl rt={0.075} h={1.35} p={[0, 3.08, 0]} c={C.TERRACOTTA} />
-      {KOPI_STOOLS.angles.map((a) => (
-        <Cyl key={a} rt={0.17} h={KOPI_STOOLS.top} p={[Math.sin(a) * KOPI_STOOLS.r, KOPI_STOOLS.top / 2, Math.cos(a) * KOPI_STOOLS.r]} c={C.WOOD} rough={0.5} grade={false} />
+      {GRILL_STOOLS.angles.map((a) => (
+        <Cyl key={a} rt={0.17} h={GRILL_STOOLS.top} p={[Math.sin(a) * GRILL_STOOLS.r, GRILL_STOOLS.top / 2, Math.cos(a) * GRILL_STOOLS.r]} c={C.WOOD} rough={0.5} grade={false} />
       ))}
     </group>
   )

@@ -184,6 +184,7 @@ export type SgSign = {
 
 const COLS = 8
 const ROWS = 24
+export const SIGN_ATLAS_CAPACITY = COLS * ROWS
 const CW = 512
 const CH = 160
 
@@ -195,11 +196,9 @@ export function signCell(s: SgSign): [number, number, number, number] {
   let i = atlas.keys.get(key)
   if (i === undefined) {
     i = atlas.specs.length
-    if (i >= COLS * ROWS) i = 0
-    else {
-      atlas.specs.push(s)
-      atlas.keys.set(key, i)
-    }
+    if (i >= SIGN_ATLAS_CAPACITY) throw new RangeError(`Sign atlas is full (${SIGN_ATLAS_CAPACITY} cells) while adding "${s.en}"`)
+    atlas.specs.push(s)
+    atlas.keys.set(key, i)
   }
   const col = i % COLS
   const row = Math.floor(i / COLS)

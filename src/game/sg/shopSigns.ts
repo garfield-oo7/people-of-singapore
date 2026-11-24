@@ -14,6 +14,16 @@ export type ShopDistrict = 'raffles' | 'tanjongpagar'
 export type ShopUnit = { key: string; poly: readonly Pt[]; a: Pt; b: Pt }
 export type Occupant = { place: MapPlace; zh?: string }
 
+/** OSM level 0 is ground level. Singapore postal units and storey numbers start at 1. */
+export function groundFloorShop(tags: Record<string, string | undefined>) {
+  if (tags.office) return false
+  if (tags.level && !/^(0|G|ground)$/i.test(tags.level.trim())) return false
+  const floor = tags['addr:floor'] ?? tags.floor
+  if (floor && !/^(0|0?1|G|ground|1st(?: storey| floor)?)$/i.test(floor.trim())) return false
+  const units = [tags['addr:unit'], tags['addr:full'], tags['contact:addr:unit']].filter(Boolean).join(' ')
+  return !/(?:#|\b)(?:B\d+|(?:0?[2-9]|[1-9]\d+))[-–]\d+/i.test(units)
+}
+
 export function joinShopUnits(district: ShopDistrict, units: ShopUnit[]) {
   const snapshot = district === 'raffles' ? rafflesSnapshot : tpSnapshot
   const tags = new Map<string, Record<string, string | undefined>>(
@@ -25,7 +35,7 @@ export function joinShopUnits(district: ShopDistrict, units: ShopUnit[]) {
     const tag = tags.get(place.id)
     if (!tag || !(tag.shop || tag.office || ['hotel', 'hostel'].includes(tag.tourism ?? '') ||
       ['bank', 'bar', 'cafe', 'clinic', 'fast_food', 'food_court', 'ice_cream', 'pub', 'restaurant'].includes(tag.amenity ?? ''))) continue
-    if (district === "raffles" && tag.office) continue // A tower office pin does not locate a street-level shop.
+    if (!groundFloorShop(tag)) continue
     const correction = placeCorrections[place.id]
     if (correction) {
       if (correction.building !== null) assigned.set(String(correction.building), { place, zh: tag['name:zh'] })

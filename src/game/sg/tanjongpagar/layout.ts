@@ -4,7 +4,7 @@ import { BASE, type AABB } from '../../layout'
 import { fillSlivers, insidePoly, isCarriageway, roadField, sample } from '../field'
 import type { OsmBuilding, OsmRoad, Pt } from '../osm'
 import { TP_OSM } from './osm.generated'
-import { KOPI_STOOLS, STONE_STOOLS, stoolsAround, tableBlock } from '../furniture'
+import { GRILL_STOOLS, STONE_STOOLS, stoolsAround, tableBlock } from '../furniture'
 import type { Seat } from '../../sit/seat'
 import { eastShutters, extensionFinishes, frontageStreet, roofChecks, MODERNIST, MODERNIST_HEIGHT, PLAZA_DECK, TWO_STOREY, westFinishes } from './overrides'
 import { SG } from '../palette'
@@ -199,7 +199,7 @@ export const BBQ_CORNER = HEROES.filter((f) => {
   return d(f) < d(a) ? f : a
 })
 
-/** The kopitiam's blank side wall: the footprint edge across its frontage that faces the nearer road. */
+/** The restaurant's side gable: the footprint edge across its frontage that faces the nearer road. */
 export const CORNER_GABLE = (() => {
   const p = BBQ_CORNER.b.poly
   let best = { x: 0, z: 0, yaw: 0, w: 0, road: Infinity }
@@ -537,7 +537,7 @@ export const PARK_TREES: Pt[] = [
 for (const [x, z] of PARK_TREES) box(x, z, 0.24, 0.24)
 
 export const TP_SEATS: (Seat & { parkBench?: true })[] = [
-  ...BBQ_TABLES.flatMap(([x, z]) => stoolsAround(x, z, KOPI_STOOLS)),
+  ...BBQ_TABLES.flatMap(([x, z]) => stoolsAround(x, z, GRILL_STOOLS)),
   ...STONE_TABLES.flatMap(([x, z]) => stoolsAround(x, z, STONE_STOOLS)),
   { x: shelter.x, z: shelter.z, h: 0.48, yaw: shelter.yaw, w: 4.2 },
   // OSM bench nodes 6168476785 and 6168476985 on the west path in Tras Link Park.

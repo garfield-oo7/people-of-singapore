@@ -38,12 +38,12 @@ const FRONTS: ShopFront[] = ['glass', 'pintu', 'shutter', 'glass', 'pintu']
 function facadeSpecs(): Map<Frontage, FacadeSpec> {
   const out = new Map<Frontage, FacadeSpec>()
   HEROES.forEach(f => {
-    const kopi = f === BBQ_CORNER
+    const grillRoom = f === BBQ_CORNER
     out.set(f, {
       width: f.width,
       squareCasements: f.b.id === CRAIG_CORNER,
       late: f.b.street === 'Tanjong Pagar Road' && f.out[0] < -0.5,
-      canopy: kopi || (f.b.street === 'Tanjong Pagar Road' && [112,114,116,118].includes(Number(f.b.no))),
+      canopy: grillRoom || (f.b.street === 'Tanjong Pagar Road' && [112,114,116,118].includes(Number(f.b.no))),
       levels: f.b.levels,
       gf: GF,
       uf: UF,
@@ -51,7 +51,7 @@ function facadeSpecs(): Map<Frontage, FacadeSpec> {
       wall: f.wall,
       trim: f.trim,
       shutter: f.shutter,
-      front: f.b.id === SPAWN_SHOP ? 'glazed-entry' : kopi || f.b.id === CRAIG_CORNER ? 'open' : FRONTS[f.seed % FRONTS.length],
+      front: f.b.id === SPAWN_SHOP ? 'glazed-entry' : grillRoom || f.b.id === CRAIG_CORNER ? 'open' : FRONTS[f.seed % FRONTS.length],
       seed: f.seed,
     })
   })

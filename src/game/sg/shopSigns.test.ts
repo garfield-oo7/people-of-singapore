@@ -5,9 +5,10 @@ import { occupants as raffles, shopUnits as bays } from './raffles/shopUnits'
 import { occupants as tp, marketOccupant, shopUnits as shops } from './tanjongpagar/shopUnits'
 
 import { readFileSync } from 'node:fs'
+import { insidePoly } from './field'
 import { placeCorrections } from './placeCorrections'
 import { placesOf } from './places'
-import { tenantSign, type ShopDistrict } from './shopSigns'
+import { groundFloorShop, tenantSign, type ShopDistrict } from './shopSigns'
 import { C, UI } from '../../lib/palette'
 import { SIGN_GLYPHS } from '../glyphs'
 
@@ -60,7 +61,23 @@ it('applies every correction to the district map and its assigned facade', () =>
     else {
       expect(used.has(way), id).toBe(false)
       used.add(way)
+      if (district === 'tanjongpagar') {
+        const unit = shops.find(u => u.key === String(way))!
+        expect(insidePoly(place!.x, place!.z, unit.poly), id).toBe(true)
+      }
       expect(boards.map(([key]) => key), id).toEqual([String(way)])
     }
   }
+})
+
+it('reserves ground-floor boards for street-level businesses', () => {
+  expect(groundFloorShop({ shop: 'bakery' })).toBe(true)
+  expect(groundFloorShop({ level: '0', 'addr:unit': '#01-01' })).toBe(true)
+  expect(groundFloorShop({ office: 'architect', level: '0' })).toBe(false)
+  expect(groundFloorShop({ level: '1' })).toBe(false)
+  expect(groundFloorShop({ level: '-1' })).toBe(false)
+  expect(groundFloorShop({ 'addr:floor': '2' })).toBe(false)
+  expect(groundFloorShop({ 'addr:unit': '#02-01' })).toBe(false)
+  expect(groundFloorShop({ 'addr:unit': '2-01' })).toBe(false)
+  expect(groundFloorShop({ 'addr:full': '8 Craig Road #B1-02' })).toBe(false)
 })

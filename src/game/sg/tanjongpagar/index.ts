@@ -37,8 +37,8 @@ const westKerb = kerbsAt(-44)[0]
 export const TP_SPAWN: Pose = { x: westKerb - 1.3, z: -44, face: Math.PI }
 
 const ground = (x: number, z: number) => tpGround(x, z) + (Math.hypot(x - TP_PORTAL.x, z - TP_PORTAL.z) < 3.4 ? 0.1 : 0)
-/** Standing just behind the stool on one side of a kopitiam table, facing the table (a resident there sits down). */
-const atKopi = ([x, z]: Pt, side: 1 | -1): [number, number, number] => [x + side * 1.45, z, -side * (Math.PI / 2)]
+/** Standing just behind the stool on one side of a grill table, facing the table (a resident there sits down). */
+const atGrillTable = ([x, z]: Pt, side: 1 | -1): [number, number, number] => [x + side * 1.45, z, -side * (Math.PI / 2)]
 /** Standing behind the stone stool at angle `a` round a void-deck table, facing the table. */
 const atStone = ([x, z]: Pt, a: number): [number, number, number] => [x + Math.sin(a) * 1.9, z + Math.cos(a) * 1.9, a + Math.PI]
 
@@ -82,7 +82,7 @@ registerDistrict({
     'tp-kopitiam': {
       label: cornerName,
       blurb: 'Meet around the tabletop grills',
-      slots: BBQ_TABLES.slice(0, 4).map((t, i) => atKopi(t, i % 2 ? 1 : -1)),
+      slots: BBQ_TABLES.slice(0, 4).map((t, i) => atGrillTable(t, i % 2 ? 1 : -1)),
     },
     'tp-fivefoot': {
       label: 'FIVE-FOOT WAY',
@@ -116,7 +116,7 @@ registerDistrict({
     ...streetSpots,
   },
   breaks: BBQ_TABLES.slice(0, 4).map((t) => {
-    const [x, z, face] = atKopi(t, 1)
+    const [x, z, face] = atGrillTable(t, 1)
     return { x, z, face }
   }),
   trees: [
