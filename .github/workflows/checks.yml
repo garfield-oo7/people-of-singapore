@@ -51,10 +51,19 @@ jobs:
 
       # Fresh install and upgrade from the target branch (pull request) or the previous tip (push), with
       # Supabase roles stubbed on PGlite. schema.sql is compared on pushes only: the merger regenerates it.
+      # A branch's first push has no previous tip: set the repository variable MIGRATIONS_BASE to the
+      # commit whose migrations the database already has, or the step fails rather than guess.
       - name: Migrations replay
         env:
           BASE: ${{ github.event_name == 'pull_request' && github.event.pull_request.base.sha || github.event.before }}
+          FIRST_PUSH_BASE: ${{ vars.MIGRATIONS_BASE }}
           SCHEMA: ${{ github.event_name == 'push' && '--schema' || '' }}
         run: |
-          if [ "$BASE" = 0000000000000000000000000000000000000000 ]; then BASE=HEAD^; fi
+          if [ "$BASE" = 0000000000000000000000000000000000000000 ]; then
+            if [ -z "$FIRST_PUSH_BASE" ]; then
+              echo "::error::First push of this branch: set the repository variable MIGRATIONS_BASE to the commit whose migrations are deployed."
+              exit 1
+            fi
+            BASE=$FIRST_PUSH_BASE
+          fi
           npm run check:migrations -- --base "$BASE" $SCHEMA

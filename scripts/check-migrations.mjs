@@ -8,7 +8,9 @@
 // --schema also checks that supabase/schema.sql is exactly the header plus every migration, and replays
 // that one file. Run it on the integrated branch only: worker branches leave schema.sql to the merger.
 //
-// The upgrade base is --base <ref>, else the merge-base of HEAD with `singapore` (then origin/singapore).
+// The upgrade base is --base <ref>, else the newest merge-base of HEAD with `singapore` and `origin/singapore`.
+// When no migration was added since the base the upgrade leg exercises none, and the run says so: on the
+// integrated branch itself, pass --base <tip before the merge>.
 // Migrations present at the base must be unchanged. Supabase tracks a migration by its 14-digit version, so no two
 // files may share one, and every new version must be later than the newest version at the base.
 //
@@ -40,18 +42,32 @@ function treeMigrations() {
     .map((name) => ({ name, sql: readFileSync(join(ROOT, DIR, name), 'utf8') }));
 }
 
+const tryGit = (...args) => {
+  try {
+    return git(...args).trim();
+  } catch {
+    return null;
+  }
+};
+const isAncestor = (a, b) => tryGit('merge-base', '--is-ancestor', a, b) !== null;
+
+// --base wins. Otherwise the newest merge-base of HEAD with the local and the remote `singapore`: a stale
+// local branch must not hide migrations the remote already has.
 function resolveBase() {
   const given = option('--base');
-  const tries = given ? [() => git('rev-parse', '--verify', `${given}^{commit}`)] : [
-    () => git('merge-base', 'HEAD', 'singapore'),
-    () => git('merge-base', 'HEAD', 'origin/singapore'),
-  ];
-  for (const attempt of tries) {
-    try {
-      return attempt().trim();
-    } catch {}
+  if (given) {
+    const ref = tryGit('rev-parse', '--verify', `${given}^{commit}`);
+    if (!ref) throw new Error(`cannot resolve the upgrade base ${given}`);
+    return ref;
   }
-  throw new Error(`cannot resolve the upgrade base${given ? ` ${given}` : ''}; pass --base <ref>`);
+  const local = tryGit('rev-parse', '--verify', 'singapore^{commit}');
+  const remote = tryGit('rev-parse', '--verify', 'origin/singapore^{commit}');
+  if (local && remote && local !== remote && isAncestor(local, remote)) {
+    console.log(`warning: local singapore (${local.slice(0, 7)}) is behind origin/singapore (${remote.slice(0, 7)}); git fetch and update it`);
+  }
+  const bases = [local, remote].filter(Boolean).map((ref) => tryGit('merge-base', 'HEAD', ref)).filter(Boolean);
+  if (!bases.length) throw new Error('cannot find singapore or origin/singapore for the upgrade base; pass --base <ref>');
+  return bases.reduce((newest, b) => (isAncestor(newest, b) ? b : newest));
 }
 
 function baseMigrations(ref) {
@@ -143,6 +159,9 @@ for (const m of added)
   if (version(m.name) <= newestVersion) fail(`${DIR}/${m.name}: version is not later than ${newest}, the newest at the base`);
 
 console.log(`base ${baseRef.slice(0, 7)}: ${base.length} migrations; ${added.length} added since: ${added.map((m) => m.name).join(', ') || 'none'}`);
+if (!added.length) {
+  console.log(`note: no migration added since ${baseRef.slice(0, 7)}, so the upgrade legs exercise no upgrade; pass --base <older ref> to test one`);
+}
 
 for (const model of ['broad', 'strict']) {
   await leg(`fresh ${model}`, async () => {
