@@ -160,7 +160,6 @@ export type FacadeSpec = {
   trim: string
   shutter: string
   front: ShopFront
-  sign: SgSign | null
   seed: number
 }
 
@@ -188,7 +187,6 @@ export function ShophouseFacade({ s }: { s: FacadeSpec }) {
   }
   els.push(<TileFloor key={k++} w={W - 0.2} d={arc - 0.05} p={[W / 2, 0.165, -arc / 2]} />)
   els.push(<Box key={k++} s={[W, 0.7, 0.3]} p={[W / 2, gf - 0.2, -0.1]} c={trim} />)
-  if (s.sign) els.push(<SignBoard key={k++} spec={s.sign} w={Math.min(W - 0.9, 5.6)} h={0.62} p={[W / 2, gf - 0.92, 0.04]} frame={UI.INK_SOFT} depth={0.08} />)
   // shopfront at the back of the five-foot way
   const sf = -arc
   if (s.front === 'glass' || s.front === 'glazed-entry') {

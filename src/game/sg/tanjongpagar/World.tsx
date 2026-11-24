@@ -39,7 +39,6 @@ function facadeSpecs(): Map<Frontage, FacadeSpec> {
   const out = new Map<Frontage, FacadeSpec>()
   HEROES.forEach(f => {
     const kopi = f === KOPITIAM
-    const sign = tenantSign(occupants.get(String(f.b.id)))
     out.set(f, {
       width: f.width,
       squareCasements: f.b.id === CRAIG_CORNER,
@@ -53,7 +52,6 @@ function facadeSpecs(): Map<Frontage, FacadeSpec> {
       trim: f.trim,
       shutter: f.shutter,
       front: f.b.id === SPAWN_SHOP ? 'glazed-entry' : kopi || f.b.id === CRAIG_CORNER ? 'open' : FRONTS[f.seed % FRONTS.length],
-      sign,
       seed: f.seed,
     })
   })
@@ -312,11 +310,12 @@ export function TanjongPagarWorld() {
           {HEROES.filter(f=>f.b.id===MODERNIST).map(f=>
             <group key={f.b.id} position={[f.o[0],0,f.o[1]]} rotation={[0,f.yaw,0]}><ModernistFront f={f}/></group>
           )}
-          {HEROES.filter(f => !f.detailedKit || f.b.id === MODERNIST).map(f => {
-            const sign = specs.get(f)?.sign
+          {HEROES.map(f => {
+            const sign = tenantSign(occupants.get(String(f.b.id)))
             if (!sign || f.width < 2) return null
             return <group key={f.b.id} position={[f.o[0],0,f.o[1]]} rotation={[0,f.yaw,0]}>
-              <SignBoard spec={sign} w={Math.min(f.width-0.6,5)} h={0.52} p={[f.width/2,GF-0.48,-0.1]} frame={null} depth={0.02} />
+              <SignBoard spec={sign} w={Math.min(f.width - 0.9, 5.6)} h={0.62}
+                p={[f.width / 2, GF - 0.92, 0.08]} frame={null} depth={0.02} />
             </group>
           })}
         </LiteKit.Provider>
