@@ -154,9 +154,9 @@ def body_field(x, y, z):
     rz_fin = interpolate(y, stops, [0.16, 0.16, 0.14, 0.14, 0.145, 0.155, 0.18, 0.18, 0.15])
     # Round over the top and split the lip. Both blades run all the way
     # down to the scaled rosette on the front of the pedestal.
-    top_cap = np.maximum(y - 5.41, 0) / 0.22
+    top_cap = np.maximum(y - 5.61, 0) / 0.51
     terminal = (
-        np.sqrt(((x - axis) / rx_fin) ** 2 + ((abs(z) - 0.105) / rz_fin) ** 2 + top_cap**2) - 1
+        np.sqrt(((x - axis) / (rx_fin * 1.5)) ** 2 + ((abs(z) - 0.105) / (rz_fin * 1.55)) ** 2 + top_cap**2) - 1
     ) * 0.16
     terminal = np.maximum(terminal, 2.30 - y)
     d = blend(d, terminal, 0.06)
@@ -184,14 +184,14 @@ def scales():
             curl = np.clip((x + 0.1) / 1.5, 0, 1) * np.clip((3.2 - y) / 0.95, 0, 1)
             # Rotate the plates around the bend so their rims turn up at the front.
             rot = curl * np.pi
-            across = u * (0.31 + 0.055 * curl * v)
+            across = u * (0.15 + 0.18 * v)
             along = 0.14 - v * (0.16 + 0.22 * arch)
             a = angle + (across * np.cos(rot) - along * np.sin(rot)) * TAU / count / 0.61
             h = y + along * np.cos(rot) + across * np.sin(rot)
             mid, rx, _ = section(h)
             sx = mid + rx * np.cos(a)
             sz = np.sign(np.sin(a)) * fish_depth(sx, h)
-            ridge = (0.015 + 0.056 * arch + 0.033 * np.cos(u * 4 * np.pi) * arch) * v**1.5 - 0.004
+            ridge = (0.016 + 0.012 * arch + 0.049 * (0.5 + 0.5 * np.cos(u * 4 * np.pi)) * arch) * v**1.5 - 0.004
             p = np.stack((sx + ridge * np.cos(a), h, sz + ridge * np.sin(a)), axis=-1)
             # A folded-under lip shades each plate even when the sun is overhead.
             under = p[-1:] - np.stack(
@@ -412,12 +412,19 @@ def pedestal():
         radius = np.cos(t * 1.56)
         x = 3.13 * radius * np.sign(np.cos(a)) * abs(np.cos(a)) ** 0.78
         z = 2.02 * radius * np.sin(a)
-        crest = 1.06 + 0.22 * np.sin(x * 2.3 + 0.6) + 0.11 * np.cos(a * 3)
+        crest = 1.32 + 0.74 * np.clip(-x / 1.7, 0, 1) + 0.22 * np.sin(x * 2.3 + 0.6) + 0.11 * np.cos(a * 3)
         y = 0.11 + crest * np.sin(t * np.pi / 2)
         surface(np.stack((x, y, z), axis=-1), palette[j % len(palette)], reverse=True)
-    for z in np.linspace(-1.42, 1.42, 9):
-        x = 2.73 * np.sqrt(1 - (z / 2.02) ** 2)
-        oval((x, 0.59, z), (0.22, 0.23, 0.185), "#a3d3d1", rings=(6, 6))
+    # Tapered rolls curl back into the crest, with a recessed spiral end visible in profile.
+    for side in [-1, 1]:
+        angle, cross = np.meshgrid(np.linspace(-1.1, 5.9, 29), np.linspace(0, TAU, 9))
+        t = (angle + 1.1) / 7
+        spiral = 0.50 - 0.46 * t
+        radius = 0.17 - 0.115 * t
+        x = 2.22 + (spiral + radius * np.cos(cross)) * np.cos(angle)
+        y = 0.73 + (spiral + radius * np.cos(cross)) * np.sin(angle)
+        z = side * (1.05 + 0.16 * t + radius * np.sin(cross))
+        surface(np.stack((x,y,z), axis=-1), "#a3d3d1", reverse=side > 0)
     # Thin round coping underneath the tile.
     a, v = np.meshgrid(np.linspace(0, TAU, 85), np.array([0, 0.04, 0.12, 0.14]))
     r = np.array([0.975, 1, 1, 0.973])[:, None]
