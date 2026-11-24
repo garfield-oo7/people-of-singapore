@@ -1,49 +1,128 @@
-import { describe, expect, it, vi } from 'vitest'
+import { beforeEach, describe, expect, it, vi } from 'vitest'
 
-// this repo's vitest has no path aliases; point them at the real modules
-vi.mock('@/lib/palette', () => import('../lib/palette'))
-vi.mock('@/lib/apply', () => import('../lib/apply'))
-vi.mock('@shared/net/config', () => import('../../shared/net/config'))
-vi.mock('@/lib/supabase', () => ({ supabase: null }))
-import './districts'
-import { joinPayload, payload, stepsFor, useOnboarding, type Draft } from './onboarding'
-import { SUGGESTIONS } from './status'
+// The onboarding draft belongs to one person. Signing out forgets it, and a sign-in only finishes what was started
+// for that same email: on a shared browser, the next person must not see the last one's email, WhatsApp or answer,
+// or have their invite redeemed onto their own account (security audit 2026-11-24, g12).
 
-const draft = (p: Partial<Draft>): Draft => ({ ...useOnboarding.getState().draft, name: 'Tan Wei Ling', role: 'Designer', ...p })
+const store = new Map<string, string>()
+vi.stubGlobal('localStorage', {
+  getItem: (k: string) => store.get(k) ?? null,
+  setItem: (k: string, v: string) => void store.set(k, String(v)),
+  removeItem: (k: string) => void store.delete(k),
+})
+// the account this browser is signed in as right now (another tab can change it at any time)
+const current = { email: 'alice@dummy.test' }
+const rpc = vi.fn(async () => ({ data: { ok: true, status: 'submitted' }, error: null }))
+const fetchSpy = vi.fn(async () => ({ json: async () => ({ ok: true }) }))
+vi.stubGlobal('fetch', fetchSpy)
+vi.mock('@/lib/supabase', () => ({
+  supabase: {
+    auth: {
+      signOut: async () => ({ error: null }),
+      getSession: async () => ({ data: { session: { access_token: 'token-' + current.email, user: { id: 'id-' + current.email, email: current.email } } } }),
+    },
+    rpc: (...a: unknown[]) => rpc(...(a as [])),
+  },
+}))
+vi.mock('@/lib/apply', () => ({ APPLICATIONS_FREE: true }))
+vi.mock('./people/directory', () => ({ refreshDirectory: async () => {}, useDirectory: { getState: () => ({}), subscribe: () => () => {} } }))
+vi.mock('./districts/active', () => ({ getDistrict: () => ({ spots: {} }) }))
+vi.mock('./districts/registry', () => ({ homeDistrict: () => 'raffles', placeName: (s: string) => s }))
+vi.mock('./characters/roster', () => ({ DEFAULT_CHARACTER: 'designer', genderOf: () => 'f' }))
 
-describe('the goal asked in signup', () => {
-  it('is a step on both ways in, right after who you are', () => {
-    for (const path of ['invite', 'pay'] as const) {
-      const steps = stepsFor(path)
-      expect(steps.indexOf('goal')).toBe(steps.indexOf('who') + 1)
-    }
+const { beginFlow, pendingAction, redeemInvite, signOut, submitApplication, submitProfile, useOnboarding } = await import('./onboarding')
+
+const alice = {
+  email: 'alice@dummy.test',
+  whatsapp: '+6590000001',
+  appWhy: 'dummy application answer from A',
+  pendingSubmit: true,
+  pendingInvite: 'SGP-AAAAAA',
+  pendingFor: 'alice@dummy.test',
+}
+
+describe('signOut', () => {
+  beforeEach(() => store.clear())
+
+  it('forgets the draft and the per-person hints this browser kept', async () => {
+    useOnboarding.getState().patch(alice)
+    for (const k of ['pob.applied', 'pob.signin', 'dob.status']) store.set(k, '1')
+    await signOut()
+    expect([...store.keys()]).toEqual([])
+    const d = useOnboarding.getState().draft
+    expect([d.email, d.whatsapp, d.appWhy, d.pendingInvite, d.pendingSubmit]).toEqual(['', '', '', '', false])
+  })
+})
+
+describe('pendingAction', () => {
+  const draft = () => ({ ...useOnboarding.getState().draft, ...alice })
+
+  it('finishes an invite only for the email the code went to', () => {
+    expect(pendingAction(draft(), 'ALICE@dummy.test')).toBe('invite')
+    expect(pendingAction(draft(), 'bob@dummy.test')).toBe('stale')
+    expect(pendingAction(draft(), undefined)).toBe('stale')
   })
 
-  it('is not a step when a member edits their profile (they set it with N), so the edit rows keep their steps', () => {
-    expect(stepsFor(null)).toEqual(['look', 'who', 'building', 'links', 'hangout', 'golive'])
+  it('finishes an application only for the email the code went to', () => {
+    const d = { ...draft(), pendingSubmit: false, pendingInvite: '', pendingApply: true }
+    expect(pendingAction(d, 'alice@dummy.test')).toBe('apply')
+    expect(pendingAction(d, 'bob@dummy.test')).toBe('stale')
   })
 
-  it('offers seven suggestions', () => {
-    expect(SUGGESTIONS).toHaveLength(7)
-    expect(new Set(SUGGESTIONS.map((s) => s.text)).size).toBe(7)
+  it('has nothing to do without a pending action', () => {
+    expect(pendingAction({ ...draft(), pendingSubmit: false, pendingInvite: '' }, 'alice@dummy.test')).toBe(null)
+  })
+})
+
+describe('starting a way in', () => {
+  beforeEach(() => store.clear())
+
+  it('drops an abandoned application when an invite is started for the same email', () => {
+    useOnboarding.getState().patch({ ...alice, pendingInvite: '', pendingSubmit: false })
+    beginFlow('pay')
+    beginFlow('invite', 'SGP-BBBB22')
+    useOnboarding.getState().patch({ pendingSubmit: true })
+    expect(pendingAction(useOnboarding.getState().draft, 'alice@dummy.test')).toBe('invite')
   })
 
-  it('goes with the join: a picked suggestion brings its emoji, typed words go as written', () => {
-    const picked = SUGGESTIONS[0]
-    expect(joinPayload(draft({ goalText: picked.text }))).toMatchObject({ note_text: picked.text, note_emoji: picked.emoji })
-    expect(joinPayload(draft({ goalText: '  Looking for a badminton partner  ' }))).toMatchObject({
-      note_text: 'Looking for a badminton partner',
-      note_emoji: null,
-    })
+  it('drops an abandoned invite when an application is started', () => {
+    beginFlow('invite', 'SGP-BBBB22')
+    beginFlow('pay')
+    useOnboarding.getState().patch({ pendingSubmit: true, pendingFor: 'alice@dummy.test' })
+    expect(pendingAction(useOnboarding.getState().draft, 'alice@dummy.test')).toBe('apply')
+    expect(useOnboarding.getState().draft.pendingInvite).toBe('')
+  })
+})
+
+describe('finishing a pending action binds it to the account it was checked for', () => {
+  beforeEach(() => {
+    store.clear()
+    rpc.mockClear()
+    fetchSpy.mockClear()
+    useOnboarding.getState().patch({ ...alice, name: 'Alice A', role: 'Designer' })
   })
 
-  it('is left out when skipped, and cut to 100 characters', () => {
-    expect(joinPayload(draft({ goalText: '   ' }))).not.toHaveProperty('note_text')
-    expect(joinPayload(draft({ goalText: 'x'.repeat(140) })).note_text).toHaveLength(100)
+  it('does not redeem the invite after another tab switched the account', async () => {
+    current.email = 'bob@dummy.test'
+    expect((await redeemInvite('alice@dummy.test')).ok).toBe(false)
+    expect(fetchSpy).not.toHaveBeenCalled()
   })
 
-  it('never rides along on a profile edit, so saving another field keeps the goal you have', () => {
-    const body = payload(draft({ goalText: 'Looking for a co-founder' }))
-    expect(Object.keys(body).filter((k) => k.startsWith('note_'))).toEqual([])
+  it('does not apply after another tab switched the account', async () => {
+    current.email = 'bob@dummy.test'
+    expect((await submitApplication('alice@dummy.test')).ok).toBe(false)
+    expect(rpc).not.toHaveBeenCalled()
+  })
+
+  it('does not save the profile after another tab switched the account', async () => {
+    current.email = 'bob@dummy.test'
+    expect((await submitProfile('alice@dummy.test')).ok).toBe(false)
+  })
+
+  it('tells the server whom an application is for, so a switch after the check is refused there too', async () => {
+    current.email = 'alice@dummy.test'
+    await submitApplication('ALICE@dummy.test')
+    const [, args] = rpc.mock.calls[0] as unknown as [string, { p_answers: { for?: string } }]
+    expect(args.p_answers.for).toBe('alice@dummy.test')
   })
 })

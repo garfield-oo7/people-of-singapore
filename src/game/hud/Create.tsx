@@ -28,6 +28,7 @@ import {
   CODE_ERRORS,
   CODE_PREFIX,
   GATE_MOCK,
+  isMember,
   MOCK_CODES,
   useAccess,
   type Path,
@@ -605,6 +606,7 @@ const RESULT: Record<string, { tag: string; title: string; chip: string; tone: "
 /** After the steps (or when reopening with an application in flight). */
 function ResultScreen({ onDone }: { onDone: () => void }) {
   const result = useAccess((s) => s.result) ?? "review";
+  const signedIn = useDirectory((s) => !!s.userId);
   const choose = useAccess((s) => s.choose);
   const email = useOnboarding((s) => s.draft.email);
   const setStep = useOnboarding((s) => s.setStep);
@@ -612,8 +614,13 @@ function ResultScreen({ onDone }: { onDone: () => void }) {
   const paying = useAccess((s) => s.paying);
   const payError = useAccess((s) => s.payError);
   const reason = useAccess((s) => s.reason);
+  const resend = useAccess((s) => s.resend);
   const pay = useAccess((s) => s.pay);
   const r = RESULT[result];
+  const sendAgain = () => {
+    setStep(0);
+    choose("pay");
+  };
   const useCode = () => {
     setStep(0);
     choose("invite");
@@ -654,6 +661,21 @@ function ResultScreen({ onDone }: { onDone: () => void }) {
             We review every application within 72 hours. Keep an eye on <b>{email || "your inbox"}</b> — that’s
             where the decision lands. Until then you’re still a ghost, so explore all you like.
           </p>
+          {!signedIn && (
+            <p className="cr-copy gate-aside">
+              Sign in once with that email (SIGN IN in the pause menu) so we know it’s yours. We can’t accept an
+              application until its email is confirmed.
+            </p>
+          )}
+          {signedIn && resend && (
+            <p className="cr-copy gate-aside">
+              This application was sent before your email was confirmed, so we can’t accept it yet. Check your profile
+              and answers and send it again.{" "}
+              <button className="gate-switch" onClick={sendAgain}>
+                SEND IT AGAIN ▸
+              </button>
+            </p>
+          )}
           <p className="cr-copy gate-aside">
             {APPLICATIONS_FREE ? "Got an invite code meanwhile? Use it and you’re in straight away." : "Got an invite code meanwhile? Use it and your fee is refunded."}
           </p>
@@ -712,7 +734,10 @@ export function Create() {
   const stage = useAccess((s) => s.stage);
   const path = useAccess((s) => s.path);
   const codeState = useAccess((s) => s.codeState);
-  const member = useDirectory((s) => !!s.me);
+  const accessStatus = useAccess((s) => s.status);
+  const editing = useAccess((s) => s.editing);
+  // Edit on your profile saves the profile, even for an applicant with a pending one
+  const member = isMember(useDirectory((s) => s.me), accessStatus) || editing;
   const signedIn = useDirectory((s) => !!s.userId);
   const panel = useRef<HTMLDivElement>(null);
   const [sel, setSel] = useState(0);
@@ -746,9 +771,11 @@ export function Create() {
   // opening "Become visible": members skip the gate; an application in flight shows its status
   useEffect(() => {
     if (phase !== "create") return;
-    useAccess.getState().open(useDirectory.getState().me != null);
+    useAccess.getState().open(isMember(useDirectory.getState().me, useAccess.getState().status));
     setSel(0);
     setSigninEmail(useOnboarding.getState().draft.email);
+    // the edit intent lasts while this panel is open
+    return () => useAccess.setState({ editing: false });
   }, [phase]);
 
   // the emailed code signed this tab in while the panel waits on "check your email":
@@ -757,8 +784,10 @@ export function Create() {
   const loaded = useDirectory((s) => s.loaded);
   useEffect(() => {
     if (phase !== "create" || !userId || !loaded || useAccess.getState().stage !== "signin") return;
-    if (useDirectory.getState().me) return exit();
-    void useAccess.getState().loadApplication().then(() => useAccess.getState().open(false));
+    void useAccess.getState().loadApplication().then(() => {
+      if (isMember(useDirectory.getState().me, useAccess.getState().status)) return exit();
+      useAccess.getState().open(false);
+    });
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [phase, userId, loaded]);
 
@@ -918,7 +947,7 @@ export function Create() {
               {path === "invite"
                 ? "Your sign-in code goes here once you’re done. No passwords."
                 : APPLICATIONS_FREE
-                  ? "The review decision comes here, within 72 hours. No passwords."
+                  ? "Once you’re done, we’ll send a code here to confirm it’s you. The review decision comes here too, within 72 hours."
                   : "Before you pay, we’ll send a code here to confirm it’s you. The review decision comes here too."}
             </p>
           </div>

@@ -41,6 +41,8 @@ export type Draft = {
   appWhy: string
   /** Pay path: save the application as soon as the session arrives. */
   pendingApply: boolean
+  /** The email the sign-in code went to (lower case): a pending action finishes only for that account. */
+  pendingFor: string
 }
 
 export const STEPS = ['PICK YOUR LOOK', 'WHO ARE YOU?', 'WHAT ARE YOU BUILDING?', 'WHERE CAN PEOPLE FIND YOU?', 'WHERE DO YOU HANG OUT?', 'GO LIVE'] as const
@@ -98,6 +100,7 @@ const EMPTY: Draft = {
   pendingInvite: '',
   appWhy: '',
   pendingApply: false,
+  pendingFor: '',
 }
 
 function load(): Draft {
@@ -283,18 +286,17 @@ export async function sendEmailCode(email: string) {
   if (useOnboarding.getState().mail === 'sending') return
   if (!supabase) return useOnboarding.setState({ mail: 'error', error: 'Sign-in isn’t configured yet.' })
   if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email.trim())) return useOnboarding.setState({ error: 'That email doesn’t look right.' })
-  ob.patch({ pendingSubmit: true })
+  ob.patch({ pendingSubmit: true, pendingFor: email.trim().toLowerCase() })
   useOnboarding.setState({ mail: 'sending', error: null })
   const { error } = await supabase.auth.signInWithOtp({ email: email.trim() })
   if (error) useOnboarding.setState({ mail: 'error', error: error.message })
   else useOnboarding.setState({ mail: 'sent' })
 }
 
-export async function submitProfile(): Promise<{ ok: boolean; error?: string }> {
+export async function submitProfile(forEmail?: string): Promise<{ ok: boolean; error?: string }> {
   if (!supabase) return { ok: false, error: 'Sign-in isn’t configured yet.' }
-  const { data } = await supabase.auth.getSession()
-  const user = data.session?.user
-  if (!user) return { ok: false, error: 'Sign in first.' }
+  const user = (await sessionOf(forEmail))?.user
+  if (!user) return { ok: false, error: forEmail ? SWITCHED : 'Sign in first.' }
   useOnboarding.setState({ saving: true, error: null })
   const body = payload(useOnboarding.getState().draft)
   const exists = useDirectory.getState().me
@@ -316,14 +318,16 @@ export async function submitProfile(): Promise<{ ok: boolean; error?: string }> 
  * Invite path, after sign-in: re-check + use the code, publish the profile (approved,
  * no review) and receive your own codes — one transaction on the server.
  */
-export async function redeemInvite(): Promise<{ ok: boolean; error?: string }> {
+export async function redeemInvite(forEmail?: string): Promise<{ ok: boolean; error?: string }> {
   if (!supabase) return { ok: false, error: 'Sign-in isn’t configured yet.' }
   const d = useOnboarding.getState().draft
   if (!d.pendingInvite) return { ok: false, error: 'No invite code to use.' }
+  // the token that redeems is the one checked here, so the code lands on that account and no other
+  const session = await sessionOf(forEmail)
+  if (forEmail && !session) return { ok: false, error: SWITCHED }
   useOnboarding.setState({ saving: true, error: null })
   // through the server, so the welcome + "they joined" emails go out (src/app/api/invite/redeem)
-  const { data: session } = await supabase.auth.getSession()
-  const token = session.session?.access_token
+  const token = session?.access_token
   const res = token
     ? ((await fetch('/api/invite/redeem', {
         method: 'POST',
@@ -349,11 +353,13 @@ export async function redeemInvite(): Promise<{ ok: boolean; error?: string }> {
               ? 'That invite expired before you finished.'
               : res.state === 'own'
                 ? 'You can’t use your own invite.'
-                : 'That invite isn’t valid any more.'
+                : res.state === 'hidden'
+                  ? 'This account can’t join the city.'
+                  : 'That invite isn’t valid any more.'
     useOnboarding.setState({ error: msg })
     return { ok: false, error: msg }
   }
-  useOnboarding.getState().patch({ pendingSubmit: false, pendingInvite: '' })
+  useOnboarding.getState().patch({ pendingSubmit: false, pendingInvite: '', pendingFor: '', whatsapp: '', appWhy: '' })
   await refreshDirectory({ afterWrite: true })
   return { ok: true }
 }
@@ -362,17 +368,20 @@ export async function redeemInvite(): Promise<{ ok: boolean; error?: string }> {
  * Pay path, after sign-in (the emailed code confirmed the email): save the profile + four
  * answers as an application. Nothing goes live and nothing is charged here (CLAUDE.md 5E-A).
  */
-export async function submitApplication(): Promise<{ ok: boolean; error?: string }> {
+export async function submitApplication(forEmail?: string): Promise<{ ok: boolean; error?: string; status?: string }> {
   if (!supabase) return { ok: false, error: 'Sign-in isn’t configured yet.' }
+  if (forEmail && !(await sessionOf(forEmail))) return { ok: false, error: SWITCHED }
   const d = useOnboarding.getState().draft
   useOnboarding.setState({ saving: true, error: null })
   const answers = {
     why: d.appWhy.trim().slice(0, ANSWER_MAX),
     whatsapp: normWhatsapp(d.whatsapp) ?? '',
+    // the server refuses it if the session is no longer this email's by the time the request lands
+    ...(forEmail ? { for: forEmail.toLowerCase() } : {}),
   }
   const { data, error } = await supabase.rpc('submit_application', { p_answers: answers, p_profile: joinPayload(d) })
   useOnboarding.setState({ saving: false })
-  const res = data as { ok: boolean; state?: string } | null
+  const res = data as { ok: boolean; state?: string; status?: string } | null
   if (error || !res?.ok) {
     const msg = error
       ? error.code === 'PGRST202'
@@ -380,6 +389,10 @@ export async function submitApplication(): Promise<{ ok: boolean; error?: string
         : error.message
       : res?.state === 'member'
         ? 'You’re already in the city.'
+        : res?.state === 'hidden'
+          ? 'This account can’t apply.'
+        : res?.state === 'other_account'
+          ? SWITCHED
         : res?.state === 'in_review'
           ? 'Your application is already being reviewed.'
           : res?.state === 'signed_out'
@@ -388,48 +401,53 @@ export async function submitApplication(): Promise<{ ok: boolean; error?: string
     useOnboarding.setState({ error: msg })
     return { ok: false, error: msg }
   }
-  useOnboarding.getState().patch({ pendingSubmit: false, pendingApply: false })
-  return { ok: true }
+  // the application keeps the answers now: this browser doesn't need them any more
+  useOnboarding.getState().patch({ pendingSubmit: false, pendingApply: false, pendingFor: '', whatsapp: '', appWhy: '' })
+  return { ok: true, status: res.status }
+}
+
+const SWITCHED = 'This browser is signed in as someone else now. Sign in again to finish.'
+
+/**
+ * The current session, if it is still `email`'s. A pending action is checked against the sign-in that triggered
+ * it, but another tab can switch the account before it is written: then it is not written at all.
+ */
+export async function sessionOf(email?: string) {
+  const { data } = await supabase!.auth.getSession()
+  const s = data.session
+  if (!s || (email && s.user.email?.toLowerCase() !== email.toLowerCase())) return null
+  return s
+}
+
+/** Starts one way in. Whatever an earlier, abandoned flow left pending is dropped, so a sign-in finishes only this one. */
+export function beginFlow(path: 'invite' | 'pay', code = '') {
+  useOnboarding.getState().patch({ pendingApply: path === 'pay', pendingInvite: path === 'invite' ? code : '' })
 }
 
 /**
- * Apply to join while it's free (src/lib/apply.ts), not signed in: no email confirmation first. The server
- * finds or makes the account for this email and the application goes straight to review.
+ * What to finish now that `email` has signed in. Only what was started for that same email: on a shared browser
+ * the next person's sign-in must not redeem or apply with the last person's draft ('stale': drop it).
  */
-export async function sendApplication(): Promise<{ ok: boolean; error?: string }> {
-  const d = useOnboarding.getState().draft
-  useOnboarding.setState({ saving: true, error: null })
-  const res = (await fetch('/api/apply/submit', {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({
-      email: d.email.trim(),
-      answers: { why: d.appWhy.trim().slice(0, ANSWER_MAX), whatsapp: normWhatsapp(d.whatsapp) ?? '' },
-      profile: joinPayload(d),
-    }),
-  })
-    .then((r) => r.json())
-    .catch(() => null)) as { ok: boolean; state?: string } | null
-  useOnboarding.setState({ saving: false })
-  // already in the queue with this email: same screen, nothing to fix
-  if (res?.ok || res?.state === 'in_review') {
-    useOnboarding.getState().patch({ pendingSubmit: false, pendingApply: false })
-    return { ok: true }
-  }
-  const msg = !res
-    ? 'Couldn’t reach the server. Check your connection and try again.'
-    : res.state === 'member'
-      ? 'That email is already in the city. Sign in instead.'
-      : res.state === 'signin_required'
-        ? 'That email already has an account. Sign in first, then apply.'
-      : res.state === 'invalid'
-        ? 'Some answers are too short or too long. Check them and try again.'
-        : 'Something went wrong. Try again in a moment.'
-  useOnboarding.setState({ error: msg })
-  return { ok: false, error: msg }
+export function pendingAction(d: Draft, email: string | undefined): 'apply' | 'invite' | 'profile' | 'stale' | null {
+  if (!d.pendingApply && !d.pendingSubmit) return null
+  if (!email || email.toLowerCase() !== d.pendingFor) return 'stale'
+  if (d.pendingApply) return 'apply'
+  return d.pendingInvite ? 'invite' : 'profile'
 }
+
+// What this browser keeps for one person: the draft (this file), the applied and sign-in hints (access.ts) and a
+// guest's status (status.ts). Signing out forgets them all, so the next person on this browser starts clean.
+const PERSONAL_KEYS = [KEY, 'pob.applied', 'pob.signin', 'dob.status']
 
 export async function signOut() {
   await supabase?.auth.signOut()
+  for (const k of PERSONAL_KEYS) {
+    try {
+      localStorage.removeItem(k)
+    } catch {
+      // non-critical
+    }
+  }
+  useOnboarding.setState({ draft: { ...EMPTY }, step: 0, error: null })
   await refreshDirectory()
 }

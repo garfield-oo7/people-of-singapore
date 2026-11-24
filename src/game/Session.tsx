@@ -4,8 +4,8 @@ import { useEffect } from 'react'
 import { APPLICATIONS_FREE } from '@/lib/apply'
 import { supabase } from '@/lib/supabase'
 import { refreshDirectory, useDirectory } from './people/directory'
-import { redeemInvite, submitApplication, submitProfile, useOnboarding } from './onboarding'
-import { SIGNIN_KEY, useAccess } from './access'
+import { pendingAction, redeemInvite, submitApplication, submitProfile, useOnboarding } from './onboarding'
+import { SIGNIN_KEY, isMember, useAccess } from './access'
 import { useGame } from './store'
 import { useConnect } from './connect'
 import { catchUpChat, startChat, stopChat } from './chat'
@@ -40,18 +40,28 @@ export function Session() {
   useEffect(() => {
     refreshDirectory()
     if (!supabase) return
-    const { data } = supabase.auth.onAuthStateChange(async (event) => {
+    const { data } = supabase.auth.onAuthStateChange(async (event, session) => {
       await refreshDirectory()
       refreshConnect()
       const d = useOnboarding.getState().draft
-      if (event === 'SIGNED_IN' && d.pendingApply) {
+      const email = session?.user.email
+      // each write below is bound to this email: if another tab switches the account meanwhile, it is not written
+      const todo = event === 'SIGNED_IN' ? pendingAction(d, email) : null
+      // started for another email (someone else on this browser): never finish it on this account
+      if (todo === 'stale') useOnboarding.getState().patch({ pendingSubmit: false, pendingApply: false, pendingInvite: '', pendingFor: '' })
+      if (todo === 'apply') {
         // pay path: the email is confirmed — save the application (nothing goes live)
-        const r = await submitApplication()
+        const r = await submitApplication(email)
         if (!r.ok) return useGame.getState().showToast(`COULDN’T SAVE — ${r.error?.toUpperCase()}`, 'bad')
+        // sent again over one filed before the email was confirmed: it's in the queue already, nothing to pay
+        if (r.status === 'under_review') {
+          useAccess.setState({ status: 'review', resend: false, stage: 'result', result: 'review' })
+          return useGame.getState().showToast('EMAIL CONFIRMED · SENT FOR REVIEW', 'good')
+        }
         // they already pressed "submit": carry on to the checkout (or, while free, straight to review)
         useAccess.setState({ status: 'applied' })
         useGame.getState().showToast(APPLICATIONS_FREE ? 'EMAIL CONFIRMED · SENT FOR REVIEW' : 'EMAIL CONFIRMED · TAKING YOU TO PAYMENT', 'good')
-        return useAccess.getState().pay()
+        return useAccess.getState().pay(email)
       }
       // back from the Dodo checkout: ?paid=1&payment_id=…&status=…
       const back = new URLSearchParams(window.location.search)
@@ -68,7 +78,7 @@ export function Session() {
         // back from a plain sign-in: say where they stand
         const { me } = useDirectory.getState()
         const st = useAccess.getState().status
-        const msg = me
+        const msg = isMember(me, st)
           ? 'WELCOME BACK'
           : st === 'applied'
             ? APPLICATIONS_FREE ? 'WELCOME BACK · SEND YOUR APPLICATION FOR REVIEW' : 'WELCOME BACK · PAY TO SEND YOUR APPLICATION'
@@ -80,10 +90,10 @@ export function Session() {
         useGame.getState().showToast(msg, 'good')
         return
       }
-      if (event === 'SIGNED_IN' && d.pendingSubmit) {
+      if (todo === 'invite' || todo === 'profile') {
         // invite path: the code makes you live instantly; otherwise the old profile save
-        const r = d.pendingInvite ? await redeemInvite() : await submitProfile()
-        const okMsg = d.pendingInvite ? 'YOU’RE LIVE · WELCOME TO THE CITY' : 'YOU’RE VISIBLE · LIVE FOR EVERYONE ONCE APPROVED'
+        const r = todo === 'invite' ? await redeemInvite(email) : await submitProfile(email)
+        const okMsg = todo === 'invite' ? 'YOU’RE LIVE · WELCOME TO THE CITY' : 'YOU’RE VISIBLE · LIVE FOR EVERYONE ONCE APPROVED'
         useGame.getState().showToast(r.ok ? okMsg : `COULDN’T FINISH — ${r.error?.toUpperCase()}`, r.ok ? 'good' : 'bad')
       }
     })

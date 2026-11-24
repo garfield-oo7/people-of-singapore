@@ -7,6 +7,8 @@ import './admin.css'
 import { InvitesAdmin } from './InvitesAdmin'
 import { gameOrigin } from '@/lib/site'
 import { placeLabel } from '@/game/districts/registry'
+import { reviewProfile } from './profile'
+import { filedBefore } from '@/lib/filed'
 
 // THE REVIEW QUEUE (CLAUDE.md 5E-B). Admins only (public.admins).
 // ACCEPT → /api/admin/approve: approve_application() (profile goes live, invite codes issued) + the email.
@@ -21,22 +23,8 @@ type App = {
   why: string
   /** optional, +<country><number> (supabase/migrations/20261013160000_application_whatsapp.sql) */
   whatsapp?: string | null
-  profile: {
-    name?: string
-    role?: string
-    company?: string | null
-    location?: string
-    building?: string | null
-    previously?: string | null
-    skills?: string[]
-    portfolio?: string | null
-    linkedin?: string | null
-    x?: string | null
-    open_to_work?: boolean
-    /** the goal from signup; ACCEPT puts it above their head (supabase/migrations/20261125000100_goal.sql) */
-    note_text?: string | null
-    note_emoji?: string | null
-  }
+  /** the snapshot as stored: JSON, read through reviewProfile() (the signup goal, note_text/note_emoji, included) */
+  profile: unknown
   status: 'draft' | 'submitted' | 'paid' | 'under_review' | 'approved' | 'rejected' | 'refunded' | 'refund_failed'
   payment_id: string | null
   amount: number | null
@@ -68,6 +56,10 @@ type Report = {
     messages: { from: string; body: string; at: string }[]
   }
 }
+
+/** From admin_applicant_state(): the applicant's profile status (null: none yet) and whether their email is confirmed. */
+/** confirmedAt: when the applicant's email was confirmed (null: never). ACCEPT needs the application filed after it. */
+type Applicant = { status: string | null; confirmedAt: string | null }
 
 const STATUS_LABEL: Record<App['status'], string> = {
   draft: 'DRAFT',
@@ -113,7 +105,7 @@ function matches(a: App, q: string) {
   const { tokens, listed } = pasted(q)
   if (!tokens.length) return true
   if (listed) return listed.includes(a.email.toLowerCase()) || listed.includes(a.id)
-  const p = a.profile
+  const p = reviewProfile(a.profile)
   const hay = [p.name, a.email, p.role, p.company, p.location, a.whatsapp, a.id].filter(Boolean).join(' ').toLowerCase()
   return tokens.every((t) => hay.includes(t))
 }
@@ -130,7 +122,7 @@ export default function AdminClient() {
   // each new code cancels the last, so a second click while sending breaks the first email
   const [sending, setSending] = useState(false)
   const [apps, setApps] = useState<App[]>([])
-  const [members, setMembers] = useState<Set<string>>(new Set())
+  const [applicants, setApplicants] = useState<Map<string, Applicant>>(new Map())
   const [reports, setReports] = useState<Report[]>([])
   const [tab, setTab] = useState<Tab>('queue')
   const [err, setErr] = useState<string | null>(null)
@@ -142,13 +134,18 @@ export default function AdminClient() {
     if (error) return setErr(error.message)
     const list = (data ?? []) as App[]
     setApps(list)
-    const { data: rep } = await supabase.from('reports').select('*').order('created_at', { ascending: false }).limit(200)
-    setReports((rep ?? []) as Report[])
-    // approved profiles are public: tells us who got in by invite while waiting
+    // every open report first, so a flood of decided ones can never push an open one off the page
+    const [{ data: open }, { data: done }] = await Promise.all([
+      supabase.from('reports').select('*').eq('status', 'open').order('created_at', { ascending: false }),
+      supabase.from('reports').select('*').neq('status', 'open').order('created_at', { ascending: false }).limit(200),
+    ])
+    setReports([...(open ?? []), ...(done ?? [])] as Report[])
+    // who got in by invite while waiting, who was hidden by moderation, whose email nobody has confirmed yet
     const ids = list.map((a) => a.user_id)
     if (ids.length) {
-      const { data: p } = await supabase.from('profiles').select('id').eq('status', 'approved').in('id', ids)
-      setMembers(new Set((p ?? []).map((r: { id: string }) => r.id)))
+      const { data: st } = await supabase.rpc('admin_applicant_state', { p_ids: ids })
+      const rows = (st ?? []) as { user_id: string; profile_status: string | null; email_confirmed_at: string | null }[]
+      setApplicants(new Map(rows.map((r) => [r.user_id, { status: r.profile_status, confirmedAt: r.email_confirmed_at }])))
     }
   }, [])
 
@@ -385,7 +382,7 @@ export default function AdminClient() {
 
               <div className="adm-list">
                 {shown.map((a) => (
-                  <Card key={a.id} a={a} member={members.has(a.user_id)} onDone={load} onError={setErr} />
+                  <Card key={a.id} a={a} who={applicants.get(a.user_id)} onDone={load} onError={setErr} />
                 ))}
               </div>
             </>
@@ -396,11 +393,25 @@ export default function AdminClient() {
   )
 }
 
-function Card({ a, member, onDone, onError }: { a: App; member: boolean; onDone: () => void; onError: (e: string) => void }) {
+const APPROVE_ERROR: Record<string, string> = {
+  applicant_hidden: 'They were hidden by moderation. Un-hide them in the SQL editor first if that was a mistake.',
+  email_unconfirmed:
+    'This application was filed before its email was confirmed. ACCEPT works once the applicant signs in with the emailed code and sends it again from the app.',
+  invalid_profile: 'This application’s profile is missing a name or role, or has fields of the wrong type. Reject it or ask them to apply again.',
+  not_reviewable: 'Another reviewer already decided this one. Reloading.',
+}
+
+function Card({ a, who, onDone, onError }: { a: App; who: Applicant | undefined; onDone: () => void; onError: (e: string) => void }) {
   const [mode, setMode] = useState<'idle' | 'rejecting'>('idle')
   const [reason, setReason] = useState(a.reason ?? '')
   const [busy, setBusy] = useState(false)
-  const p = a.profile
+  const p = reviewProfile(a.profile)
+  const member = who?.status === 'approved'
+  const hidden = who?.status === 'hidden'
+  // ACCEPT's rule (approve_application): filed after the email was confirmed. Not signed in yet, or signed in but
+  // the application predates it and waits for them to send it again.
+  const unconfirmed = !!who && filedBefore(a.created_at, who.confirmedAt)
+  const waitingFor = !who?.confirmedAt ? 'SIGN-IN' : 'THEIR RESEND'
   const links = { portfolio: safeUrl(p.portfolio), linkedin: safeUrl(p.linkedin), x: safeUrl(p.x) }
   const reviewable = a.status === 'paid' || a.status === 'under_review'
 
@@ -414,7 +425,10 @@ function Card({ a, member, onDone, onError }: { a: App; member: boolean; onDone:
     })
     setBusy(false)
     const r = (await res.json().catch(() => ({}))) as { ok?: boolean; state?: string; error?: string }
-    if (!r.ok) return onError(`Couldn’t approve (${r.state ?? r.error ?? res.status}).`)
+    if (!r.ok) {
+      if (r.state === 'not_reviewable') onDone()
+      return onError(APPROVE_ERROR[r.state ?? ''] ?? `Couldn’t approve (${r.state ?? r.error ?? res.status}).`)
+    }
     onDone()
   }
 
@@ -431,7 +445,14 @@ function Card({ a, member, onDone, onError }: { a: App; member: boolean; onDone:
     })
     setBusy(false)
     const r = (await res.json().catch(() => ({}))) as { ok?: boolean; status?: string; error?: string }
-    if (!r.ok) onError(r.status === 'refund_failed' ? 'Rejected, but the refund failed — retry it from REFUND FAILED.' : `Couldn’t reject (${r.error ?? res.status}).`)
+    if (!r.ok)
+      onError(
+        r.status === 'refund_failed'
+          ? 'Rejected, but the refund failed — retry it from REFUND FAILED.'
+          : r.status === 'conflict'
+            ? 'Another reviewer decided this application first. Reloading.'
+            : `Couldn’t reject (${r.error ?? res.status}).`,
+      )
     setMode('idle')
     onDone()
   }
@@ -442,6 +463,10 @@ function Card({ a, member, onDone, onError }: { a: App; member: boolean; onDone:
         <div className="adm-status">
           <span className={`adm-chip adm-chip--${a.status}`}>{a.status === 'rejected' && !paid ? 'REJECTED' : STATUS_LABEL[a.status]}</span>
           {member && <span className="adm-chip adm-chip--invite">JOINED BY INVITE</span>}
+          {hidden && <span className="adm-chip adm-chip--hidden">HIDDEN BY MODERATION</span>}
+          {unconfirmed && (
+            <span className="adm-chip adm-chip--unconfirmed">{who?.confirmedAt ? 'FILED BEFORE SIGN-IN' : 'EMAIL NOT CONFIRMED'}</span>
+          )}
         </div>
         <h2>{(p.name ?? 'Unnamed').toUpperCase()}</h2>
         <p className="adm-role">
@@ -547,9 +572,9 @@ function Card({ a, member, onDone, onError }: { a: App; member: boolean; onDone:
                 <button className="adm-ghost" onClick={() => setMode('rejecting')} disabled={busy}>
                   {member ? (paid ? 'REFUND (JOINED BY INVITE)' : 'CLOSE (JOINED BY INVITE)') : paid ? 'REJECT + REFUND' : 'REJECT'}
                 </button>
-                {!member && (
-                  <button className="btn-primary slant adm-btn" onClick={accept} disabled={busy}>
-                    <span className="unslant">{busy ? 'APPROVING…' : 'ACCEPT ▸'}</span>
+                {!member && !hidden && (
+                  <button className="btn-primary slant adm-btn" onClick={accept} disabled={busy || unconfirmed}>
+                    <span className="unslant">{busy ? 'APPROVING…' : unconfirmed ? `WAITING FOR ${waitingFor}` : 'ACCEPT ▸'}</span>
                   </button>
                 )}
               </div>

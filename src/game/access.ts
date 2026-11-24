@@ -1,9 +1,29 @@
 import { create } from 'zustand'
 import { supabase } from '@/lib/supabase'
 import { getPeople, useDirectory } from './people/directory'
-import { redeemInvite, sendApplication, sendEmailCode, submitApplication, useOnboarding } from './onboarding'
-import { APPLICATIONS_FREE } from '@/lib/apply'
+import { beginFlow, redeemInvite, sendEmailCode, sessionOf, submitApplication, useOnboarding } from './onboarding'
 import { useGame } from './store'
+import { filedBefore } from '../lib/filed'
+import type { ProfileRow } from '@/lib/supabase'
+
+export { filedBefore }
+
+/**
+ * A profile row makes you a member for the panel (profile editing, no gate), except a pending one with an
+ * application in flight: that applicant sees their application's status, SEND IT AGAIN included.
+ */
+export const isMember = (me: Pick<ProfileRow, 'status'> | null, status: AccessStatus) =>
+  !!me && (me.status !== 'pending' || status === 'ghost')
+
+/** A pending profile with an application to see (saved, in review or decided): Your profile offers VIEW APPLICATION. */
+export const hasApplicationToView = (me: Pick<ProfileRow, 'status'> | null, status: AccessStatus) =>
+  me?.status === 'pending' && (status === 'applied' || status === 'review' || status === 'rejected')
+
+/** Opens the panel at the application's status (SEND IT AGAIN included), not the profile editor. */
+export function viewApplication() {
+  useAccess.setState({ editing: false })
+  useGame.getState().startCreate()
+}
 
 // THE GATE (CLAUDE.md Phase 5D). Being visible is earned: an invite code (instant) or
 // an application that is paid for and reviewed.
@@ -30,7 +50,11 @@ export type Stage = 'gate' | 'code' | 'steps' | 'result' | 'signin'
 /** unknown: no account with that email (sign-in never creates one) */
 export type SigninState = 'idle' | 'sending' | 'sent' | 'unknown' | 'bad' | 'error'
 
-/** Applied from this browser without signing in (free applications): reopening shows the queue, not the gate. */
+/**
+ * Applied from this browser without signing in, before 2026-11-24 (free applications then skipped the emailed code):
+ * reopening shows the queue, not the gate, and asks them to sign in once so a reviewer can accept them. Nothing
+ * sets it any more; signing in clears it.
+ */
 const APPLIED_KEY = 'pob.applied'
 const appliedHere = () => {
   try {
@@ -94,9 +118,13 @@ type Access = {
   payError: string | null
   /** The reviewer's note on a decided application. */
   reason: string | null
+  /** The application in review was filed before this email was confirmed: it can't be accepted until they send it again. */
+  resend: boolean
   signin: SigninState
   /** Open the flow straight on the sign-in screen (from the pause menu). */
   signinNext: boolean
+  /** Opened by Edit on your profile: the profile editor, even for an applicant with a pending profile. */
+  editing: boolean
   /** Called when "Become visible" opens. Members skip the gate entirely. */
   open: (member: boolean) => void
   choose: (path: Path) => void
@@ -109,7 +137,8 @@ type Access = {
   /** Signed in, not a member: pick up an application in flight (5E-A). */
   loadApplication: () => Promise<void>
   /** Saved application → the Dodo checkout (leaves the page). */
-  pay: () => Promise<void>
+  /** forEmail: finishing a sign-in's pending application, so only while the session is still that email's. */
+  pay: (forEmail?: string) => Promise<void>
   /** Back from the checkout (?payment_id=…): ask the server what Dodo says. */
   confirmPayment: (paymentId: string) => Promise<void>
   /** Existing account only: email a sign-in code. */
@@ -134,12 +163,14 @@ export const useAccess = create<Access>((set, get) => ({
   paying: false,
   payError: null,
   reason: null,
+  resend: false,
   signin: 'idle',
   signinNext: false,
+  editing: false,
 
   open: (member) => {
-    const { status, linkCode, signinNext } = get()
-    if (member) return set({ stage: 'steps', path: null, result: null, signinNext: false })
+    const { status, linkCode, signinNext, editing } = get()
+    if (member || editing) return set({ stage: 'steps', path: null, result: null, signinNext: false })
     if (signinNext) return set({ stage: 'signin', path: null, result: null, signin: 'idle', signinNext: false })
     // an application in flight shows its status instead of the gate
     if (status === 'applied') return set({ stage: 'result', result: 'saved' })
@@ -192,24 +223,17 @@ export const useAccess = create<Access>((set, get) => ({
       if (useDirectory.getState().userId) {
         const r = await submitApplication()
         if (!r.ok) return
+        // sent again over one filed before this email was confirmed: it stays in the queue, now as theirs
+        if (r.status === 'under_review') return set({ stage: 'result', result: 'review', status: 'review', resend: false })
         set({ stage: 'result', result: 'saved', status: 'applied' })
         return get().pay()
       }
-      // free: nothing to pay for, so no email confirmation — straight to the queue
-      if (APPLICATIONS_FREE) {
-        const r = await sendApplication()
-        if (!r.ok) return
-        try {
-          localStorage.setItem(APPLIED_KEY, '1')
-        } catch {}
-        return set({ stage: 'result', result: 'review', status: 'review' })
-      }
-      ob.patch({ pendingApply: true, pendingInvite: '' })
+      beginFlow('pay')
       await sendEmailCode(ob.draft.email)
       if (useOnboarding.getState().mail === 'sent') set({ stage: 'result', result: 'confirm' })
       return
     }
-    ob.patch({ pendingInvite: code })
+    beginFlow('invite', code ?? '')
     if (useDirectory.getState().userId) {
       ob.patch({ pendingSubmit: true })
       const r = await redeemInvite()
@@ -234,15 +258,18 @@ export const useAccess = create<Access>((set, get) => ({
     try {
       localStorage.removeItem(APPLIED_KEY)
     } catch {}
-    if (me) return
-    const { data } = await supabase
+    // a member has nothing to wait for; a pending profile may still have an application in review
+    if (me && me.status !== 'pending') return
+    const { data, error } = await supabase
       .from('applications')
-      .select('status, reason')
+      .select('status, reason, created_at')
       .eq('user_id', userId)
       .order('created_at', { ascending: false })
       .limit(1)
       .maybeSingle()
-    const row = data as { status: string; reason: string | null } | null
+    // couldn't read it: keep what we know rather than take it for "no application"
+    if (error) return
+    const row = data as { status: string; reason: string | null; created_at: string } | null
     const st = row?.status
     // no application on this account: the "applied here" hint was for another email
     if (!st) return get().status === 'review' ? set({ status: 'ghost' }) : undefined
@@ -254,15 +281,20 @@ export const useAccess = create<Access>((set, get) => ({
           : st === 'approved'
             ? 'visible'
             : 'rejected'
-    set({ status, reason: row?.reason ?? null })
+    const { data: auth } = await supabase.auth.getSession()
+    const confirmed = auth.session?.user.email_confirmed_at
+    const resend = status === 'review' && filedBefore(row.created_at, confirmed)
+    set({ status, reason: row?.reason ?? null, resend })
   },
 
-  pay: async () => {
+  pay: async (forEmail) => {
     if (GATE_MOCK) return set({ stage: 'result', result: 'review', status: 'review' })
     if (!supabase) return
     set({ paying: true, payError: null })
-    const { data } = await supabase.auth.getSession()
-    const token = data.session?.access_token
+    // after a sign-in finished the application: only on that same account
+    const session = await sessionOf(forEmail)
+    if (forEmail && !session) return set({ paying: false, payError: 'This browser is signed in as someone else now.' })
+    const token = session?.access_token
     if (!token) return set({ paying: false, payError: 'Sign in first.' })
     const res = await fetch('/api/apply/checkout', { method: 'POST', headers: { Authorization: `Bearer ${token}` } })
     const body = (await res.json().catch(() => ({}))) as { url?: string; error?: string; status?: string }
@@ -271,7 +303,11 @@ export const useAccess = create<Access>((set, get) => ({
       return
     }
     // free for now (src/lib/apply.ts): sent straight to review
-    if (body.status === 'under_review') return set({ paying: false, stage: 'result', result: 'review', status: 'review' })
+    if (body.status === 'under_review') {
+      // checkout keeps the application's date: an old saved draft still needs sending again, so read it back
+      set({ paying: false, stage: 'result', result: 'review', status: 'review' })
+      return get().loadApplication()
+    }
     if (body.error === 'already_paid') {
       set({ paying: false })
       return get().loadApplication()

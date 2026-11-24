@@ -1,5 +1,5 @@
 import { parseRoom } from '../../shared/net/config'
-import { bearer, member } from './auth'
+import { bearer, loadtestOpen, member } from './auth'
 import { cityOf, roomOf, type Env } from './env'
 
 export { City } from './city'
@@ -36,8 +36,7 @@ function json(body: unknown, origin: string | null, env: Env, status = 200) {
 }
 
 /** Load-test bots (dev/staging only) send the secret in a header, so it never lands in a logged URL. */
-const isBot = (env: Env, req: Request) =>
-  !!env.LOADTEST_SECRET && env.ENV_NAME !== 'production' && req.headers.get('x-loadtest') === env.LOADTEST_SECRET
+const isBot = (env: Env, req: Request) => loadtestOpen(env, req.headers.get('x-loadtest'))
 
 export default {
   async fetch(req, env): Promise<Response> {
@@ -64,7 +63,8 @@ export default {
 
     if (url.pathname === '/assign' || url.pathname === '/city') {
       if (origin && !originAllowed(env, origin)) return new Response('origin not allowed', { status: 403 })
-      const m = await member(env, bearer(req))
+      // a room assignment re-reads approval; the who's-online map may use one read in the last minute
+      const m = await member(env, bearer(req), { reuse: url.pathname === '/city' })
       if (!m) return json({ error: 'members only' }, origin, env, 401)
       // per person, not per IP: a whole coworking space on one connection must not share a limit
       if (!isBot(env, req)) {

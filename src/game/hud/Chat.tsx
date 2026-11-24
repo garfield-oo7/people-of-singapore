@@ -262,10 +262,9 @@ export function Thread({ c, onBack }: { c: Conn; onBack: () => void }) {
         .getState()
         .showToast(ok ? `${name} IS BLOCKED · NEITHER OF YOU CAN CONNECT AGAIN` : 'COULDN’T BLOCK · TRY AGAIN', ok ? 'info' : 'bad')
     } else {
-      const ok = await reportMember(c.id, reason)
-      useGame
-        .getState()
-        .showToast(ok ? `REPORTED + BLOCKED · THANKS, WE’LL LOOK AT IT` : 'COULDN’T REPORT · TRY AGAIN', ok ? 'info' : 'bad')
+      const r = await reportMember(c.id, reason)
+      const msg = { ok: 'REPORTED + BLOCKED · THANKS, WE’LL LOOK AT IT', limit: 'COULDN’T REPORT · THAT’S TODAY’S REPORTS USED UP', failed: 'COULDN’T REPORT · TRY AGAIN' }[r]
+      useGame.getState().showToast(msg, r === 'ok' ? 'info' : 'bad')
     }
     setWorking(false)
   }

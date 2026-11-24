@@ -28,13 +28,15 @@ export default async function goal(t) {
   const goalOf = async (who, id) =>
     (await t.as(who, `select note_text, note_emoji, note_expires_at from public.profiles where id = $1`, [id]))[0] ?? null;
 
-  // apply (free, no sign-in): the route's service-role RPC stores the snapshot, an admin accepts it
+  // apply (signed in with the emailed code since 2026-11-24): submit_application stores the snapshot, the free
+  // checkout sends it to review, an admin accepts it
   const applyAndApprove = async (snapshot) => {
     const id = randomUUID();
     const email = `${id.slice(0, 8)}@apply.test`;
-    await t.sql(`insert into auth.users (id, email) values ($1, $2)`, [id, email]);
-    const sent = await t.rpc('service_role', 'submit_application_for', email, JSON.stringify(answers), JSON.stringify(snapshot));
-    t.eq(sent.status, 'under_review', `${snapshot.name}: the application goes to review`);
+    await t.sql(`insert into auth.users (id, email, email_confirmed_at) values ($1, $2, now())`, [id, email]);
+    const sent = await t.rpc({ id, email }, 'submit_application', JSON.stringify(answers), JSON.stringify(snapshot));
+    await t.sql(`update public.applications set status = 'under_review' where id = $1`, [sent.id]);
+    t.eq(sent.ok, true, `${snapshot.name}: the application is saved`);
     t.eq((await t.rpc(admin, 'approve_application', sent.id, null)).ok, true, `${snapshot.name}: an admin accepts it`);
     return id;
   };

@@ -413,7 +413,9 @@
 
 .adm-chip--rejected,
 .adm-chip--refunded,
-.adm-chip--refund_failed {
+.adm-chip--refund_failed,
+.adm-chip--hidden,
+.adm-chip--unconfirmed {
   background: rgba(255, 90, 54, 0.16);
   color: var(--action);
 }

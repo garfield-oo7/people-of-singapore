@@ -1,3 +1,4 @@
+import { timingSafeEqual } from 'node:crypto'
 import { emailMessage } from '@/lib/server/connect'
 import { admin, json } from '@/lib/server/supabaseAdmin'
 import { siteOrigin } from '@/lib/server/env'
@@ -7,9 +8,17 @@ import { siteOrigin } from '@/lib/server/env'
 // never if they turned emails off (chat_digest_due() in 20261011080848_chat_phase_a.sql decides who).
 // Called every 5 minutes by pg_cron in Supabase with `Authorization: Bearer $CRON_SECRET`.
 
-export async function GET(req: Request) {
+/** The cron's bearer secret, compared in constant time (security audit 2026-11-24, hardening). */
+function cronAuthorized(header: string | null) {
   const secret = process.env.CRON_SECRET
-  if (!secret || req.headers.get('authorization') !== `Bearer ${secret}`) return json({ error: 'unauthorized' }, 401)
+  if (!secret || !header) return false
+  const given = Buffer.from(header)
+  const want = Buffer.from(`Bearer ${secret}`)
+  return given.length === want.length && timingSafeEqual(given, want)
+}
+
+export async function GET(req: Request) {
+  if (!cronAuthorized(req.headers.get('authorization'))) return json({ error: 'unauthorized' }, 401)
 
   const db = admin()
   const { data, error } = await db.rpc('chat_digest_due', {

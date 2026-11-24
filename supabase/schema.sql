@@ -2359,3 +2359,693 @@ to authenticated;
 -- closed tables: only the security-definer functions above read or write them (hosted projects add no default
 -- grants either way)
 revoke all on public.chat_typing, public.messages from anon, authenticated, public;
+
+-- ==== supabase/migrations/20261125000300_hidden_stays_hidden.sql
+-- People of Singapore — a member hidden by moderation stays hidden, and has no member powers, until an admin
+-- says otherwise (security audit 2026-11-24: g05, g06, g07, g08, g14; docs/security/2026-11-24-fixes-plan.md B1).
+--
+-- Hiding (admin_resolve_report with p_hide) sets profiles.status = 'hidden'. Until now a hidden member could undo
+-- it, or act as a member anyway:
+--   g05  delete their own profile row (erasing the blocks others placed on them and the report's link to them),
+--        then insert a fresh 'pending' one
+--   g06  redeem anyone else's invite code, which upserted their profile back to 'approved'
+--   g08  keep sharing, renewing and vouching with their own codes, and the gate showed their name
+--   g14  accept or decline connect requests that were waiting for them
+--   g07  file reports, and anyone could file unlimited reports
+-- Each function below is the latest earlier version with only the guard added (and pg_temp last on the
+-- search_path); create or replace keeps the grants.
+--
+-- Safe to re-run.
+
+-- ---------------------------------------------------------------------------
+-- g05: nobody deletes a profile through the API. Deleting an account stays an admin action (the auth user,
+-- which cascades). No client code deleted profiles.
+-- ---------------------------------------------------------------------------
+
+drop policy if exists "delete own profile" on public.profiles;
+revoke delete on public.profiles from anon, authenticated;
+
+-- ---------------------------------------------------------------------------
+-- g08: a code whose owner is not an approved member is invalid (founder codes have no owner). Reversible: if an
+-- admin un-hides the member, their codes work again. Was 20261008102020_invites.sql.
+-- ---------------------------------------------------------------------------
+
+create or replace function public.invite_state(r public.invites) returns text
+language sql stable security definer set search_path = public, pg_temp as $$
+  select case
+    when r.code is null then 'invalid'
+    when r.state = 'revoked' then 'invalid'
+    when r.state = 'used' then 'used'
+    when r.state = 'expired' then 'expired'
+    when r.state = 'sent' and r.sent_at < now() - make_interval(days => public.setting_int('invite_sent_expiry_days', 30)) then 'expired'
+    when r.owner is not null and not public.is_member(r.owner) then 'invalid'
+    when r.owner is not null and r.owner = auth.uid() then 'own'
+    else 'ok'
+  end
+$$;
+
+-- The gate names only an approved inviter. Was 20261017090000_check_invite_name.sql.
+create or replace function public.check_invite(p_code text) returns jsonb
+language plpgsql stable security definer set search_path = public, pg_temp as $$
+declare
+  r public.invites;
+  st text;
+  who public.profiles;
+begin
+  select * into r from public.invites where code = upper(trim(p_code));
+  st := public.invite_state(r);
+  if st <> 'ok' then
+    return jsonb_build_object('state', st);
+  end if;
+  select * into who from public.profiles where id = r.owner and status = 'approved';
+  return jsonb_build_object(
+    'state', 'ok',
+    'inviter_name', coalesce(who.name, 'The founders'),
+    'inviter_role', coalesce(who.role, 'People of Singapore')
+  );
+end $$;
+
+-- Only a member turns a code into a link. Was 20261008102020_invites.sql.
+create or replace function public.create_invite_link(p_code text, p_note text) returns jsonb
+language plpgsql volatile security definer set search_path = public, pg_temp as $$
+declare
+  uid uuid := auth.uid();
+  r public.invites;
+begin
+  if uid is null then
+    return jsonb_build_object('ok', false, 'state', 'signed_out');
+  end if;
+  if not public.is_member(uid) then
+    return jsonb_build_object('ok', false, 'state', 'not_member');
+  end if;
+  select * into r from public.invites where code = upper(trim(p_code)) and owner = uid for update;
+  if r.code is null then
+    return jsonb_build_object('ok', false, 'state', 'invalid');
+  end if;
+  if r.state <> 'available' then
+    return jsonb_build_object('ok', false, 'state', r.state);
+  end if;
+  update public.invites
+    set state = 'sent', sent_at = now(), note = left(nullif(trim(coalesce(p_note, '')), ''), 40)
+    where code = r.code
+    returning * into r;
+  return jsonb_build_object('ok', true, 'code', r.code, 'sent_at', r.sent_at);
+end $$;
+
+-- Only a member's unused links come back as fresh codes; anyone still sees their own list.
+-- Was 20261008102020_invites.sql.
+create or replace function public.my_invites() returns jsonb
+language plpgsql volatile security definer set search_path = public, pg_temp as $$
+declare
+  uid uuid := auth.uid();
+  exp_days int := public.setting_int('invite_sent_expiry_days', 30);
+  old record;
+  fresh text;
+begin
+  if uid is null then
+    return '[]'::jsonb;
+  end if;
+
+  -- a link unused for exp_days is dead; its slot comes back as a fresh code
+  if public.is_member(uid) then
+    for old in
+      select code, note from public.invites
+      where owner = uid and state = 'sent' and sent_at < now() - make_interval(days => exp_days)
+      for update
+    loop
+      update public.invites set state = 'expired' where code = old.code;
+      fresh := public.gen_invite_code();
+      insert into public.invites (code, owner, renewed_from) values (fresh, uid, coalesce(old.note, ''));
+    end loop;
+  end if;
+
+  return coalesce((
+    select jsonb_agg(jsonb_build_object(
+      'code', i.code,
+      'state', i.state,
+      'note', i.note,
+      'sent_at', i.sent_at,
+      'expires_at', case when i.sent_at is null then null else i.sent_at + make_interval(days => exp_days) end,
+      'renewed_from', i.renewed_from,
+      'joined', case when i.state = 'used' then jsonb_build_object(
+        'name', coalesce(p.name, 'A new member'),
+        'role', p.role,
+        'at', i.used_at
+      ) end
+    ) order by i.created_at, i.code)
+    from public.invites i
+    left join public.profiles p on p.id = i.used_by and p.status = 'approved'
+    where i.owner = uid and i.state in ('available', 'sent', 'used')
+  ), '[]'::jsonb);
+end $$;
+
+-- ---------------------------------------------------------------------------
+-- g06: an invite approves a waiting or turned-down person, never a hidden one. The caller's own profile row is
+-- locked first, so an admin's hide and a redeem cannot interleave. The body is
+-- 20261125000100_goal.sql's (parity U3: the goal travels with the profile) with only the hidden guard added, so
+-- this file keeps U3's goal whichever branch merges first.
+-- ---------------------------------------------------------------------------
+
+create or replace function public.redeem_invite(p_code text, p_profile jsonb) returns jsonb
+language plpgsql volatile security definer set search_path = public, pg_temp as $$
+declare
+  uid uuid := auth.uid();
+  r public.invites;
+  st text;
+  mine text;
+  -- the whitespace String.trim() removes
+  ws constant text := E' \t\n\r\f\u000b\u00a0\u1680\u2000\u2001\u2002\u2003\u2004\u2005\u2006\u2007\u2008\u2009\u200a\u2028\u2029\u202f\u205f\u3000\ufeff';
+  g_text text;
+  g_emoji text;
+begin
+  if uid is null then
+    return jsonb_build_object('ok', false, 'state', 'signed_out');
+  end if;
+
+  select status into mine from public.profiles where id = uid for update;
+  if mine = 'hidden' then
+    return jsonb_build_object('ok', false, 'state', 'hidden');
+  end if;
+
+  select * into r from public.invites where code = upper(trim(p_code)) for update;
+  st := public.invite_state(r);
+  if st <> 'ok' then
+    return jsonb_build_object('ok', false, 'state', st);
+  end if;
+
+  g_text := case when jsonb_typeof(p_profile -> 'note_text') = 'string' then p_profile ->> 'note_text' end;
+  g_text := nullif(btrim(left(btrim(coalesce(g_text, ''), ws), 100), ws), '');
+  g_emoji := case when jsonb_typeof(p_profile -> 'note_emoji') = 'string' then p_profile ->> 'note_emoji' end;
+  g_emoji := nullif(btrim(coalesce(g_emoji, ''), ws), '');
+  if g_text is null or char_length(g_emoji) > 16 then
+    g_emoji := null;
+  end if;
+
+  insert into public.profiles as p (
+    id, name, role, company, location, building, previously, open_to_work, skills,
+    portfolio, linkedin, x, character, spot, status, invited_by, note_text, note_emoji
+  ) values (
+    uid,
+    p_profile ->> 'name',
+    p_profile ->> 'role',
+    nullif(p_profile ->> 'company', ''),
+    coalesce(nullif(p_profile ->> 'location', ''), 'Raffles Place'),
+    nullif(p_profile ->> 'building', ''),
+    nullif(p_profile ->> 'previously', ''),
+    coalesce((p_profile ->> 'open_to_work')::boolean, false),
+    coalesce(array(select jsonb_array_elements_text(p_profile -> 'skills')), '{}'),
+    nullif(p_profile ->> 'portfolio', ''),
+    nullif(p_profile ->> 'linkedin', ''),
+    nullif(p_profile ->> 'x', ''),
+    coalesce(nullif(p_profile ->> 'character', ''), 'designer'),
+    coalesce(nullif(p_profile ->> 'spot', ''), 'junction'),
+    'approved',
+    r.owner,
+    g_text,
+    g_emoji
+  )
+  on conflict (id) do update set
+    name = excluded.name, role = excluded.role, company = excluded.company,
+    location = excluded.location, building = excluded.building, previously = excluded.previously,
+    open_to_work = excluded.open_to_work, skills = excluded.skills, portfolio = excluded.portfolio,
+    linkedin = excluded.linkedin, x = excluded.x, character = excluded.character, spot = excluded.spot,
+    -- an invite approves an application that was waiting (or turned down) too
+    status = 'approved', invited_by = excluded.invited_by,
+    note_text = case when excluded.note_text is null then p.note_text else excluded.note_text end,
+    note_emoji = case when excluded.note_text is null then p.note_emoji else excluded.note_emoji end,
+    note_expires_at = case when excluded.note_text is null then p.note_expires_at end;
+
+  update public.invites set state = 'used', used_by = uid, used_at = now() where code = r.code;
+
+  if not exists (select 1 from public.invites where owner = uid) then
+    perform public.issue_invites(uid, public.setting_int('invites_per_member', 2));
+  end if;
+
+  return jsonb_build_object('ok', true);
+end $$;
+
+-- ---------------------------------------------------------------------------
+-- g14: only a member answers a request; the answer applies only to a request still pending (two answers at
+-- once cannot both land). Was 20261011080848_chat_phase_a.sql.
+-- ---------------------------------------------------------------------------
+
+create or replace function public.respond_connect_v2(p_id uuid, p_accept boolean) returns jsonb
+language plpgsql security definer set search_path = public, pg_temp as $$
+declare
+  me uuid := auth.uid();
+  r connections;
+begin
+  if me is null then return jsonb_build_object('ok', false, 'state', 'signed_out'); end if;
+  if not is_member(me) then return jsonb_build_object('ok', false, 'state', 'not_member'); end if;
+  select * into r from connections where id = p_id and to_id = me;
+  if not found then return jsonb_build_object('ok', false, 'state', 'not_found'); end if;
+  perform expire_connections(r.from_id, r.to_id);
+  select * into r from connections where id = p_id;
+  if r.status <> 'pending' then return jsonb_build_object('ok', false, 'state', r.status); end if;
+  if p_accept and (not is_member(r.from_id) or is_blocked(me, r.from_id)) then
+    return jsonb_build_object('ok', false, 'state', 'not_found');
+  end if;
+
+  update connections
+     set status = case when p_accept then 'accepted' else 'declined' end,
+         decided_at = now(),
+         to_seen_at = coalesce(to_seen_at, now())
+   where id = p_id and status = 'pending';
+  if not found then
+    return jsonb_build_object('ok', false, 'state', (select status from connections where id = p_id));
+  end if;
+  return jsonb_build_object('ok', true, 'state', case when p_accept then 'matched' else 'declined' end,
+                            'id', p_id, 'intent', r.intent, 'other', r.from_id);
+end $$;
+
+-- ---------------------------------------------------------------------------
+-- g07: only a member reports; one open report per reporter about a person (a repeat still blocks and answers
+-- ok, but adds no row); at most report_daily_limit (default 10) new reports a day per reporter.
+-- Was 20261011080848_chat_phase_a.sql.
+-- ---------------------------------------------------------------------------
+
+create or replace function public.report_member(p_conn uuid, p_reason text default null) returns jsonb
+language plpgsql security definer set search_path = public, pg_temp as $$
+declare
+  me uuid := auth.uid();
+  c connections;
+  v_other uuid;
+begin
+  if not is_member(me) then return jsonb_build_object('ok', false, 'state', 'not_member'); end if;
+  -- one report at a time per reporter, so two at once cannot both pass the duplicate and daily checks
+  perform pg_advisory_xact_lock(hashtext('report_member:' || me::text));
+  select * into c from connections where id = p_conn and me in (from_id, to_id);
+  if not found then return jsonb_build_object('ok', false, 'state', 'not_found'); end if;
+  v_other := case when c.from_id = me then c.to_id else c.from_id end;
+  if exists (select 1 from reports where reporter_id = me and reported_id = v_other and status = 'open') then
+    perform block_member(v_other);
+    return jsonb_build_object('ok', true);
+  end if;
+  if (select count(*) from reports where reporter_id = me and created_at > now() - interval '1 day')
+     >= connect_setting('report_daily_limit', 10) then
+    return jsonb_build_object('ok', false, 'state', 'limit');
+  end if;
+  insert into reports (reporter_id, reported_id, reason, snapshot) values (
+    me, v_other, left(nullif(btrim(coalesce(p_reason, '')), ''), 500),
+    jsonb_build_object(
+      'connection', jsonb_build_object('id', c.id, 'from_id', c.from_id, 'to_id', c.to_id, 'intent', c.intent,
+                                       'note', c.note, 'status', c.status, 'created_at', c.created_at),
+      'reported', (select jsonb_build_object('id', p.id, 'name', p.name, 'role', p.role) from profiles p where p.id = v_other),
+      'messages', (select coalesce(jsonb_agg(jsonb_build_object('from', x.sender_id, 'body', x.body, 'at', x.created_at) order by x.created_at), '[]'::jsonb)
+                     from (select * from messages where connection_id = c.id order by created_at desc limit 20) x)));
+  perform block_member(v_other);
+  return jsonb_build_object('ok', true);
+end $$;
+
+-- ==== supabase/migrations/20261125000400_application_gates.sql
+-- People of Singapore — what goes into the review queue, and what ACCEPT may publish (security audit 2026-11-24:
+-- g01, g02, g03, g19; docs/security/2026-11-24-fixes-plan.md B2).
+--
+--   g01  an application's profile had no type check, so a number for a name (or a string for skills) reached the
+--        review page and crashed it. submit_application now refuses a profile the page cannot render.
+--   g19  a member hidden by moderation could apply again, and ACCEPT made them approved. Now a hidden member
+--        cannot apply, and ACCEPT refuses a hidden applicant ('applicant_hidden').
+--   g02  /api/apply/submit told anyone whether an email belonged to a member, an account or an applicant.
+--   g12  an application finished on sign-in names the email it was checked for ('for' in the answers); if the
+--        browser has since switched to another account, it is refused ('other_account').
+--   g03  it also let anyone apply in someone else's name, and ACCEPT published that as their profile.
+--        Applying now needs the emailed sign-in code first (owner, 2026-11-24), so the route is gone and its
+--        function is closed to the server as well. ACCEPT waits until the applicant's email is confirmed
+--        and the application was filed after that ('email_unconfirmed'), which also covers applications already
+--        queued without one: the confirmed owner replaces an application filed for their email before they ever
+--        confirmed it, and only then can it be accepted. ACCEPT also refuses a snapshot that doesn't fit a profile
+--        ('invalid_profile'), and for someone who joined by invite while it waited it closes the application and
+--        leaves their live profile alone.
+-- The review page reads hidden / unconfirmed through admin_applicant_state (admins only).
+--
+-- approve_application is 20261125000100_goal.sql's (parity U3: the goal travels with the profile) with only the
+-- two gates added; submit_application is 20261013170000_application_one_question.sql's. create or replace keeps
+-- their grants. Safe to re-run.
+
+-- ---------------------------------------------------------------------------
+-- g01: the profile shape the review page renders and ACCEPT copies onto profiles
+-- ---------------------------------------------------------------------------
+
+create or replace function public.application_profile_valid(p jsonb) returns boolean
+language sql immutable set search_path = public, pg_temp as $$
+  -- coalesce: a missing name or role makes the comparisons NULL, and NULL must read as invalid
+  select coalesce(case when jsonb_typeof(p) is distinct from 'object' then false else
+    jsonb_typeof(p -> 'name') = 'string' and char_length(p ->> 'name') >= 2
+    and jsonb_typeof(p -> 'role') = 'string' and char_length(p ->> 'role') >= 2
+    and not exists (
+      select 1 from jsonb_each(p) e
+       where (e.key in ('company', 'location', 'building', 'previously', 'portfolio', 'linkedin', 'x', 'character', 'spot')
+              and jsonb_typeof(e.value) not in ('string', 'null'))
+          or (e.key = 'open_to_work' and jsonb_typeof(e.value) not in ('boolean', 'null'))
+          -- case, not or: only case guarantees the scalar test runs before jsonb_array_elements could raise
+          or (e.key = 'skills' and case when jsonb_typeof(e.value) <> 'array' then true
+              else exists (select 1 from jsonb_array_elements(e.value) s where jsonb_typeof(s) <> 'string') end))
+  end, false)
+$$;
+
+-- ---------------------------------------------------------------------------
+-- Applying, signed in (the emailed code confirmed the email)
+-- ---------------------------------------------------------------------------
+
+create or replace function public.submit_application(p_answers jsonb, p_profile jsonb) returns jsonb
+language plpgsql volatile security definer set search_path = public, pg_temp as $$
+declare
+  uid uuid := auth.uid();
+  mail text := auth.jwt() ->> 'email';
+  cur public.applications;
+  confirmed timestamptz;
+  new_id uuid;
+  wa text := nullif(trim(coalesce(p_answers ->> 'whatsapp', '')), '');
+begin
+  if uid is null or mail is null then
+    return jsonb_build_object('ok', false, 'state', 'signed_out');
+  end if;
+
+  -- g12: finished after a sign-in for this email; another tab may have switched the account since that check
+  if p_answers ? 'for' and lower(p_answers ->> 'for') is distinct from lower(mail) then
+    return jsonb_build_object('ok', false, 'state', 'other_account');
+  end if;
+
+  -- hidden by moderation: only an admin brings them back
+  if exists (select 1 from public.profiles where id = uid and status = 'hidden') then
+    return jsonb_build_object('ok', false, 'state', 'hidden');
+  end if;
+
+  -- already in the city: nothing to apply for
+  if exists (select 1 from public.profiles where id = uid and status = 'approved') then
+    return jsonb_build_object('ok', false, 'state', 'member');
+  end if;
+
+  if not public.application_profile_valid(p_profile) then
+    return jsonb_build_object('ok', false, 'state', 'invalid');
+  end if;
+
+  select * into cur from public.applications
+    where user_id = uid and status not in ('rejected', 'refunded')
+    for update;
+
+  if cur.id is not null and cur.status not in ('draft', 'submitted') then
+    -- filed for this email before its owner ever confirmed it (someone else may have typed it): theirs to replace.
+    -- The replacement is filed now, by the confirmed owner, which is what lets ACCEPT publish it.
+    select email_confirmed_at into confirmed from auth.users where id = uid;
+    if cur.status = 'under_review' and confirmed is not null and cur.created_at < confirmed then
+      begin
+        update public.applications set
+          email = mail,
+          why = trim(p_answers ->> 'why'),
+          whatsapp = wa,
+          profile = p_profile,
+          created_at = now()
+        where id = cur.id;
+      exception when check_violation or not_null_violation then
+        return jsonb_build_object('ok', false, 'state', 'invalid');
+      end;
+      return jsonb_build_object('ok', true, 'id', cur.id, 'status', cur.status);
+    end if;
+    -- paid: the reviewer is looking at exactly what was paid for
+    return jsonb_build_object('ok', false, 'state', 'in_review', 'status', cur.status);
+  end if;
+
+  begin
+    if cur.id is not null then
+      update public.applications set
+        email = mail,
+        why = trim(p_answers ->> 'why'),
+        whatsapp = wa,
+        profile = p_profile,
+        status = 'submitted',
+        -- filed now, by the signed-in owner (an unsent row may predate their confirming the email)
+        created_at = now()
+      where id = cur.id;
+      new_id := cur.id;
+    else
+      insert into public.applications (user_id, email, why, whatsapp, profile)
+      values (
+        uid, mail,
+        trim(p_answers ->> 'why'),
+        wa,
+        p_profile
+      )
+      returning id into new_id;
+    end if;
+  exception when check_violation or not_null_violation then
+    return jsonb_build_object('ok', false, 'state', 'invalid');
+  end;
+
+  return jsonb_build_object('ok', true, 'id', new_id, 'status', 'submitted');
+end $$;
+
+-- g02/g03: applying for an email without signing in is gone (the route is deleted); the function stays for a
+-- rollback but nobody may call it.
+revoke execute on function public.submit_application_for(text, jsonb, jsonb) from public, anon, authenticated, service_role;
+
+-- ---------------------------------------------------------------------------
+-- ACCEPT
+-- ---------------------------------------------------------------------------
+
+create or replace function public.approve_application(p_id uuid, p_note text default null) returns jsonb
+language plpgsql volatile security definer set search_path = public, pg_temp as $$
+declare
+  a public.applications;
+  p jsonb;
+  st text;
+  confirmed timestamptz;
+  -- the whitespace String.trim() removes
+  ws constant text := E' \t\n\r\f\u000b\u00a0\u1680\u2000\u2001\u2002\u2003\u2004\u2005\u2006\u2007\u2008\u2009\u200a\u2028\u2029\u202f\u205f\u3000\ufeff';
+  g_text text;
+  g_emoji text;
+begin
+  if not public.is_admin() then
+    return jsonb_build_object('ok', false, 'state', 'not_admin');
+  end if;
+
+  select * into a from public.applications where id = p_id for update;
+  if a.id is null then
+    return jsonb_build_object('ok', false, 'state', 'missing');
+  end if;
+  if a.status not in ('paid', 'under_review') then
+    return jsonb_build_object('ok', false, 'state', 'not_reviewable', 'status', a.status);
+  end if;
+
+  -- g19: a hide stands until an admin lifts it by hand (locked, so a hide cannot land in between)
+  select status into st from public.profiles where id = a.user_id for update;
+  if st = 'hidden' then
+    return jsonb_build_object('ok', false, 'state', 'applicant_hidden');
+  end if;
+
+  -- g03: publish only what the mailbox's owner filed: after their email was confirmed (an application filed
+  -- before then may be someone else's; signing in later doesn't change that, sending it again does)
+  select email_confirmed_at into confirmed from auth.users where id = a.user_id;
+  if confirmed is null or a.created_at < confirmed then
+    return jsonb_build_object('ok', false, 'state', 'email_unconfirmed');
+  end if;
+
+  -- an older snapshot that doesn't fit what a profile needs (the review page shows it as text)
+  if public.application_profile_valid(a.profile) is not true then
+    return jsonb_build_object('ok', false, 'state', 'invalid_profile');
+  end if;
+
+  p := a.profile;
+  g_text := case when jsonb_typeof(p -> 'note_text') = 'string' then p ->> 'note_text' end;
+  g_text := nullif(btrim(left(btrim(coalesce(g_text, ''), ws), 100), ws), '');
+  g_emoji := case when jsonb_typeof(p -> 'note_emoji') = 'string' then p ->> 'note_emoji' end;
+  g_emoji := nullif(btrim(coalesce(g_emoji, ''), ws), '');
+  if g_text is null or char_length(g_emoji) > 16 then
+    g_emoji := null;
+  end if;
+
+  insert into public.profiles as pr (
+    id, name, role, company, location, building, previously, open_to_work, skills,
+    portfolio, linkedin, x, character, spot, status, note_text, note_emoji
+  ) values (
+    a.user_id,
+    p ->> 'name',
+    p ->> 'role',
+    nullif(p ->> 'company', ''),
+    coalesce(nullif(p ->> 'location', ''), 'Raffles Place'),
+    nullif(p ->> 'building', ''),
+    nullif(p ->> 'previously', ''),
+    coalesce((p ->> 'open_to_work')::boolean, false),
+    coalesce(array(select jsonb_array_elements_text(p -> 'skills')), '{}'),
+    nullif(p ->> 'portfolio', ''),
+    nullif(p ->> 'linkedin', ''),
+    nullif(p ->> 'x', ''),
+    coalesce(nullif(p ->> 'character', ''), 'designer'),
+    coalesce(nullif(p ->> 'spot', ''), 'junction'),
+    'approved',
+    g_text,
+    g_emoji
+  )
+  on conflict (id) do update set
+    name = excluded.name, role = excluded.role, company = excluded.company,
+    location = excluded.location, building = excluded.building, previously = excluded.previously,
+    open_to_work = excluded.open_to_work, skills = excluded.skills, portfolio = excluded.portfolio,
+    linkedin = excluded.linkedin, x = excluded.x, character = excluded.character, spot = excluded.spot,
+    status = 'approved',
+    -- an approved member's goal is theirs (they may have joined by invite and set one since applying)
+    note_text = case when pr.status = 'approved' or excluded.note_text is null then pr.note_text else excluded.note_text end,
+    note_emoji = case when pr.status = 'approved' or excluded.note_text is null then pr.note_emoji else excluded.note_emoji end,
+    note_expires_at = case when pr.status = 'approved' or excluded.note_text is null then pr.note_expires_at end
+  -- joined by invite while the application waited: their live profile is theirs, ACCEPT only closes the application
+  where pr.status <> 'approved';
+
+  if not exists (select 1 from public.invites where owner = a.user_id) then
+    perform public.issue_invites(a.user_id, public.setting_int('invites_per_member', 2));
+  end if;
+
+  update public.applications
+    set status = 'approved', reviewer = auth.uid(), reason = nullif(trim(p_note), ''), decided_at = now()
+    where id = a.id;
+
+  return jsonb_build_object('ok', true);
+end $$;
+
+-- ---------------------------------------------------------------------------
+-- The review page: is each applicant hidden by moderation, and has their email been confirmed?
+-- ---------------------------------------------------------------------------
+
+create or replace function public.admin_applicant_state(p_ids uuid[])
+returns table (user_id uuid, profile_status text, email_confirmed_at timestamptz)
+language plpgsql stable security definer set search_path = public, pg_temp as $$
+begin
+  if not is_admin() then raise exception 'admins only'; end if;
+  return query
+    select u.id, pr.status, u.email_confirmed_at
+      from auth.users u
+      left join public.profiles pr on pr.id = u.id
+     where u.id = any(p_ids);
+end $$;
+
+revoke execute on function public.admin_applicant_state(uuid[]) from public, anon;
+grant execute on function public.admin_applicant_state(uuid[]) to authenticated;
+
+-- ==== supabase/migrations/20261125000500_connect_cooldown_end.sql
+-- People of Singapore — the 2-day wait after a request ends without a match counts from when it ended, not from
+-- when it was sent (security audit 2026-11-24, g13; docs/security/2026-11-24-fixes-plan.md B3). Before, a request
+-- declined or expired more than 2 days after it was sent imposed no wait at all.
+--
+-- A request ends at decided_at (declined, withdrawn) or at created_at + connect_expiry_days (expired). The expiry
+-- is stamped lazily (expire_connections sets decided_at when it first notices), so an expired request's end is the
+-- earlier of the two.
+--
+-- Also (security audit lead, owner 2026-11-24): a sender's concurrent sends are serialised by an advisory lock, so
+-- parallel requests cannot all pass the daily-limit count before any of them is inserted.
+--
+-- Otherwise unchanged from 20261124000100_connect_cooldown_2_days.sql; create or replace keeps its grants.
+-- Safe to re-run.
+
+create or replace function public.send_connect_v2(p_to uuid, p_intent text, p_note text default null) returns jsonb
+language plpgsql security definer set search_path = public, pg_temp as $$
+declare
+  me uuid := auth.uid();
+  r connections;
+  v_note text := left(nullif(btrim(coalesce(p_note, '')), ''), 200);
+begin
+  if me is null then return jsonb_build_object('ok', false, 'state', 'signed_out'); end if;
+  if not is_member(me) then return jsonb_build_object('ok', false, 'state', 'not_member'); end if;
+  if p_to = me then return jsonb_build_object('ok', false, 'state', 'self'); end if;
+  if not is_member(p_to) or is_blocked(me, p_to) then return jsonb_build_object('ok', false, 'state', 'not_found'); end if;
+  if p_intent not in ('coffee', 'work', 'ideas', 'build', 'hangout') then
+    return jsonb_build_object('ok', false, 'state', 'invalid');
+  end if;
+
+  -- one send at a time per sender, until this transaction ends
+  perform pg_advisory_xact_lock(hashtext('send_connect_v2:' || me::text));
+
+  perform expire_connections(me, p_to);
+
+  select * into r from connections
+   where status in ('pending', 'accepted')
+     and ((from_id = me and to_id = p_to) or (from_id = p_to and to_id = me))
+   limit 1;
+
+  if found and r.status = 'accepted' then
+    return jsonb_build_object('ok', false, 'state', 'connected', 'id', r.id);
+  end if;
+  if found and r.from_id = me then
+    return jsonb_build_object('ok', false, 'state', 'already_sent', 'id', r.id);
+  end if;
+  if found then
+    -- they already asked you: that's a match (your note isn't needed any more)
+    update connections set status = 'accepted', decided_at = now(), to_seen_at = coalesce(to_seen_at, now())
+     where id = r.id;
+    return jsonb_build_object('ok', true, 'state', 'matched', 'id', r.id, 'intent', r.intent, 'other', p_to);
+  end if;
+
+  if exists (
+    select 1 from connections
+     where from_id = me and to_id = p_to
+       and status in ('declined', 'expired', 'withdrawn')
+       and least(coalesce(decided_at, created_at + make_interval(days => connect_setting('connect_expiry_days', 14))),
+                 created_at + make_interval(days => connect_setting('connect_expiry_days', 14)))
+           > now() - make_interval(days => connect_setting('connect_cooldown_days', 2))
+  ) then
+    return jsonb_build_object('ok', false, 'state', 'cooldown');
+  end if;
+
+  if (select count(*) from connections where from_id = me and created_at > now() - interval '1 day')
+     >= connect_setting('connect_daily_limit', 10) then
+    return jsonb_build_object('ok', false, 'state', 'limit');
+  end if;
+
+  insert into connections (from_id, to_id, intent, note) values (me, p_to, p_intent, v_note) returning * into r;
+  return jsonb_build_object('ok', true, 'state', 'sent', 'id', r.id, 'intent', r.intent, 'other', p_to, 'note', r.note);
+end $$;
+
+-- ==== supabase/migrations/20261125000600_invite_codes_strong_random.sql
+-- People of Singapore — invite codes from the server's strong random source (security audit 2026-11-24, invite-code
+-- lead; owner Q8). gen_invite_code drew from random(), whose sequence a session can reproduce with setseed().
+-- Codes keep their format (SGP- and 6 of 31 characters) so existing codes, the CHECK and the client are unchanged.
+-- The bytes come from gen_random_uuid() (core Postgres, pg_strong_random), skipping the version and variant bytes;
+-- a byte of 248 or more is skipped (248 = 8 x 31), so every character is equally likely.
+-- Was 20261003193100_access.sql; create or replace keeps its revoked grants. Safe to re-run.
+
+create or replace function public.gen_invite_code() returns text
+language plpgsql volatile set search_path = public, pg_temp as $$
+declare
+  alphabet constant text := 'ABCDEFGHJKMNPQRSTUVWXYZ23456789';
+  c text;
+  b bytea;
+  i int;
+  v int;
+begin
+  loop
+    c := 'SGP-';
+    while char_length(c) < 10 loop
+      b := uuid_send(gen_random_uuid());
+      foreach i in array array[0, 1, 2, 3, 4, 5, 7, 9, 10, 11, 12, 13, 14, 15] loop
+        v := get_byte(b, i);
+        if v < 248 and char_length(c) < 10 then
+          c := c || substr(alphabet, 1 + v % 31, 1);
+        end if;
+      end loop;
+    end loop;
+    exit when not exists (select 1 from public.invites where code = c);
+  end loop;
+  return c;
+end $$;
+
+-- ==== supabase/migrations/20261125000700_function_grants.sql
+-- People of Singapore — explicit EXECUTE grants for the functions the 2026-11-24 security migrations create or
+-- re-create (orchestrator follow-up to the soft-launch facts §10, 2026-11-24).
+--
+-- A function nobody revoked keeps Postgres's default PUBLIC EXECUTE, and projects created before late 2026
+-- (production) also grant every new function to anon and authenticated (20261011182137_api_grants.sql). These were
+-- left open:
+--   invite_state(invites)            internal: only check_invite and redeem_invite call it (both security definer).
+--                                    Open, anyone could ask it about a hand-built invites row.
+--   application_profile_valid(jsonb) internal: submit_application and approve_application call it.
+--   redeem_invite(text, jsonb)       signed in only (the /api/invite/redeem route calls it with the user's token).
+--   approve_application(uuid, text)  signed in only (the /api/admin/approve route calls it with the admin's token).
+-- check_invite stays open to anon: a signed-out visitor checks an invite link before signing in. Every other
+-- function these migrations touch already has the grants it needs; scripts/check-migrations/assert/
+-- function-grants.mjs pins all of them. Safe to re-run.
+
+revoke execute on function public.invite_state(public.invites) from public, anon, authenticated;
+revoke execute on function public.application_profile_valid(jsonb) from public, anon, authenticated;
+
+revoke execute on function public.redeem_invite(text, jsonb) from public, anon;
+grant execute on function public.redeem_invite(text, jsonb) to authenticated;
+
+revoke execute on function public.approve_application(uuid, text) from public, anon;
+grant execute on function public.approve_application(uuid, text) to authenticated;

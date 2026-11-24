@@ -469,12 +469,15 @@ export async function blockMember(otherId: string) {
 }
 
 /** Report: the admins get a copy of the request and the last messages, then it blocks. */
-export async function reportMember(connId: string, reason: string) {
-  if (!supabase) return false
+export async function reportMember(connId: string, reason: string): Promise<'ok' | 'limit' | 'failed'> {
+  if (!supabase) return 'failed'
   const { data, error } = await supabase.rpc('report_member', {
     p_conn: connId,
     p_reason: reason.trim() || null,
   })
-  await useConnect.getState().ended()
-  return !error && !!(data as { ok?: boolean } | null)?.ok
+  const r = data as { ok?: boolean; state?: string } | null
+  const result = !error && r?.ok ? 'ok' : r?.state === 'limit' ? 'limit' : 'failed'
+  // only a report that went through also blocked them: otherwise the chat stays as it was
+  if (result === 'ok') await useConnect.getState().ended()
+  return result
 }
