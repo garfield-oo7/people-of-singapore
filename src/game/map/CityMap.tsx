@@ -6,6 +6,7 @@ import { DISTRICTS, districtInfo, type DistrictId } from '../districts/registry'
 import { useNet } from '../net/useNet'
 import { player } from '../people/bodies'
 import { getPeople } from '../people/directory'
+import { activeStatus } from '../status'
 import { isTyping, look } from '../player/input'
 import { useGame } from '../store'
 import { goTo, walkable } from '../travel/goTo'
@@ -40,6 +41,11 @@ import { closeMap, isMapOpen, mapBlocked, openMap, useMap } from './state'
 const reducedMotion = () => typeof window !== 'undefined' && window.matchMedia('(prefers-reduced-motion: reduce)').matches
 
 /** The city map (M): owns the keys that open and close it, and closes itself when anything else takes the screen. */
+// scripted captures (dev only, like window.__dir): select a pin or a person without aiming at the canvas
+if (process.env.NODE_ENV !== 'production' && typeof window !== 'undefined') {
+  ;(window as unknown as { __map?: typeof useMap }).__map = useMap
+}
+
 export function CityMap() {
   const open = useMap((s) => s.open)
   const phase = useGame((s) => s.phase)
@@ -464,12 +470,19 @@ function PinCard({ pin }: { pin: Pin }) {
 function PersonCard({ id }: { id: string }) {
   const p = getPeople().find((x) => x.id === id)
   if (!p) return null
+  const goal = activeStatus(p.status)
   return (
     <div className="map-sel slant">
       <div className="unslant map-sel-in">
         <div>
           <div className="map-sel-name">{p.name}</div>
           <div className="map-sel-sub">{p.role}</div>
+          {goal && (
+            <div className="map-sel-goal">
+              {goal.emoji && <span className="map-sel-goal-e">{goal.emoji}</span>}
+              {goal.text}
+            </div>
+          )}
         </div>
         <div className="map-sel-acts">
           <button
