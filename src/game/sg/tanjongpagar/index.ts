@@ -62,7 +62,7 @@ registerDistrict({
   surface,
   landmarks: [
     { x: TP_PORTAL.x, z: TP_PORTAL.z, r: 6, label: 'PORTAL PLAZA' },
-    { x: KOPI_TABLES[2][0], z: KOPI_TABLES[2][1], r: 8, label: 'SEVEN STOOLS KOPITIAM' },
+    { x: KOPI_TABLES[2][0], z: KOPI_TABLES[2][1], r: 8, label: 'CRAIG ROAD KOPITIAM' },
     { x: STOPS[0].x, z: STOPS[0].z, r: 6, label: `BUS STOP ${STOPS[0].ref}` },
     { x: STOPS[1].x, z: STOPS[1].z, r: 6, label: `BUS STOP ${STOPS[1].ref}` },
     { x: MRT_SIGN.x, z: MRT_SIGN.z, r: 4, label: `TO TANJONG PAGAR MRT · EXIT ${MRT_SIGN.exit.ref}` },

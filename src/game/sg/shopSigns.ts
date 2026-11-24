@@ -2,6 +2,8 @@
 // and position. Its source snapshot also holds name:zh, which the map projection omits.
 import rafflesSnapshot from '../../../scripts/osm/data/raffles.places.json'
 import tpSnapshot from '../../../scripts/osm/data/tanjongpagar.places.json'
+import { C, UI } from '../../lib/palette'
+import type { SgSign } from './textures'
 import type { MapPlace } from '../travel/target'
 import { placesOf } from './places'
 import { insidePoly } from './field'
@@ -41,4 +43,9 @@ export function joinShopUnits(district: ShopDistrict, units: ShopUnit[]) {
     const matches = candidates.get(key)
     return [key, matches?.length === 1 ? matches[0] : null] as const
   }))
+}
+
+/** All tenant lettering uses the same plain house style and the map's full name. */
+export function tenantSign(occupant: Occupant | null | undefined): SgSign | null {
+  return occupant ? { en: occupant.place.name, zh: occupant.zh, bg: UI.CREAM, fg: C.RAIL_GREEN } : null
 }

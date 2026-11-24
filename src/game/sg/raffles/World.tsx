@@ -12,6 +12,9 @@ import { lights, mat, roomGlassMat, texMat } from '../../materials'
 import { grassTex, repeated } from '../../textures'
 import { C } from '@/lib/palette'
 import { DebugCam } from '../DebugCam'
+import { SignBoard, SignGlow } from '../kit'
+import { tenantSign } from '../shopSigns'
+import { occupants, shopUnits } from './shopUnits'
 import { City } from './City'
 import { Pavilion } from './Pavilion'
 import { bronzePlinth, inPark, RAFFLES_SEATS, lawnBeds, parkYaw, pavilions, plantedTrees, portal } from './layout'
@@ -198,10 +201,19 @@ export function RafflesWorld() {
     <>
       {process.env.NODE_ENV !== 'production' && <DebugCam />}
       <City />
+      <SignGlow />
       <StaticMerge>
         <LiteKit.Provider value>
           {/* the river, roads and lawns lie a few cm above this; `under` keeps them from striping in raised views */}
           <mesh geometry={plane(940, 940)} rotation-x={-Math.PI / 2} material={mat(R.GROUND, { under: true })} receiveShadow />
+          {shopUnits.map(({ key, a, b, height, yaw }) => {
+            const sign = tenantSign(occupants.get(key))
+            if (!sign) return null
+            const x = (a[0] + b[0]) / 2 + 0.2 * Math.sin(yaw)
+            const z = (a[1] + b[1]) / 2 + 0.2 * Math.cos(yaw)
+            return <SignBoard key={key} spec={sign} w={Math.hypot(b[0] - a[0], b[1] - a[1]) - 0.4}
+              h={0.45} p={[x, height - 0.45, z]} r={[0, yaw, 0]} frame={null} />
+          })}
           <Park />
           <Sculptures />
           <group position={[8.7, 0.1, -23.4]}>

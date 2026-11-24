@@ -182,7 +182,7 @@ export type SgSign = {
   style?: 'board' | 'plate' | 'light'
 }
 
-const COLS = 4
+const COLS = 8
 const ROWS = 24
 const CW = 512
 const CH = 160
@@ -241,6 +241,18 @@ function drawSign(g: CanvasRenderingContext2D, s: SgSign, x: number, y: number) 
     font: (n) => (s.style === 'plate' ? `600 ${n}px ${body}` : `italic 800 ${n}px ${display}`),
     size: second || s.sub ? 0.32 : 0.52,
   })
+  // Wrap a long tenant name at the word boundary nearest its centre before fitting the type.
+  const name = lines[lines.length - 1]
+  g.font = name.font(name.size * CH)
+  if (!s.sub && g.measureText(name.text).width > CW * 1.55) {
+    const breaks = Array.from(name.text.matchAll(/\s+/g))
+    const split = breaks.sort((a, b) => Math.abs(a.index - name.text.length / 2) - Math.abs(b.index - name.text.length / 2))[0]
+    if (split) {
+      name.size = second ? 0.22 : 0.37
+      lines.push({ ...name, text: name.text.slice(split.index).trimStart() })
+      name.text = name.text.slice(0, split.index)
+    }
+  }
   if (s.sub) lines.push({ text: s.sub, font: (n) => `600 ${n}px ${body}`, size: 0.15 })
   const gap = 0.04
   const total = lines.reduce((a, l) => a + l.size, 0) + gap * (lines.length - 1)
