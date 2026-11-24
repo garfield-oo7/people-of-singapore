@@ -1,10 +1,11 @@
 import { registerDistrict } from '../../districts/active'
-import { MB_SEATS, benches, bounds, colliders, kiosk, plazaHeight, portal, spawn, trees } from './layout'
+import { MB_SEATS, benches, bounds, colliders, isWater, kiosk, plazaHeight, portal, spawn, trees } from './layout'
 
 registerDistrict({
   id: 'marinabay',
   bounds,
   seats: MB_SEATS,
+  closedToTravel: isWater,
   spawn,
   portal,
   arrival: spawn,

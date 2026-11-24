@@ -12,8 +12,7 @@ import { NightLights, SignBoard, SignGlow } from '../kit'
 import { contours, islands } from '../field'
 import { shoreField } from './shore'
 import { cap, Geo, ribbon, walls } from '../build'
-import { MB_OSM } from './osm.generated'
-import { benches, FOUNTAIN, kiosk, nearShore, stepSeats, plazaHeight, stepZone, STEP_H, STEP_N, STEP_W, parkSign, railSegments, trees, WATER, waterY } from './layout'
+import { benches, FOUNTAIN, kiosk, nearHalf, driveWalks, approachHeight, jubilee, nearShore, stepSeats, shopfronts, plazaHeight, stepZone, STEP_H, STEP_N, STEP_W, parkSign, railSegments, trees, WATER, waterY } from './layout'
 import { Sculpture } from './sculpt'
 import type { Pt } from '../osm'
 
@@ -48,7 +47,7 @@ function groundGeometry() {
     inlay = new Geo()
   const uv = (p: Pt): [number, number] => [p[0] / 4.8, p[1] / 4.8]
   base.color(MB.land)
-  const farShore = shoreField(WATER, 1500, 5, { hole: 104, reach: 15 })
+  const farShore = shoreField(WATER, 1500, 5, { hole: nearHalf - 6, reach: 15 })
   for (const land of islands(contours(farShore, 1.5))) cap(base, land.outer, -0.12, true, undefined, land.holes)
   const derive = (fn: (d: number, z: number) => number): typeof nearShore => {
     const d = new Float32Array(nearShore.d.length)
@@ -72,12 +71,13 @@ function groundGeometry() {
   // Leave the north edge of the viewing pier and both sides of the promenade readable
   // from the water: warm coping stone above a darker tide mark.
   const rails = new Sculpture()
-  function balustrade(a: Pt, b: Pt, h = 0) {
+  function balustrade(a: Pt, b: Pt, start = 0, end = start) {
     const dx = b[0] - a[0],
       dz = b[1] - a[1],
       len = Math.hypot(dx, dz)
     const count = Math.ceil(len / 2.55)
     for (let i = 0; i < count; i++) {
+      const h = start + (end - start) * i / count
       const x = a[0] + (dx * i) / count,
         z = a[1] + (dz * i) / count
       rails.rod([x, h, z], [x, h + 1.06, z], 0.086, MB.post, 0.073)
@@ -88,32 +88,32 @@ function groundGeometry() {
       [0.72, 0.033, MB.crossrail],
       [0.39, 0.033, MB.crossrail],
     ] as const)
-      rails.rod([a[0], h + y, a[1]], [b[0], h + y, b[1]], r, color)
+      rails.rod([a[0], start + y, a[1]], [b[0], end + y, b[1]], r, color)
   }
   for (const [a, b] of railSegments) {
-    balustrade(a, b)
+    balustrade(a, b, plazaHeight(...a), plazaHeight(...b))
     inlay.color(MB.inlay)
     ribbon(inlay, [a, b], 0.46, 0.012, -0.2)
     inlay.color(MB.inlayDark)
     ribbon(inlay, [a, b], 0.16, 0.015, -0.72)
   }
-  const bridge = [315739150, 688879268, 688879267, 1160850806].flatMap((id, i) =>
-    MB_OSM.roads.find((r) => r.id === id)!.pts.slice(i ? 1 : 0),
-  )
-  pave.color(MB.bridgePaving)
-  ribbon(pave, bridge, 6.1, 0.025)
-  for (let i = 1; i < bridge.length; i++) {
-    const a = bridge[i - 1],
-      b = bridge[i],
-      dx = b[0] - a[0],
-      dz = b[1] - a[1],
-      l = Math.hypot(dx, dz)
-    for (const sign of [-1, 1]) {
-      const x = ((sign * dz) / l) * 3,
-        z = ((-sign * dx) / l) * 3
-      balustrade([a[0] + x, a[1] + z], [b[0] + x, b[1] + z])
+  function deck(path: Pt[], half: number, height: (z: number) => number) {
+    for (let i = 1; i < path.length; i++) {
+      const [ax, az] = path[i - 1], [bx, bz] = path[i]
+      const dx = bx - ax, dz = bz - az, len = Math.hypot(dx, dz)
+      const nx = dz / len * half, nz = -dx / len * half
+      const cuts = [0, 1, ...[-12, 12].map(z => (z - az) / dz).filter(t => t > 0 && t < 1)].sort((a, b) => a - b)
+      for (let j = 1; j < cuts.length; j++) {
+        const t = cuts[j-1], u = cuts[j]
+        const x = ax + dx*t, z = az + dz*t, x1 = ax + dx*u, z1 = az + dz*u
+        const y = height(z) + 0.025, y1 = height(z1) + 0.025
+        edge.color(MB.bridgePaving).quad([x+nx,y,z+nz],[x1+nx,y1,z1+nz],[x1-nx,y1,z1-nz],[x-nx,y,z-nz],[0,1,0])
+        for (const side of [-1, 1]) balustrade([x+nx*side,z+nz*side],[x1+nx*side,z1+nz*side],y,y1)
+      }
     }
   }
+  deck(jubilee, 3.05, () => 0)
+  for (const path of driveWalks) deck(path, 2.15, approachHeight)
   for (const [r, y] of [
     [4.22, 0.16],
     [3.68, 0.32],
@@ -201,12 +201,17 @@ export function Promenade() {
       <mesh geometry={g.inlay} receiveShadow>
         <meshStandardMaterial vertexColors />
       </mesh>
-      <mesh geometry={g.rails} castShadow receiveShadow>
+      <mesh geometry={g.rails} receiveShadow>
         <meshStandardMaterial vertexColors roughness={0.39} metalness={0.48} />
       </mesh>
       <StaticMerge>
         {stepSeats.map(seat => <Box key={seat.z} s={[0.58, seat.h, seat.w]} p={[seat.x, plazaHeight(seat.x, seat.z) + seat.h / 2, seat.z]} c={MB.treadLight} />)}
         <Kiosk />
+        {shopfronts.map(s => <group key={s.name} position={[s.x, 0, s.z]} rotation={[0, s.yaw, 0]}>
+          <Box s={[s.w + 0.3, 2.85, 0.18]} p={[0, 1.43, 0]} c={MB.kioskGlass} />
+          <Box s={[s.w + 0.5, 0.12, 1.05]} p={[0, 2.9, 0.42]} c={MB.trim} />
+          <SignBoard spec={{en: s.name, fg: MB.signText, bg: MB.signBacking}} w={s.w} h={0.64} p={[0, 3.34, 0.12]} />
+        </group>)}
         {benches.map((p, i) => (
           <Bench key={i} p={p} />
         ))}

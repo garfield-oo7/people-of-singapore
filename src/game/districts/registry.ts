@@ -1,5 +1,5 @@
 import { C } from '@/lib/palette'
-import { DEFAULT_DISTRICT } from '@shared/net/config'
+import { DEFAULT_DISTRICT, type RoomDistrict } from '@shared/net/config'
 
 // The districts of the city (CLAUDE.md Phase 6). Built one at a time —
 // unbuilt districts show as "coming soon" at the portal.
@@ -66,4 +66,9 @@ export const placeLabel = (location: string) =>
 export function homeDistrict(location: string): DistrictId {
   const d = districtOfLocation(location)
   return d.built ? d.id : DEFAULT_DISTRICT
+}
+
+/** Sample visitors keep their stated neighbourhood on their profile. */
+export function sceneDistrict(p: { location: string; visiting?: RoomDistrict }): DistrictId {
+  return p.visiting ?? homeDistrict(p.location)
 }

@@ -3,14 +3,14 @@ import { describe, expect, it, vi } from 'vitest'
 vi.mock('@shared/net/config', () => import('../../../../shared/net/config'))
 import { active, getDistrict } from '../../districts/active'
 import { placesOn, standPoint } from '../../sit/places'
-import { findPath, reachable } from '../../nav'
+import { approach, findPath, reachable } from '../../nav'
 import { FOUNTAIN, isWater, nearShore } from './layout'
 import { contours, islands, ringArea } from '../field'
 import { MB_OSM } from './osm.generated'
 import './index'
 
 const district = getDistrict('marinabay')
-const blocked = (x: number, z: number) => district.colliders.some((b) => b.min[0] < x && x < b.max[0] && b.min[2] < z && z < b.max[2])
+const blocked = (x: number, z: number) => district.colliders.some((b) => b.min[0] <= x && x < b.max[0] && b.min[2] <= z && z < b.max[2])
 
 describe('Merlion Park', () => {
   it('reads the hotel towers, bridge and museum from the unturned map', () => {
@@ -42,6 +42,13 @@ describe('Merlion Park', () => {
     }
     expect(reachable('marinabay', ...FOUNTAIN)).toBe(true)
     expect(reachable('marinabay', 698, 343)).toBe(false)
+  })
+  it('connects the waterfront and both bridge sidewalks while closing the open water between them', () => {
+    for (const [x, z] of [[-30, -60], [-70, -60], [-14, -85], [-52, 183]]) {
+      expect(approach('marinabay', x, z)).toEqual([x, z])
+    }
+    expect(reachable('marinabay', -38, -60)).toBe(false)
+    expect(isWater(-38, -60)).toBe(true)
   })
   it('has clear paths from the arrival to the portal and every resident slot', () => {
     active.def = district

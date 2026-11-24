@@ -329,6 +329,10 @@ export function Player() {
     const since = (performance.now() - game.enteredAt) / 1000
     if (seat) s.facing = seat.face
     else if (speed > 0.15) s.facing = dampAngle(s.facing, Math.atan2(s.vel.x, s.vel.z), 12, dt)
+    else if (stage === 'found' && tripTo?.kind === 'place' && !s.manual) {
+      const dx = tripTo.place.x - s.pos.x, dz = tripTo.place.z - s.pos.z
+      if (Math.hypot(dx, dz) > 0.1) s.facing = dampAngle(s.facing, Math.atan2(dx, dz), 8, dt)
+    }
     else if (talking) s.facing = dampAngle(s.facing, Math.atan2(talking.x - s.pos.x, talking.z - s.pos.z), 8, dt)
     else if (select) s.facing = dampAngle(s.facing, 0, 5, dt) // face the camera on the select screen
     else if (play && since < 1.6) s.facing = dampAngle(s.facing, Math.PI + yaw, 5, dt) // turn to face the street

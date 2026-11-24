@@ -10,7 +10,7 @@ import { useGame } from '../store'
 import { goTo } from '../travel/goTo'
 import { activeStatus } from '../status'
 import { isTouch } from '../device'
-import { districtInfo, homeDistrict } from '../districts/registry'
+import { districtInfo, sceneDistrict } from '../districts/registry'
 
 const EXAMPLES = ['design engineer', 'open to work', 'Tanjong Pagar', 'design systems', 'founder']
 
@@ -215,7 +215,7 @@ export function Search() {
                   </span>
                   <span className="find-where">
                     <span className="find-place">
-                      {pos ? whereIs(pos.x, pos.z) : `IN ${districtInfo(homeDistrict(p.location)).title}`}
+                      {pos ? whereIs(pos.x, pos.z) : `IN ${districtInfo(sceneDistrict(p)).title}`}
                     </span>
                     {!pos && <span className="find-dir">VIA THE PORTAL</span>}
                     {pos && Number.isFinite(dist) && (

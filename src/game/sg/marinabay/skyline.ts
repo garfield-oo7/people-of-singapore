@@ -102,7 +102,7 @@ function helix(s: Sculpture) {
       const u = i / n,
         p = curve.getPointAt(u),
         d = curve.getTangentAt(u)
-      const th = u * Math.PI * 28 + strand * Math.PI,
+      const th = (strand ? -1 : 1) * u * Math.PI * 28 + strand * Math.PI,
         a = 4.7 * Math.cos(th)
       const q: V = [p.x + d.z * a, 7.5 + 3.9 * Math.sin(th), p.z - d.x * a]
       if (prev) s.rod(prev, q, 0.56, strand ? MB.helixWarm : MB.helixCool)

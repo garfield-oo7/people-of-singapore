@@ -25,7 +25,7 @@ export class Sculpture {
   }
   rod(a: V, b: V, r: number, color: string, tip = r) {
     const d = new T.Vector3(...b).sub(new T.Vector3(...a))
-    const g = new T.CylinderGeometry(tip, r, d.length(), 8)
+    const g = new T.CylinderGeometry(tip, r, d.length(), 6, 1, true)
     g.applyMatrix4(
       new T.Matrix4().compose(
         new T.Vector3(...a).addScaledVector(d, 0.5),
