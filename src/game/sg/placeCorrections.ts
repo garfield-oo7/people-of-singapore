@@ -68,7 +68,7 @@ export const placeCorrections: Readonly<Record<string, PlaceCorrection | undefin
   'osm:n10277272609': { building: 172815267 }, // Teppan Works, 42 Tras Street
   'osm:n10277272709': { building: null, closed: true }, // Terra, 54 Tras Street
   'osm:n3759784405': { building: 172815314 }, // The Blue Ginger, 97 Tanjong Pagar Road
-  'osm:n4745227693': { building: null }, // The GogiJip, 72 Tanjong Pagar Road
+  'osm:n4745227693': { building: null, closed: true }, // The GogiJip, 72 Tanjong Pagar Road
   'osm:n3756878282': { building: null }, // The New Harbor Cafe And Bar, 116 Tanjong Pagar Road
   'osm:n3759797740': { building: null }, // The Obelisk, 61 Tanjong Pagar Road
   'osm:n7184685090': { building: null, closed: true }, // Twins Chicken, 7 Craig Road
@@ -91,7 +91,7 @@ export const placeCorrections: Readonly<Record<string, PlaceCorrection | undefin
   'osm:n3759797732': { building: null }, // Miss Korean Hair & Nail, 59 Tanjong Pagar Road
   'osm:n4745227699': { building: null, closed: true }, // Pheim Asset Management, 42 Duxton Road
   'osm:n3759784396': { building: null, closed: true }, // Seasons Glamour, 79 Tanjong Pagar Road
-  'osm:n10277272715': { building: null }, // Singapore Shipping Association, 59 Tras Street
+  'osm:n10277272715': { building: null, closed: true }, // Singapore Shipping Association, 59 Tras Street
   'osm:n4745227698': { building: null, closed: true }, // Sprout, 41 Duxton Road
   'osm:n3759784386': { building: null }, // The Centre Stage, 100 Tanjong Pagar Road
   'osm:n3759797741': { building: null }, // Vivo Diamonds, 57 Tanjong Pagar Road
