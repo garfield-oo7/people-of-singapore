@@ -10,7 +10,7 @@ export default function Terms() {
   return (
     <>
       <h1>Terms</h1>
-      <p className="legal-updated">Last updated 23 November 2026</p>
+      <p className="legal-updated">Last updated 25 November 2026</p>
 
       <p>
         These terms cover your use of {SITE_NAME}. By walking the city or joining it, you agree to them. If something here is
@@ -57,7 +57,7 @@ export default function Terms() {
             {' '}
             The source code for this site is at <a href={SOURCE_URL}>{SOURCE_URL.replace('https://', '')}</a>.
           </>
-        )}
+        )}{' '}
         The character models are CC0, by Quaternius and by Tomás Laulhé and Don McCurdy; the footstep and impact sounds
         are CC0, by Kenney.
       </p>

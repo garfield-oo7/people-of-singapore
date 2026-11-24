@@ -9,7 +9,7 @@ export default function Privacy() {
   return (
     <>
       <h1>Privacy</h1>
-      <p className="legal-updated">Last updated 23 November 2026</p>
+      <p className="legal-updated">Last updated 25 November 2026</p>
 
       <p>
         {SITE_NAME} ({SITE_URL.replace('https://', '')}) is a stylised 3D Singapore you can walk through, where the characters
@@ -69,6 +69,7 @@ export default function Privacy() {
       <h2>Who processes it for us</h2>
       <ul>
         <li>Supabase: the database and sign-in.</li>
+        <li>Resend: delivering the sign-in code email.</li>
         <li>Vercel: hosting the website.</li>
         <li>Cloudflare: the live-city room server.</li>
         {ANALYTICS_ON && <li>Google: analytics.</li>}

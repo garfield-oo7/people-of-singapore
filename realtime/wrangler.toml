@@ -97,10 +97,10 @@ invocation_logs = false
 
 [env.production.vars]
 ENV_NAME = "production"
-SUPABASE_URL = "https://YOUR_PRODUCTION_PROJECT_REF.supabase.co"
-SUPABASE_PUBLISHABLE_KEY = "sb_publishable_YOUR_KEY"
-# TODO(owner): add the production Vercel address (https://<project>.vercel.app) once it exists; never a guessed name
-ALLOWED_ORIGINS = "https://peopleofsingapore.com,https://www.peopleofsingapore.com"
+SUPABASE_URL = "https://nfgljrohlafdtgdpmjgp.supabase.co"
+SUPABASE_PUBLISHABLE_KEY = "sb_publishable_pJt_QM6Nl2NLZ_f_dMpDgg_7QtBtImW"
+# the production Vercel address is the one Vercel assigned to the project; never a guessed name
+ALLOWED_ORIGINS = "https://peopleofsingapore.com,https://www.peopleofsingapore.com,https://people-of-singapore.vercel.app"
 
 [[env.production.durable_objects.bindings]]
 name = "ROOM"

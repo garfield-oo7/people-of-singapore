@@ -7,5 +7,5 @@ contact_links:
     url: https://github.com/peopleofcity/peopleofcity/blob/main/SUBMISSIONS.md
     about: Built People of your city? Here's how to share it.
   - name: Report a security issue
-    url: https://github.com/peopleofcity/peopleofcity/security/advisories/new
-    about: Privately, never in a public issue.
+    url: mailto:hello@peopleofsingapore.com
+    about: Privately by email, never in a public issue.

@@ -265,11 +265,11 @@ Much of the city identity is **hardcoded today**, not configurable: Bengaluru ap
 
 Exceptional projects may be considered for collaboration and potential inclusion in the official People of City ecosystem. Submitting doesn't guarantee inclusion.
 
-## The official repository
+## Who maintains it
 
-This repository is maintained by **Shai Krish** and **Aaqif Shafi** ([aaqifshafi@gmail.com](mailto:aaqifshafi@gmail.com)), who built People of Bengaluru and People of City.
+This repository is maintained by **People of Singapore** ([hello@peopleofsingapore.com](mailto:hello@peopleofsingapore.com)).
 
-Improvements to the underlying foundation (graphics, gameplay, environments and shared functionality) will be published here over time. Creators build independently in their own forks while pulling in improvements from the official foundation.
+It is a fork of People of City, built by **Shai Krish** and **Aaqif Shafi**, who also built People of Bengaluru. Improvements to the underlying foundation (graphics, gameplay, environments and shared functionality) are published in the [official repository](https://github.com/peopleofcity/peopleofcity).
 
 ## Roadmap
 
@@ -294,6 +294,7 @@ Improvements to the underlying foundation (graphics, gameplay, environments and 
 
 Developers, designers, 3D artists and builders are all welcome.
 
+- **Something wrong on peopleofsingapore.com:** write to [hello@peopleofsingapore.com](mailto:hello@peopleofsingapore.com)
 - **Report a bug:** [open an issue](https://github.com/peopleofcity/peopleofcity/issues/new/choose)
 - **Suggest a feature:** [open an idea](https://github.com/peopleofcity/peopleofcity/issues/new/choose)
 - **Ask a question:** [Discussions](https://github.com/peopleofcity/peopleofcity/discussions)

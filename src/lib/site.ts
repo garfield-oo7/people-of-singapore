@@ -24,17 +24,17 @@ export const SITE_TITLE = 'People of Singapore — walk the city, meet its desig
 export const SITE_DESCRIPTION =
   'A stylised 3D Singapore you can walk through. Every character is a real designer or builder: find them in Raffles Place and Tanjong Pagar, see what they’re building, and say hi.'
 
-// TODO(owner): confirm contact email
 /** Where people write to us (privacy requests, reports, anything else). */
 export const CONTACT_EMAIL = 'hello@peopleofsingapore.com'
 
 /** The open foundation this site is built on. */
 export const UPSTREAM_URL = 'https://github.com/peopleofcity/peopleofcity'
 
-// TODO(owner): set this to this fork's public repository before deploying. The AGPL asks a network
-// service to offer its users the modified source, and the upstream repo doesn't hold our changes.
-/** Where this site's own source code lives. Empty: the terms page names only the upstream foundation. */
-export const SOURCE_URL: string = ''
+/**
+ * Where this site's own source code lives. The AGPL asks a network service to offer its users the
+ * modified source, and the upstream repo doesn't hold our changes. Empty: the terms page names only upstream.
+ */
+export const SOURCE_URL: string = 'https://github.com/garfield-oo7/people-of-singapore'
 
 /** Google Analytics 4 measurement ID, e.g. 'G-XXXXXXXXXX'. Empty: no analytics. Loads only on production (see ANALYTICS_ON). */
 export const GA_ID = ''

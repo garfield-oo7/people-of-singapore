@@ -9,13 +9,13 @@ export function isProduction() {
 }
 
 /** Our own site addresses. Not secrets — Vercel sets the VERCEL_* ones itself. */
-// TODO(owner): add the Vercel project's *.vercel.app addresses once the project exists. Don't guess
-// them: this is a trust list, and whoever owns a guessed name would get links in our emails.
+// A trust list: never add a guessed *.vercel.app name, or whoever owns it would get links in our emails.
 const PRODUCTION_URL = 'https://peopleofsingapore.com'
 const KNOWN = [
   PRODUCTION_URL,
   'https://www.peopleofsingapore.com',
   'https://dev.peopleofsingapore.com',
+  'https://people-of-singapore.vercel.app',
   'http://localhost:3000',
   process.env.VERCEL_PROJECT_PRODUCTION_URL && `https://${process.env.VERCEL_PROJECT_PRODUCTION_URL}`,
   process.env.VERCEL_BRANCH_URL && `https://${process.env.VERCEL_BRANCH_URL}`,
