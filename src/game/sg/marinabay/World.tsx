@@ -102,7 +102,7 @@ export function MarinaBayWorld() {
         </ModelBoundary>
       </Suspense>
       <Portal pose={portal} />
-      <DebugCam />
+      {process.env.NODE_ENV !== 'production' && <DebugCam />}
     </>
   )
 }
