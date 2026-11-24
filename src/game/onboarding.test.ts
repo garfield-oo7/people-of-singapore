@@ -17,7 +17,7 @@ vi.mock('./districts/active', () => ({ getDistrict: () => ({ spots: {} }) }))
 vi.mock('./districts/registry', () => ({ homeDistrict: () => 'raffles', placeName: (s: string) => s }))
 vi.mock('./characters/roster', () => ({ DEFAULT_CHARACTER: 'designer', genderOf: () => 'f' }))
 
-const { pendingAction, signOut, useOnboarding } = await import('./onboarding')
+const { beginFlow, pendingAction, signOut, useOnboarding } = await import('./onboarding')
 
 const alice = {
   email: 'alice@dummy.test',
@@ -58,5 +58,25 @@ describe('pendingAction', () => {
 
   it('has nothing to do without a pending action', () => {
     expect(pendingAction({ ...draft(), pendingSubmit: false, pendingInvite: '' }, 'alice@dummy.test')).toBe(null)
+  })
+})
+
+describe('starting a way in', () => {
+  beforeEach(() => store.clear())
+
+  it('drops an abandoned application when an invite is started for the same email', () => {
+    useOnboarding.getState().patch({ ...alice, pendingInvite: '', pendingSubmit: false })
+    beginFlow('pay')
+    beginFlow('invite', 'SGP-BBBB22')
+    useOnboarding.getState().patch({ pendingSubmit: true })
+    expect(pendingAction(useOnboarding.getState().draft, 'alice@dummy.test')).toBe('invite')
+  })
+
+  it('drops an abandoned invite when an application is started', () => {
+    beginFlow('invite', 'SGP-BBBB22')
+    beginFlow('pay')
+    useOnboarding.getState().patch({ pendingSubmit: true, pendingFor: 'alice@dummy.test' })
+    expect(pendingAction(useOnboarding.getState().draft, 'alice@dummy.test')).toBe('apply')
+    expect(useOnboarding.getState().draft.pendingInvite).toBe('')
   })
 })

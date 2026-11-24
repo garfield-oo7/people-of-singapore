@@ -6,6 +6,7 @@ import type { ApplicationRow } from './supabaseAdmin'
 
 type Row = Record<string, unknown>
 const table: Row[] = []
+let failNext = false
 
 // The slice of the Supabase query builder applications.ts uses, over an in-memory applications table.
 function from() {
@@ -17,7 +18,11 @@ function from() {
     eq: (k: string, v: unknown) => (filters.push((r) => r[k] === v), q),
     in: (k: string, vs: unknown[]) => (filters.push((r) => vs.includes(r[k])), q),
     maybeSingle: () => q,
-    then: (done: (r: { data: Row[]; error: null }) => void) => {
+    then: (done: (r: { data: Row[] | null; error: { message: string } | null }) => void) => {
+      if (failNext) {
+        failNext = false
+        return done({ data: null, error: { message: 'connection reset' } })
+      }
       const hit = table.filter((r) => filters.every((f) => f(r)))
       if (patch) for (const r of hit) Object.assign(r, patch)
       done({ data: hit.map((r) => ({ ...r })), error: null })
@@ -68,5 +73,14 @@ describe('rejectAndRefund (free application)', () => {
     table.push({ ...app(), status: 'approved', reviewer: 'reviewer-a', reason: null })
     expect(await rejectAndRefund(app(), 'Concurrent decision', 'reviewer-b')).toMatchObject({ ok: false, status: 'conflict' })
     expect(table[0]).toMatchObject({ status: 'approved', reviewer: 'reviewer-a', reason: null })
+  })
+})
+
+describe('rejectAndRefund when the database write fails', () => {
+  it('reports an error, not another reviewer’s decision', async () => {
+    failNext = true
+    table.length = 0
+    table.push({ ...app() })
+    expect(await rejectAndRefund(app(), 'Not a fit', 'reviewer-b')).toMatchObject({ ok: false, status: 'error' })
   })
 })

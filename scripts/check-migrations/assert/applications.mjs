@@ -22,6 +22,8 @@ export default async function applications(t) {
   {
     const ann = await t.user({ status: null });
     for (const [what, profile] of [
+      ['no name', { role: 'Designer' }],
+      ['no role', { name: 'Ann Applicant' }],
       ['a number for a name', { name: 123, role: 'Designer' }],
       ['a number for a location', { name: 'Ann Applicant', role: 'Designer', location: 5 }],
       ['a string for skills', { name: 'Ann Applicant', role: 'Designer', skills: 'abc' }],
@@ -62,13 +64,31 @@ export default async function applications(t) {
     t.eq(await t.rpc(admin, 'approve_application', appId, null), { ok: false, state: 'email_unconfirmed' }, 'ACCEPT waits for a confirmed email');
     t.eq(await status(id), undefined, 'nothing is published');
 
-    // the owner signs in with the emailed code, which confirms the email, and replaces the snapshot
+    // the owner signs in with the emailed code, which confirms the email: the snapshot is still not theirs
     await t.sql(`update auth.users set email_confirmed_at = now() + interval '1 second' where id = $1`, [id]);
+    t.eq(await t.rpc(admin, 'approve_application', appId, null), { ok: false, state: 'email_unconfirmed' }, 'signing in alone does not make an earlier snapshot theirs');
+    // they send their own, which replaces it
     const mine = await submit(owner, { name: 'Real Victim', role: 'Real Role' });
     t.eq([mine.ok, mine.id, mine.status], [true, appId, 'under_review'], 'the confirmed owner replaces an application filed before they confirmed');
     t.eq(await t.rpc(admin, 'approve_application', appId, null), { ok: true }, 'ACCEPT then publishes');
     const [live] = await t.sql(`select name, portfolio from public.profiles where id = $1`, [id]);
     t.eq(live, { name: 'Real Victim', portfolio: null }, "the owner's own profile goes live");
+  }
+
+  // an older application that no longer fits the profile shape is refused, not crashed on
+  {
+    const kim = await t.user({ status: null });
+    const appId = await queued(kim.id, { role: 'No Name' });
+    t.eq(await t.rpc(admin, 'approve_application', appId, null), { ok: false, state: 'invalid_profile' }, 'ACCEPT refuses a snapshot it cannot publish');
+  }
+
+  // joined by invite while the application waited: ACCEPT closes the application and leaves the live profile alone
+  {
+    const mia = await t.user({ name: 'Mia Member' });
+    const appId = await queued(mia.id, { name: 'Old Snapshot', role: 'Old role' });
+    t.eq(await t.rpc(admin, 'approve_application', appId, null), { ok: true }, 'ACCEPT of an older application succeeds');
+    t.eq((await t.sql(`select name from public.profiles where id = $1`, [mia.id]))[0].name, 'Mia Member', "the member's live profile is unchanged");
+    t.eq((await t.sql(`select status from public.applications where id = $1`, [appId]))[0].status, 'approved', 'the application is closed as approved');
   }
 
   // control: an application filed after confirming is not rewritten once it is in review
@@ -90,14 +110,14 @@ export default async function applications(t) {
   {
     const una = (await t.sql(`insert into auth.users (id, email) values (gen_random_uuid(), 'una@check.test') returning id`))[0].id;
     const mem = await t.user({ name: 'Max Member' });
-    const rows = await t.as(admin, `select * from public.admin_applicant_state($1) order by email_confirmed`, [[una, mem.id]]);
+    const rows = await t.as(admin, `select * from public.admin_applicant_state($1) order by email_confirmed_at nulls first`, [[una, mem.id]]);
     t.eq(
-      rows.map((r) => [r.user_id, r.profile_status, r.email_confirmed]),
+      rows.map((r) => [r.user_id, r.profile_status, r.email_confirmed_at !== null]),
       [
         [una, null, false],
         [mem.id, 'approved', true],
       ],
-      'admin_applicant_state reports profile status and email confirmation',
+      'admin_applicant_state reports profile status and when the email was confirmed',
     );
     t.ok((await t.error(mem, `select * from public.admin_applicant_state($1)`, [[una]])) !== null, 'admin_applicant_state is closed to members');
     t.eq(await t.error('anon', `select * from public.admin_applicant_state($1)`, [[una]]), '42501', 'admin_applicant_state is closed to guests');
