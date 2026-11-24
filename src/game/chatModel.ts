@@ -36,6 +36,8 @@ export const ACK_MAX = 200
 export const EARLY_MAX = 500
 
 const byTime = (a: Msg, b: Msg) => a.created_at.localeCompare(b.created_at)
+/** A thread oldest first (a new array). */
+export const inOrder = (list: Msg[]) => [...list].sort(byTime)
 
 /** Receipts only move forward: a time once known is kept, whichever copy arrives later. */
 function withReceipt(m: Msg, r: { delivered_at?: string | null; seen_at?: string | null } | undefined): Msg {

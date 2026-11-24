@@ -11,6 +11,7 @@ import {
   applyReceipts,
   catchUp,
   chunks,
+  inOrder,
   everyAtMost,
   mergeThread,
   onScreenThread,
@@ -360,7 +361,8 @@ export async function sendMessage(connId: string, raw: string, retryId?: string)
     const list = s.threads[connId] ?? []
     // the live channel may have delivered the confirmed copy first; a receipt may even have beaten both
     const swapped = list.some((m) => m.id === real.id) ? list.filter((m) => m.id !== tmpId) : list.map((m) => (m.id === tmpId ? real : m))
-    const next = mergeThread(swapped, [], early)
+    // sorted again: the server's time can place the confirmed copy before messages that landed while it was sending
+    const next = inOrder(mergeThread(swapped, [], early))
     early.delete(real.id)
     return { threads: { ...s.threads, [connId]: next } }
   })

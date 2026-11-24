@@ -147,6 +147,24 @@ describe('receipts that arrive before their message', () => {
   })
 })
 
+describe('sending', () => {
+  it('puts the confirmed copy in server time order, even when their message landed while it was sending', async () => {
+    const s = server()
+    await chat.startChat()
+    const later = msg('theirs', 30)
+    const rpc = (env.supabase as { rpc: (fn: string, args?: Record<string, unknown>) => Promise<unknown> }).rpc
+    ;(env.supabase as { rpc: unknown }).rpc = async (fn: string, args: Record<string, unknown> = {}) => {
+      if (fn !== 'send_message') return rpc(fn, args)
+      // their message arrives while yours is in flight; the server stamped yours earlier
+      s.emit('message', later)
+      return { data: { ok: true, state: 'sent', message: msg('mine', 10, { sender_id: ME, body: 'hello' }) }, error: null }
+    }
+    chat.useChat.setState({ threads: { c1: [msg('first', 1)] } })
+    await chat.sendMessage('c1', 'hello')
+    expect(chat.useChat.getState().threads.c1.map((m) => m.id)).toEqual(['first', 'mine', 'theirs'])
+  })
+})
+
 describe('acknowledging a large backlog', () => {
   it('sends no request over 200 ids, acknowledges each inbox page before reading the next, and drains it', async () => {
     // 450 waiting in the inbox, plus an open chat whose latest page holds 60 undelivered messages outside it
