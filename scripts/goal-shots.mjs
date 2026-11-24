@@ -1,5 +1,6 @@
 #!/usr/bin/env node
-// Proof shots for the goal (parity U3), at desktop size and at phone size with touch, through the real paths:
+// Proof shots for the goal (parity U3) on a desktop (1280 and 1000 wide) and a touch phone (portrait and landscape),
+// through the real paths:
 // the signup goal step, the ADD YOUR GOAL card and pill, the goal editor (N on a keyboard, the card's button on
 // touch), "You're on the map" after saving, the map's person card with a goal, and the compact phone HUD.
 //
@@ -7,7 +8,7 @@
 //
 // Needs `npm run dev` (the window.__dir / __map / __game hooks are dev-only) and no Supabase env: being a member
 // is simulated by putting an approved row in the directory, so nothing is written anywhere. Exits non-zero when a
-// step's screen is missing or says the wrong thing.
+// step's screen is missing or says the wrong thing, or when the nudge sits on another piece of the HUD.
 import { existsSync, mkdirSync, readdirSync } from 'node:fs'
 import { homedir } from 'node:os'
 import { join, resolve } from 'node:path'
@@ -41,8 +42,12 @@ mkdirSync(out, { recursive: true })
 
 const SIZES = {
   desktop: { viewport: { width: 1280, height: 800 }, deviceScaleFactor: 1 },
+  narrow: { viewport: { width: 1000, height: 800 }, deviceScaleFactor: 1 },
   phone: { viewport: { width: 390, height: 844 }, deviceScaleFactor: 2, isMobile: true, hasTouch: true },
+  landscape: { viewport: { width: 844, height: 390 }, deviceScaleFactor: 2, isMobile: true, hasTouch: true },
 }
+/** HUD pieces the nudge must never sit on */
+const HUD_PIECES = ['.hud-location', '.ms', '.hud-status', '.hud-keys', '.mm-wrap', '.you', '.touch-map', '.touch-pause', '.toast', '.tracker']
 // SwiftShader draws a frame every second or so, which stretches the card's 0.55 s drop-in to several seconds of
 // opacity 0 and the 8.5 s card-to-pill timer runs out first. Reduced motion (which goal.css honours) shows it at once.
 for (const s of Object.values(SIZES)) s.reducedMotion = 'reduce'
@@ -74,13 +79,36 @@ const ME = {
 }
 
 async function run(browser, size) {
-  const touch = size === 'phone'
+  const touch = !!SIZES[size].hasTouch
   const ctx = await browser.newContext(SIZES[size])
   await ctx.addInitScript(() => localStorage.setItem('pos.slowOk', '1')) // SwiftShader: ENTER ANYWAY (hud/BootCheck.tsx)
   const page = await ctx.newPage()
   const errors = []
   page.on('pageerror', (e) => errors.push(String(e.message ?? e)))
   const shots = []
+  const clearOfHud = async (what) => {
+    const hits = await page.evaluate((pieces) => {
+      const box = (el) => el.getBoundingClientRect()
+      const seen = (el) => {
+        const r = box(el)
+        const cs = getComputedStyle(el)
+        return r.width > 0 && r.height > 0 && cs.visibility !== 'hidden' && cs.display !== 'none' && Number(cs.opacity) > 0.05
+      }
+      const n = document.querySelector('.ga')
+      if (!n) return ['no nudge on screen']
+      const a = box(n)
+      return pieces.flatMap((sel) =>
+        [...document.querySelectorAll(sel)]
+          .filter(seen)
+          .filter((el) => {
+            const b = box(el)
+            return a.left < b.right && b.left < a.right && a.top < b.bottom && b.top < a.bottom
+          })
+          .map(() => sel),
+      )
+    }, HUD_PIECES)
+    if (hits.length) fail(`the ${what} overlaps ${hits.join(', ')}`)
+  }
   const shot = async (name) => {
     // land the UI's entrance animations (buttons pop in from opacity 0): SwiftShader leaves them mid-way for seconds
     await page.evaluate(() =>
@@ -154,20 +182,23 @@ async function run(browser, size) {
       { me: ME, expired },
     )
     await page.waitForFunction(() => {
-      const g = document.querySelector('.gn--full')
+      const g = document.querySelector('.ga--card')
       return g && getComputedStyle(g).opacity === '1'
     }, null, { timeout: T, polling: 200 })
-    const card = await text('.gn-text b')
+    await clearOfHud('card')
+    const card = await page.locator('.ga-title').textContent({ timeout: T }) // the copy, before the CSS uppercases it
     const want = expired ? 'Your goal expired.' : 'Nobody knows what you’re here for.'
     if (card !== want) fail(`nudge card says ${JSON.stringify(card)}, expected ${JSON.stringify(want)}`)
     await shot('nudge')
 
     // the card turns into the pill after 8.5 s; a slow screenshot can outlast that, and the pill opens the editor too
     if (touch) {
-      await tap('.gn-go, .gn--pill') // ADD YOUR GOAL
+      await tap('.ga-go, .ga--pill') // ADD YOUR GOAL
     } else {
-      if (await page.locator('.gn--full').count()) await tap('.gn-x') // Later → the pill
-      await page.waitForSelector('.gn--pill', { timeout: T })
+      // LATER → the pill (the card may already have turned into it on its own while the last shot was taken)
+      await page.locator('.ga-later').click({ timeout: 3000 }).catch(() => {})
+      await page.waitForSelector('.ga--pill', { timeout: T })
+      await clearOfHud('pill')
       await shot('nudge-pill')
       await page.keyboard.press('KeyN')
     }
@@ -178,9 +209,10 @@ async function run(browser, size) {
     await tap('.st-sugs .st-sug:has-text("co-founder")')
     await shot('editor')
     await tap('.st-actions .cr-next') // SAVE
-    await page.waitForSelector('.gn--done', { timeout: T })
+    await page.waitForSelector('.ga--done', { timeout: T })
+    await clearOfHud('done tick')
     await shot('nudge-done')
-    await page.waitForSelector('.gn', { state: 'detached', timeout: T })
+    await page.waitForSelector('.ga', { state: 'detached', timeout: T })
 
     // the map's person card shows their goal
     await page.evaluate(() => window.__map.setState({ open: true, sel: { kind: 'person', id: 'weiling' } }))
