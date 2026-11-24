@@ -32,13 +32,23 @@ try {
   page.setDefaultTimeout(timeout)
   await page.addInitScript(() => localStorage.setItem('pos.slowOk', '1'))
   const errors = []
-  page.on('pageerror', (error) => errors.push(error.message))
+  const expectedErrors = new Set()
+  page.on('pageerror', (error) => {
+    if (!expectedErrors.has(error.message)) errors.push(error.message)
+  })
   page.on('response', (res) => {
     if (res.status() >= 400) errors.push(`${res.status()} ${res.url()}`)
   })
 
   const failed = new Map()
-  const blockModel = (route) => route.abort('internetdisconnected')
+  let blockOnly
+  const blockModel = (route) => {
+    const { pathname, search } = new URL(route.request().url())
+    if (blockOnly && !pathname.endsWith(blockOnly)) return route.continue()
+    // React reports caught scene errors, too. Ignore only the failures we inject.
+    expectedErrors.add(`Could not load ${pathname}${search}: Failed to fetch`)
+    return route.abort('internetdisconnected')
+  }
   page.on('requestfailed', (request) => {
     if (!glbs.test(request.url())) return
     const file = new URL(request.url()).pathname.split('/').at(-1)
@@ -71,6 +81,14 @@ try {
       await page.waitForFunction((previous) => window.__renderStats.frames > previous + 2, frames)
       await page.screenshot({ path: join(shots, `${index}-${stop.id}-blocked.png`) })
       console.log(stop.id, 'rendered during model failures', Object.fromEntries(failed))
+      if (stop.id === 'marinabay') {
+        blockOnly = '/merlion-cub.glb'
+        await page.waitForFunction(() => {
+          const scene = window.__dob?.scene()
+          return scene?.getObjectByName('Merlion statue')?.visible && !scene.getObjectByName('Merlion cub')
+        }, null, { polling: 500 })
+        console.log('marinabay statue recovered while cub remained blocked')
+      }
       await page.unroute(glbs, blockModel)
     }
     const arrival = await page.waitForFunction(({ id, residents }) => {

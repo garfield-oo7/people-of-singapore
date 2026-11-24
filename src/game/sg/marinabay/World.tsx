@@ -8,7 +8,8 @@ import { lights } from '../../materials'
 import { Portal } from '../../world/Portal'
 import { DebugCam } from '../DebugCam'
 import { Bay } from './Bay'
-import { Merlion, cubFile, statueFile } from './Merlion'
+import { Merlion } from './Merlion'
+import { cubFile, statueFile } from './merlionModels'
 import { ModelBoundary } from '../../characters/ModelBoundary'
 import { look } from '../../player/input'
 import { player } from '../../people/bodies'
@@ -94,6 +95,8 @@ export function MarinaBayWorld() {
         <ModelBoundary file={statueFile}>
           <Merlion position={[FOUNTAIN[0], 0.48, FOUNTAIN[1]]} facing={MERLION_FACING} />
         </ModelBoundary>
+      </Suspense>
+      <Suspense fallback={null}>
         <ModelBoundary file={cubFile}>
           <Merlion position={[CUB[0], 0, CUB[1]]} facing={MERLION_FACING + Math.PI} cub spout={false} />
         </ModelBoundary>

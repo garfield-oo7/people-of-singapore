@@ -2,7 +2,7 @@
 
 import { useEffect, useMemo, useRef } from 'react'
 import { useFrame } from '@react-three/fiber'
-import { useGLTF } from '@react-three/drei'
+import { preloadMerlionModels, useMerlionModel } from './merlionModels'
 import * as T from 'three'
 import { C } from '@/lib/palette'
 import { lights } from '../../materials'
@@ -96,11 +96,8 @@ function Floodlight() {
 
 type Props = { position: V; facing: number; scale?: number; spout?: boolean; cub?: boolean }
 
-export const statueFile = '/models/merlion.glb'
-export const cubFile = '/models/merlion-cub.glb'
-
 export function Merlion({ position, facing, scale = 1, spout = true, cub = false }: Props) {
-  const { scene } = useGLTF(cub ? cubFile : statueFile, false, true)
+  const { scene } = useMerlionModel(cub)
   const sculpture = scene.getObjectByProperty('isMesh', true)
   if (!(sculpture instanceof T.Mesh)) throw new Error('Merlion model has no sculpture mesh')
   const material = useMemo(() => {
@@ -145,13 +142,9 @@ export function Merlion({ position, facing, scale = 1, spout = true, cub = false
 }
 
 if (typeof window !== 'undefined') {
-  const preload = () => {
-    useGLTF.preload(statueFile, false, true)
-    useGLTF.preload(cubFile, false, true)
-  }
-  if (useGame.getState().district === 'marinabay') preload()
+  if (useGame.getState().district === 'marinabay') preloadMerlionModels()
   useGame.subscribe((state, previous) => {
     const district = state.travel?.to ?? state.district
-    if (district === 'marinabay' && district !== (previous.travel?.to ?? previous.district)) preload()
+    if (district === 'marinabay' && district !== (previous.travel?.to ?? previous.district)) preloadMerlionModels()
   })
 }
