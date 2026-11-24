@@ -1,7 +1,7 @@
 'use client'
 
 import * as THREE from 'three'
-import { use, useEffect, useMemo, useRef, useState, type MutableRefObject } from 'react'
+import { Suspense, use, useEffect, useMemo, useRef, useState, type MutableRefObject } from 'react'
 import { useFrame } from '@react-three/fiber'
 import { useAnimations, useGLTF } from '@react-three/drei'
 import { clone as cloneSkinned } from 'three/examples/jsm/utils/SkeletonUtils.js'
@@ -308,6 +308,19 @@ export function buildTailoredCharacter(
   sources: Record<Slot, THREE.Object3D>,
   look: TailoredLook,
   shadowSimplifier: Simplifier | null,
+): BuiltAvatar | null {
+  try {
+    return assembleTailoredCharacter(sources, look, shadowSimplifier)
+  } catch (error) {
+    console.warn('Could not assemble tailored avatar', error)
+    return null
+  }
+}
+
+function assembleTailoredCharacter(
+  sources: Record<Slot, THREE.Object3D>,
+  look: TailoredLook,
+  shadowSimplifier: Simplifier | null,
 ): BuiltAvatar {
   for (const scene of new Set(Object.values(sources))) prepareSource(scene)
   const root = cloneSkinned(sources.body)
@@ -383,7 +396,7 @@ function characterPlacement(source: THREE.Object3D, root: THREE.Object3D, def: C
   return placement
 }
 
-export function buildCharacter(source: THREE.Object3D, def: CharacterDef) {
+export function buildCharacter(source: THREE.Object3D, def: CharacterDef, shadowSimplifier: Simplifier | null = null) {
   prepareSource(source)
   const root = cloneSkinned(source)
   root.traverse((o) => {
@@ -411,6 +424,9 @@ export function buildCharacter(source: THREE.Object3D, def: CharacterDef) {
   root.traverse((o) => {
     const m = o as THREE.Mesh
     if (!m.isMesh) return
+    if (shadowSimplifier && o instanceof THREE.SkinnedMesh && o.name === 'merged-parts') {
+      simplifyShadow(o, shadowSimplifier)
+    }
     for (const mat of Array.isArray(m.material) ? m.material : [m.material])
       if ((mat as THREE.MeshStandardMaterial).isMeshStandardMaterial && !(mat as THREE.MeshPhysicalMaterial).isMeshPhysicalMaterial) nightLift(mat)
   })
@@ -458,7 +474,7 @@ export function Avatar({ id, look, ...motion }: AvatarMotion & { id: string; loo
     <ModelBoundary key={files.join('|')} file={files}>
       {appearance.kind === 'preset'
         ? <PresetAvatar key={appearance.character} character={appearance.character} {...motion} />
-        : <TailoredAvatar key={lookKey(appearance)} look={appearance} {...motion} />}
+        : <TailoredAvatar key={lookKey(appearance)} look={appearance} fallbackId={id} {...motion} />}
     </ModelBoundary>
   )
 }
@@ -466,11 +482,12 @@ export function Avatar({ id, look, ...motion }: AvatarMotion & { id: string; loo
 function PresetAvatar({ character, ...motion }: AvatarMotion & { character: string }) {
   const def = getCharacter(character)
   const gltf = useGLTF(modelUrl(def.file))
-  const built = useMemo(() => buildCharacter(gltf.scene, def), [gltf, def])
+  const shadowSimplifier = isTouch ? use(loadShadowSimplifier()) : null
+  const built = useMemo(() => buildCharacter(gltf.scene, def, shadowSimplifier), [gltf, def, shadowSimplifier])
   return <AnimatedAvatar built={built} animations={gltf.animations} rig={def.rig} {...motion} />
 }
 
-function TailoredAvatar({ look: appearance, ...motion }: AvatarMotion & { look: TailoredLook }) {
+function TailoredAvatar({ look: appearance, fallbackId, ...motion }: AvatarMotion & { look: TailoredLook; fallbackId: string }) {
   const [look] = useState(appearance) // Keyed by appearance so the mixer always binds to the current skeleton.
   // Start donor requests together. Scalar cache keys share parsed GLBs with presets
   // and with other tailored looks that use any of these parts.
@@ -484,6 +501,13 @@ function TailoredAvatar({ look: appearance, ...motion }: AvatarMotion & { look: 
     () => buildTailoredCharacter({ body: body.scene, head: head.scene, legs: legs.scene, feet: feet.scene }, look, shadowSimplifier),
     [body, head, legs, feet, look, shadowSimplifier],
   )
+  if (!built) {
+    return (
+      <Suspense fallback={null}>
+        <Avatar id={fallbackId} {...motion} />
+      </Suspense>
+    )
+  }
   return <AnimatedAvatar built={built} animations={body.animations} rig="modular" {...motion} />
 }
 

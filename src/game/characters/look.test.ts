@@ -34,6 +34,14 @@ it('rejects unrecognised data, paints, parts and rig combinations', () => {
   ]) expect(isLook(value), JSON.stringify(value)).toBe(false)
 })
 
+it('rejects Rockstar shoes with either long male trouser leg', () => {
+  for (const legs of ['moonshot', 'swat_m']) {
+    const outfit = { ...look, head: 'developer', body: 'maker', legs }
+    expect(isLook({ ...outfit, feet: 'rockstar' })).toBe(false)
+    expect(isLook({ ...outfit, feet: 'moonshot' })).toBe(true)
+  }
+})
+
 it('keeps every saved preset and explicit body variant, and provides the legacy fallback', () => {
   for (const id of ROSTER.flatMap(({ id, alt }) => alt ? [id, `${id}:f`, `${id}:m`] : [id])) {
     const preset = lookFromCharacter(id)

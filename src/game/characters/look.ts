@@ -16,8 +16,8 @@ export const FEET_BY_LEGS = {
   adventurer_f: ['adventurer_f', 'designer', 'hero'],
   designer: ['adventurer_f', 'designer', 'hero'],
   hero: ['adventurer_f', 'designer', 'hero'],
-  moonshot: ['maker', 'moonshot', 'pm', 'rockstar', 'swat_m'],
-  swat_m: ['maker', 'moonshot', 'pm', 'rockstar', 'swat_m'],
+  moonshot: ['maker', 'moonshot', 'pm', 'swat_m'],
+  swat_m: ['maker', 'moonshot', 'pm', 'swat_m'],
 } as const satisfies Partial<Record<PartId, readonly PartId[]>>
 
 type Footwear<Legs extends PartId, Family extends PartId> = Legs extends keyof typeof FEET_BY_LEGS
@@ -134,14 +134,14 @@ export function isLook(value: unknown): value is Look {
 export const PART_PAINT = {
   adventurer_f: { preset: 'maker:f', head: ['Hair_Brown'], body: ['LightGreen', 'Green'], legs: ['Brown2', 'Brown_02'], feet: ['Brown2', 'Brown_02'] },
   creative: { preset: 'creative', head: ['Hair_Blond', 'Hair_Brown'], body: ['White'], legs: ['Orange'], feet: ['Grey'] },
-  designer: { preset: 'designer', head: ['Pink', 'Black', 'Hair_Brown'], body: ['Pink'], legs: ['Black'], feet: ['Black'] },
+  designer: { preset: 'designer', head: ['Pink', 'Hair_Brown'], body: ['Pink'], legs: ['Black'], feet: ['Black'] },
   developer: { preset: 'developer', head: ['Hair', 'Eyebrows'], body: ['Purple'], legs: ['LightBlue'], feet: ['Purple'] },
   formal_f: { preset: 'pm:f', head: ['Red'], body: ['LimeGreen'], legs: ['LimeGreen'], feet: ['Red'] },
   founder: { preset: 'founder', head: ['Hair_Blond', 'Hair_Brown'], body: ['Black'], legs: ['Black'], feet: ['Black'] },
   hero: { preset: 'hero', head: ['Hair_Black'], body: ['Blue'], legs: ['Black'], feet: ['Black'] },
   investor: { preset: 'investor', head: ['Hair', 'Eyebrows'], body: ['Suit'], legs: ['Suit'], feet: ['Black'] },
   maker: { preset: 'maker', head: ['Hair', 'Eyebrows'], body: ['Green', 'LightGreen'], legs: ['Brown'], feet: ['Grey'] },
-  moonshot: { preset: 'moonshot', head: [], body: ['SciFi_Main'], legs: ['SciFi_Main'], feet: ['SciFi_Light'] },
+  moonshot: { preset: 'moonshot', head: [], body: ['SciFi_Main'], legs: ['SciFi_Main'], feet: ['SciFi_Light', 'SciFi_Light_Accent'] },
   pm: { preset: 'pm', head: ['Hair', 'Eyebrows'], body: ['LightBrown'], legs: ['LightBlue'], feet: ['Red_Dark'] },
   rockstar: { preset: 'rockstar', head: ['Red_Dark', 'Red', 'Eyebrows'], body: ['Black'], legs: ['LightBlue'], feet: ['Black'] },
   swat_m: { preset: 'hero:m', head: [], body: ['Swat'], legs: ['Swat'], feet: ['Swat_Black'] },
