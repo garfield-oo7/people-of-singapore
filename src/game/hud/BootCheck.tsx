@@ -1,8 +1,8 @@
 'use client'
 
 // Before the 3D city loads: can this browser draw it at a usable speed? Runs in the page's first chunk,
-// so it stays free of three.js. A slow renderer gets a warning with what to do and ENTER ANYWAY, remembered
-// on this device. No WebGL 2 gets RELOAD only.
+// so it stays free of three.js. A software or slow renderer gets a warning and ENTER ANYWAY, remembered on
+// this device. No WebGL 2 gets RELOAD only.
 
 /**
  * What the probe found. three.js needs WebGL 2.
@@ -74,8 +74,9 @@ export function rememberSlowOk() {
 }
 
 /**
- * What to do about slow graphics in this browser: the action, and where its switch is. iPadOS reports a Mac
- * user agent, so a Mac with a touch screen counts as a tablet.
+ * What to do about software rendering in this browser: the action, and the path to its switch where it has one
+ * (desktop Chrome, Edge and Firefox). Safari and phones have no such switch. iPadOS reports a Mac user agent, so a
+ * Mac with a touch screen counts as a tablet.
  */
 export function accelerationAdvice(userAgent: string, maxTouchPoints = 0): { action: string; where: string | null } {
   if (/iPhone|iPad|iPod|Android/.test(userAgent) || (/Macintosh/.test(userAgent) && maxTouchPoints > 1)) {
@@ -89,7 +90,7 @@ export function accelerationAdvice(userAgent: string, maxTouchPoints = 0): { act
       where: 'Firefox: Settings → General → Performance → untick “Use recommended performance settings”, then tick “Use hardware acceleration when available”',
     }
   if (/Chrome\/|Chromium/.test(userAgent)) return { action, where: 'Chrome: Settings → System → Use graphics acceleration when available' }
-  return { action, where: 'Look for “hardware acceleration” or “graphics acceleration” in the settings.' }
+  return { action: 'Try the latest Chrome, Firefox or Edge, or another device.', where: null }
 }
 
 export function LegalLinks() {
@@ -149,20 +150,20 @@ export function GraphicsFallback({ kind, onEnter }: { kind: Exclude<Graphics, 'o
 }
 
 function SlowAdvice({ kind }: { kind: 'software' | 'slow' }) {
+  if (kind === 'slow') {
+    // the browser only says 3D may be slow here, not why, so the card names no cause and no setting
+    return (
+      <>
+        <h2 className="still-k">THE CITY MAY RUN SLOWLY HERE</h2>
+        <p>This browser warned that 3D graphics may be slow on this device. You can enter anyway, or try another browser or device.</p>
+      </>
+    )
+  }
   const { action, where } = accelerationAdvice(navigator.userAgent, navigator.maxTouchPoints)
   return (
     <>
-      {kind === 'software' ? (
-        <>
-          <h2 className="still-k">GRAPHICS ACCELERATION IS OFF</h2>
-          <p>This browser is drawing without your graphics card, so the city would crawl. {action}</p>
-        </>
-      ) : (
-        <>
-          <h2 className="still-k">THE CITY MAY RUN SLOWLY HERE</h2>
-          <p>This browser says 3D graphics would be slow on this device, so the city may barely move. {action}</p>
-        </>
-      )}
+      <h2 className="still-k">GRAPHICS ACCELERATION IS OFF</h2>
+      <p>This browser is drawing without your graphics card, so the city would crawl. {action}</p>
       {where && <p className="still-hint">{where}</p>}
     </>
   )

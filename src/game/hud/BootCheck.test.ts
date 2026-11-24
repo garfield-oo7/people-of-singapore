@@ -88,9 +88,12 @@ describe('accelerationAdvice', () => {
     expect(accelerationAdvice(firefox).where).toMatch(/^Firefox: Settings → General → Performance/)
     expect(accelerationAdvice(chrome).action).toMatch(/hardware acceleration/)
   })
-  it('falls back to a general hint where there is no single switch', () => {
-    expect(accelerationAdvice(safari).where).toMatch(/hardware acceleration/)
-    expect(accelerationAdvice(safari).where).not.toMatch(/^(Chrome|Edge|Firefox):/)
+  it('gives Safari and unknown browsers no settings path, and suggests another browser', () => {
+    for (const ua of [safari, 'SomeBrowser/1.0']) {
+      expect(accelerationAdvice(ua).where).toBeNull()
+      expect(accelerationAdvice(ua).action).toMatch(/Chrome, Firefox or Edge/)
+      expect(accelerationAdvice(ua).action).not.toMatch(/hardware acceleration/)
+    }
   })
   it('gives phones and tablets no desktop settings path', () => {
     for (const ua of [chromeOnIphone, firefoxOnIphone, chromeOnAndroid]) {

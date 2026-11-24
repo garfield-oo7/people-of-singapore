@@ -2,6 +2,7 @@
 // Proves the graphics check and the diagnostics in a real browser (hud/BootCheck.tsx, hud/FrameGraph.tsx):
 //   software  SwiftShader with nothing remembered: the warning card over the still, steps, ENTER ANYWAY, RELOAD,
 //             legal links; ENTER ANYWAY opens the title; after a reload the city opens with no card
+//   slow      a mocked strict-context refusal on an Intel GPU, in Safari: the neutral card, no settings path
 //   none      WebGL switched off (--disable-3d-apis): the can't-draw card with RELOAD only, and no three.js loaded;
 //             ?software doesn't change that
 //   phone     390×844 touch with an iPhone user agent: phone advice, no desktop steps; the card fits, the legal links clear the EARLY ACCESS tag, a tap enters; then 844×390
@@ -107,6 +108,33 @@ await withBrowser(SWIFTSHADER, async (browser) => {
     return { inert: document.querySelector('.intro').inert, focused: document.activeElement === link }
   })
   check(hidden.inert && !hidden.focused, 'in the city: the faded title and its legal links take no focus', hidden)
+  await page.close()
+})
+
+// --- slow: the browser refuses the strict context on a hardware GPU (mocked), in Safari -------------------------
+await withBrowser(SWIFTSHADER, async (browser) => {
+  const safari =
+    'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.1 Safari/605.1.15'
+  const page = await browser.newPage({ viewport: { width: 1280, height: 800 }, userAgent: safari })
+  await page.addInitScript(() => {
+    const getContext = HTMLCanvasElement.prototype.getContext
+    HTMLCanvasElement.prototype.getContext = function (type, attrs) {
+      if (type === 'webgl2' && attrs?.failIfMajorPerformanceCaveat) return null
+      return getContext.call(this, type, attrs)
+    }
+    const getParameter = WebGL2RenderingContext.prototype.getParameter
+    WebGL2RenderingContext.prototype.getParameter = function (p) {
+      return p === 0x9246 ? 'Intel(R) Iris(R) Xe Graphics' : getParameter.call(this, p) // UNMASKED_RENDERER_WEBGL
+    }
+  })
+  await page.goto(`${base}/`, { waitUntil: 'load', timeout: TIMEOUT })
+  await page.waitForSelector('.boot-still', { timeout: TIMEOUT })
+  check((await text(page, '.still-k')) === 'THE CITY MAY RUN SLOWLY HERE', 'slow: a neutral heading')
+  const body = await text(page, '.still-card')
+  check(!/acceleration|graphics card|barely/i.test(body), 'slow: names no cause and no setting', body)
+  check((await page.locator('.still-hint').count()) === 0, 'slow (Safari): no settings path')
+  check((await page.locator('button', { hasText: 'ENTER ANYWAY' }).count()) === 1, 'slow: ENTER ANYWAY offered')
+  await shot(page, 'slow-card')
   await page.close()
 })
 
