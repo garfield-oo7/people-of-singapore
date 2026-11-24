@@ -94,11 +94,14 @@
   }
 }
 
+/* a row of its own between the list and the compose box: it never sits over a message */
+.ch-jump-bar {
+  display: flex;
+  justify-content: center;
+  padding: 6px 0 4px;
+}
+
 .ch-jump {
-  position: sticky;
-  bottom: 8px;
-  align-self: center;
-  margin-top: 10px;
   padding: 7px 16px;
   border: 0;
   background: var(--saffron);
@@ -110,7 +113,6 @@
   letter-spacing: 0.06em;
   box-shadow: var(--hard);
   cursor: var(--cur-link);
-  z-index: 1;
 }
 
 .ch-jump:active {

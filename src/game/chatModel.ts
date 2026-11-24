@@ -30,6 +30,10 @@ export const CITY_TZ = 'Asia/Singapore'
 export const TYPING_MS = 6000
 /** Send at most one typing event this often while you type (the server allows one per 2 s). */
 export const TYPING_EVERY_MS = 3000
+/** The server takes at most this many ids per acknowledgement or receipt request. */
+export const ACK_MAX = 200
+/** Receipts kept for messages not loaded yet; the oldest go first. */
+export const EARLY_MAX = 500
 
 const byTime = (a: Msg, b: Msg) => a.created_at.localeCompare(b.created_at)
 
@@ -42,10 +46,22 @@ function withReceipt(m: Msg, r: { delivered_at?: string | null; seen_at?: string
   return { ...m, delivered_at, seen_at }
 }
 
+const sameMsg = (a: Msg, b: Msg) =>
+  a.id === b.id &&
+  a.body === b.body &&
+  a.sender_id === b.sender_id &&
+  a.connection_id === b.connection_id &&
+  a.created_at === b.created_at &&
+  (a.delivered_at ?? null) === (b.delivered_at ?? null) &&
+  (a.seen_at ?? null) === (b.seen_at ?? null) &&
+  !!a.pending === !!b.pending &&
+  a.failed === b.failed
+
 /**
  * Merges messages into a thread, in any order and any number of times: one copy per id, the confirmed
  * copy of a message sent from here replaces its pending one, receipts never go backwards, and receipts that
- * arrived before their message (`early`) are applied. Oldest first.
+ * arrived before their message (`early`) are applied. Oldest first. When nothing changes it returns `list`
+ * itself, so a refresh that brings nothing new doesn't redraw the chat.
  */
 export function mergeThread(list: Msg[], incoming: Msg[], early?: ReadonlyMap<string, Receipt>): Msg[] {
   let next = list
@@ -53,22 +69,53 @@ export function mergeThread(list: Msg[], incoming: Msg[], early?: ReadonlyMap<st
     const at = next.findIndex((x) => x.id === m.id)
     if (at >= 0) {
       const merged = withReceipt(m, next[at])
+      if (sameMsg(merged, next[at])) continue
       next = next.map((x, i) => (i === at ? merged : x))
       continue
     }
     const tmp = next.findIndex((x) => x.pending && x.sender_id === m.sender_id && x.body === m.body)
     next = tmp >= 0 ? next.map((x, i) => (i === tmp ? m : x)) : [...next, m]
   }
-  if (early?.size) next = next.map((m) => withReceipt(m, early.get(m.id)))
-  return [...next].sort(byTime)
+  if (early?.size) {
+    const withEarly = next.map((m) => withReceipt(m, early.get(m.id)))
+    if (withEarly.some((m, i) => m !== next[i])) next = withEarly
+  }
+  return next === list ? list : [...next].sort(byTime)
 }
 
-/** Applies receipts to a thread; the ones whose message isn't here yet come back in `early`. */
+/**
+ * Applies receipts to a thread; the ones whose message isn't here yet come back in `early`. The same `list`
+ * comes back when no receipt changed it.
+ */
 export function applyReceipts(list: Msg[], receipts: Receipt[]): { list: Msg[]; early: Receipt[] } {
   const byId = new Map(receipts.map((r) => [r.id, r]))
   const next = list.map((m) => withReceipt(m, byId.get(m.id)))
   const have = new Set(list.map((m) => m.id))
-  return { list: next, early: receipts.filter((r) => !have.has(r.id)) }
+  return { list: next.some((m, i) => m !== list[i]) ? next : list, early: receipts.filter((r) => !have.has(r.id)) }
+}
+
+/**
+ * Keeps receipts that arrived before their message, merged field by field: a later Delivered (seen_at null)
+ * never wipes an earlier Seen for the same message. Holds at most `max`, dropping the oldest.
+ */
+export function stashEarly(early: Map<string, Receipt>, receipts: Receipt[], max = EARLY_MAX) {
+  for (const r of receipts) {
+    const had = early.get(r.id)
+    early.delete(r.id)
+    early.set(r.id, {
+      id: r.id,
+      delivered_at: had?.delivered_at ?? r.delivered_at ?? null,
+      seen_at: had?.seen_at ?? r.seen_at ?? null,
+    })
+  }
+  while (early.size > max) early.delete(early.keys().next().value!)
+}
+
+/** Splits ids into requests the server accepts (at most ACK_MAX each). */
+export function chunks<T>(ids: T[], size = ACK_MAX): T[][] {
+  const out: T[][] = []
+  for (let i = 0; i < ids.length; i += size) out.push(ids.slice(i, i + size))
+  return out
 }
 
 /** Their confirmed messages your client hasn't acknowledged as received. */
@@ -101,6 +148,9 @@ export function tickOf(m: Msg): Tick {
 // seen: only what you actually looked at
 // ---------------------------------------------------------------------------
 
+/** Something drawn over the Connections tray, or taking the screen from it. */
+export type Cover = 'travel' | 'portal' | 'search' | 'pause' | 'card' | 'map'
+
 export type View = {
   /** the Connections tray is open */
   open: boolean
@@ -108,10 +158,31 @@ export type View = {
   visible: boolean
   /** the chat open in the tray */
   threadId: string | null
+  /** what has the screen instead of the tray, if anything */
+  cover?: Cover | null
 }
 
-/** The chat you're looking at right now, if any. */
-export const onScreenThread = (v: View): string | null => (v.open && v.visible ? v.threadId : null)
+/** What, if anything, has the screen instead of the tray: the district warp, the portal picker, search, pause, a
+ * profile card or the city map. */
+export function coverOf(s: {
+  travel: unknown
+  portalOpen: boolean
+  searchOpen: boolean
+  paused: boolean
+  openId: string | null
+  mapOpen: boolean
+}): Cover | null {
+  if (s.travel) return 'travel'
+  if (s.portalOpen) return 'portal'
+  if (s.searchOpen) return 'search'
+  if (s.paused) return 'pause'
+  if (s.openId) return 'card'
+  if (s.mapOpen) return 'map'
+  return null
+}
+
+/** The chat you're looking at right now, if any: the tray open with nothing over it, in a visible tab. */
+export const onScreenThread = (v: View): string | null => (v.open && v.visible && !v.cover ? v.threadId : null)
 
 /**
  * The messages to mark seen: theirs, confirmed, not seen yet, and on screen (`visibleIds`) in the chat
@@ -126,16 +197,32 @@ export function toMarkSeen(view: View, connId: string, visibleIds: ReadonlySet<s
 // typing
 // ---------------------------------------------------------------------------
 
+/** Past this gap between the server's clock and this device's, the server time can't judge expiry. */
+const CLOCKS_DISAGREE_MS = 60_000
+
 export type TypingEvent =
-  | { type: 'typing'; connId: string; now: number; ttl?: number }
+  /**
+   * `at`: the server's time when they typed. `lastFrom`: when their latest message here was created (server time);
+   * a typing event from before it is stale, since that message ended it.
+   */
+  | { type: 'typing'; connId: string; now: number; ttl?: number; at?: string | null; lastFrom?: string | null }
   /** a message from them ends their typing */
   | { type: 'message'; connId: string }
 
-/** chat id → when "typing…" expires (ms). */
+/**
+ * chat id → when "typing…" expires (ms). A late event counts only for what is left of its time to live, and one
+ * that predates their latest message counts not at all. When the device clock and the server's disagree by more
+ * than a minute, expiry falls back to the arrival time.
+ */
 export function typingAfter(state: Record<string, number>, e: TypingEvent): Record<string, number> {
   if (e.type === 'typing') {
     const ms = e.ttl && e.ttl > 0 ? Math.min(e.ttl, 10) * 1000 : TYPING_MS
-    return { ...state, [e.connId]: e.now + ms }
+    const at = e.at ? Date.parse(e.at) : NaN
+    if (Number.isFinite(at) && e.lastFrom && at <= Date.parse(e.lastFrom)) return state
+    const sent = Number.isFinite(at) && Math.abs(e.now - at) <= CLOCKS_DISAGREE_MS ? Math.min(at, e.now) : e.now
+    const until = sent + ms
+    if (until <= e.now) return state
+    return { ...state, [e.connId]: Math.max(state[e.connId] ?? 0, until) }
   }
   if (!(e.connId in state)) return state
   const next = { ...state }

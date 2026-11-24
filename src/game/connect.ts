@@ -2,7 +2,8 @@ import { create } from 'zustand'
 import { supabase } from '@/lib/supabase'
 import type { Intent } from '@/lib/intents'
 import { apply, messageToast, whatsNew, type Conn, type Tab } from './connections'
-import { onScreenThread, type View } from './chatModel'
+import { coverOf, onScreenThread, type View } from './chatModel'
+import { isMapOpen } from './map/state'
 import { useDirectory } from './people/directory'
 import { useGame } from './store'
 
@@ -70,12 +71,16 @@ type ConnectState = {
 }
 
 const isMember = () => useDirectory.getState().me?.status === 'approved'
-/** The tray, the tab and the chat open in the tray, right now. */
-export const viewNow = (): View => ({
-  open: useGame.getState().connectOpen,
-  visible: typeof document !== 'undefined' && document.visibilityState === 'visible',
-  threadId: useConnect.getState().threadId,
-})
+/** The tray, the tab, the chat open in the tray and anything drawn over it (the warp, search, pause…), right now. */
+export const viewNow = (): View => {
+  const g = useGame.getState()
+  return {
+    open: g.connectOpen,
+    visible: typeof document !== 'undefined' && document.visibilityState === 'visible',
+    threadId: useConnect.getState().threadId,
+    cover: coverOf({ ...g, mapOpen: isMapOpen() }),
+  }
+}
 /** The chat on screen right now, if any. */
 const viewing = (): string | null => onScreenThread(viewNow())
 

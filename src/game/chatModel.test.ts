@@ -2,6 +2,9 @@ import { describe, expect, it } from 'vitest'
 import {
   applyReceipts,
   catchUp,
+  chunks,
+  coverOf,
+  stashEarly,
   dayLabel,
   everyAtMost,
   isTyping,
@@ -66,11 +69,47 @@ describe('merging messages', () => {
     expect(tickOf(m)).toBe('delivered')
   })
 
+  it('keeps an early seen when a late delivered for the same message also arrives before it', () => {
+    const early = new Map<string, Receipt>()
+    stashEarly(early, [{ id: 'm1', delivered_at: '2026-11-24T04:01:00Z', seen_at: '2026-11-24T04:02:00Z' }])
+    stashEarly(early, [{ id: 'm1', delivered_at: '2026-11-24T04:01:00Z', seen_at: null }])
+    const [m] = mergeThread([], [msg('m1', '04:00', { sender_id: ME })], early)
+    expect(tickOf(m)).toBe('seen')
+    expect(m.seen_at).toBe('2026-11-24T04:02:00Z')
+  })
+
+  it('keeps only the newest early receipts', () => {
+    const early = new Map<string, Receipt>()
+    stashEarly(early, Array.from({ length: 6 }, (_, i) => ({ id: `m${i}`, delivered_at: 'x', seen_at: null })), 4)
+    expect([...early.keys()]).toEqual(['m2', 'm3', 'm4', 'm5'])
+  })
+
+  it('returns the same thread when a refresh or a receipt changes nothing, so the chat is not redrawn', () => {
+    const list = [msg('a', '05:00', { delivered_at: 'x' }), msg('b', '05:01', { sender_id: ME, delivered_at: 'y' })]
+    const again = list.map((m) => ({ ...m }))
+    expect(mergeThread(list, again)).toBe(list)
+    expect(mergeThread(list, again, new Map([['zz', { id: 'zz', delivered_at: 'x', seen_at: 'x' }]]))).toBe(list)
+    expect(applyReceipts(list, [{ id: 'other', delivered_at: 'x', seen_at: 'x' }]).list).toBe(list)
+    expect(applyReceipts(list, [{ id: 'b', delivered_at: 'y', seen_at: null }]).list).toBe(list)
+    expect(applyReceipts(list, [{ id: 'b', delivered_at: 'y', seen_at: 'z' }]).list).not.toBe(list)
+    expect(mergeThread(list, [msg('c', '05:02')])).not.toBe(list)
+  })
+
   it('keeps seen when a delivered receipt arrives after it', () => {
     const list = [msg('m1', '05:00', { sender_id: ME })]
     const seen = applyReceipts(list, [{ id: 'm1', delivered_at: '2026-11-24T05:01:00Z', seen_at: '2026-11-24T05:02:00Z' }]).list
     const late = applyReceipts(seen, [{ id: 'm1', delivered_at: '2026-11-24T05:01:00Z', seen_at: null }]).list
     expect(tickOf(late[0])).toBe('seen')
+  })
+})
+
+describe('requests the server takes', () => {
+  it('splits 250 ids into requests of at most 200', () => {
+    const ids = Array.from({ length: 250 }, (_, i) => `m${i}`)
+    const parts = chunks(ids)
+    expect(parts.map((p) => p.length)).toEqual([200, 50])
+    expect(parts.flat()).toEqual(ids)
+    expect(chunks([])).toEqual([])
   })
 })
 
@@ -130,6 +169,25 @@ describe('seen', () => {
     expect(toMarkSeen({ ...open, open: false }, 'c1', all, list, ME)).toEqual([])
   })
 
+  it('never marks anything while something covers the tray: the warp, the portal, search, pause, a card or the map', () => {
+    const clear = { travel: null, portalOpen: false, searchOpen: false, paused: false, openId: null, mapOpen: false }
+    expect(coverOf(clear)).toBe(null)
+    const covers = {
+      travel: { ...clear, travel: { to: 'tanjongpagar', stage: 'cover' } },
+      portal: { ...clear, portalOpen: true },
+      search: { ...clear, searchOpen: true },
+      pause: { ...clear, paused: true },
+      card: { ...clear, openId: 'someone' },
+      map: { ...clear, mapOpen: true },
+    } as const
+    for (const [name, state] of Object.entries(covers)) {
+      const cover = coverOf(state)
+      expect(cover).toBe(name)
+      expect(toMarkSeen({ ...open, cover }, 'c1', all, list, ME)).toEqual([])
+    }
+    expect(toMarkSeen({ ...open, cover: null }, 'c1', all, list, ME)).toEqual(['a', 'b'])
+  })
+
   it('never marks a chat that is not the one open', () => {
     expect(toMarkSeen({ ...open, threadId: 'c2' }, 'c1', all, list, ME)).toEqual([])
     expect(toMarkSeen({ ...open, threadId: null }, 'c1', all, list, ME)).toEqual([])
@@ -149,6 +207,27 @@ describe('typing', () => {
     s = typingAfter(s, { type: 'typing', connId: 'c1', now: 4000, ttl: 6 })
     expect(isTyping(s.c1, 9000)).toBe(true)
     expect(typingAfter({}, { type: 'typing', connId: 'c1', now: 0, ttl: 600 }).c1).toBe(10_000)
+  })
+
+  it('a late event shows only for what is left of its time, and an expired one not at all', () => {
+    const now = Date.parse('2026-11-24T10:00:10Z')
+    const late = typingAfter({}, { type: 'typing', connId: 'c1', now, ttl: 6, at: '2026-11-24T10:00:07Z' })
+    expect(late.c1).toBe(Date.parse('2026-11-24T10:00:13Z'))
+    const expired = {}
+    expect(typingAfter(expired, { type: 'typing', connId: 'c1', now, ttl: 6, at: '2026-11-24T10:00:03Z' })).toBe(expired)
+  })
+
+  it('ignores typing from before their latest message (that message ended it)', () => {
+    const now = Date.parse('2026-11-24T10:00:02Z')
+    const s = {}
+    const stale = { type: 'typing', connId: 'c1', now, ttl: 6, at: '2026-11-24T10:00:00.5Z', lastFrom: '2026-11-24T10:00:01Z' } as const
+    expect(typingAfter(s, stale)).toBe(s)
+    expect(typingAfter(s, { ...stale, lastFrom: '2026-11-24T09:59:00Z' }).c1).toBe(Date.parse('2026-11-24T10:00:06.5Z'))
+  })
+
+  it('falls back to the arrival time when the device clock and the server disagree by minutes', () => {
+    const now = Date.parse('2026-11-24T10:10:00Z')
+    expect(typingAfter({}, { type: 'typing', connId: 'c1', now, ttl: 6, at: '2026-11-24T10:00:00Z' }).c1).toBe(now + 6000)
   })
 
   it('their message ends it at once', () => {

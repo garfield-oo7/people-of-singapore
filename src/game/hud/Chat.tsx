@@ -5,6 +5,7 @@ import { intentOf } from '@/lib/intents'
 import { useConnect, type Conn } from '../connect'
 import { MSG_MAX, blockMember, loadOlder, noteOnScreen, openThread, reportMember, sendMessage, sendTyping, useChat, type Msg } from '../chat'
 import { dayKey, dayLabel, isTyping, seenLabel, tickOf, wantsJump, type Tick } from '../chatModel'
+import { useMap } from '../map/state'
 import { getPeople, useDirectory } from '../people/directory'
 import { getCharacter } from '../characters/roster'
 import { placeName } from '../districts/registry'
@@ -20,6 +21,28 @@ import './chat.css'
 const EMPTY: Msg[] = []
 /** A message counts as on screen when at least half of it (or half the list, for a long one) shows. */
 const ON_SCREEN = 0.5
+
+/**
+ * Their messages actually on the screen: the list must sit wholly inside the window (not sliding in, not pushed
+ * off), and at least half of a message (or half the list, for one taller than it) must show inside both the list
+ * and the window. Measured from the layout each time, so a long message that creeps in counts once half the list
+ * shows it.
+ */
+function onScreenIds(list: HTMLElement): Set<string> {
+  const ids = new Set<string>()
+  const l = list.getBoundingClientRect()
+  const vw = window.innerWidth
+  const vh = window.innerHeight
+  if (l.width <= 0 || l.height <= 0 || l.left < -1 || l.top < -1 || l.right > vw + 1 || l.bottom > vh + 1) return ids
+  const top = Math.max(l.top, 0)
+  const bottom = Math.min(l.bottom, vh)
+  list.querySelectorAll<HTMLElement>('[data-mid]').forEach((el) => {
+    const r = el.getBoundingClientRect()
+    const shown = Math.min(r.bottom, bottom) - Math.max(r.top, top)
+    if (shown > 0 && shown >= Math.min(r.height, bottom - top) * ON_SCREEN) ids.add(el.dataset.mid!)
+  })
+  return ids
+}
 /** Messages from one person less than this far apart read as one run: one time, one tick. */
 const RUN_MS = 5 * 60_000
 
@@ -65,7 +88,6 @@ export function Thread({ c, onBack }: { c: Conn; onBack: () => void }) {
   const loaded = useChat((s) => c.id in s.threads)
   const failed = useChat((s) => !!s.failed[c.id])
   const typingUntil = useChat((s) => s.typing[c.id] ?? 0)
-  const trayOpen = useGame((s) => s.connectOpen)
   const [now, setNow] = useState(() => Date.now())
   const [jump, setJump] = useState(false)
   const [draft, setDraft] = useState('')
@@ -77,7 +99,8 @@ export function Thread({ c, onBack }: { c: Conn; onBack: () => void }) {
   const stick = useRef(true)
   const olderFrom = useRef<number | null>(null)
   const lastId = useRef<string | null>(null)
-  const onScreen = useRef(new Set<string>())
+  /** measure what's on screen on the next frame */
+  const remeasure = useRef<() => void>(() => {})
   const typing = isTyping(typingUntil, now)
   const myId = me?.id ?? ''
   const i = intentOf(c.intent)
@@ -116,37 +139,53 @@ export function Thread({ c, onBack }: { c: Conn; onBack: () => void }) {
     return () => clearInterval(t)
   }, [])
 
-  // seen: their messages that are actually on screen, in this chat, with the tray open and the tab visible
+  // seen: their messages actually on screen, in this chat, with the tray open, nothing over it and the tab visible
+  // (chat.ts checks the rest). The geometry is measured on a frame after anything that can move it: a scroll, the
+  // tray sliding in (the list's own visibility, the animation's end), a resize, the tab coming back, the warp,
+  // search, pause, a card or the map going away, and new messages (the effect below). One set of listeners per chat.
   useEffect(() => {
     const root = list.current
     if (!root) return
-    const io = new IntersectionObserver(
-      (entries) => {
-        for (const e of entries) {
-          const id = (e.target as HTMLElement).dataset.mid
-          if (!id) continue
-          const half = Math.min(e.boundingClientRect.height, e.rootBounds?.height ?? Infinity) * ON_SCREEN
-          if (e.isIntersecting && e.intersectionRect.height >= half) onScreen.current.add(id)
-          else onScreen.current.delete(id)
-        }
-        noteOnScreen(c.id, onScreen.current)
-      },
-      { root, threshold: [0, 0.25, 0.5, 0.75, 1] },
-    )
-    root.querySelectorAll<HTMLElement>('[data-mid]').forEach((el) => io.observe(el))
-    const seen = onScreen.current
-    return () => {
-      io.disconnect()
-      seen.clear()
+    let frame = 0
+    const measure = () => {
+      frame = 0
+      noteOnScreen(c.id, onScreenIds(root))
     }
-  }, [c.id, msgs])
-  // what was already on screen counts once you come back to the tab or reopen the tray
-  useEffect(() => {
-    const again = () => noteOnScreen(c.id, onScreen.current)
-    again()
-    document.addEventListener('visibilitychange', again)
-    return () => document.removeEventListener('visibilitychange', again)
-  }, [c.id, trayOpen])
+    const soon = () => {
+      frame ||= requestAnimationFrame(measure)
+    }
+    remeasure.current = soon
+    const io = new IntersectionObserver(soon, { threshold: [0, 0.25, 0.5, 0.75, 0.99, 1] })
+    io.observe(root)
+    const ro = new ResizeObserver(soon)
+    ro.observe(root)
+    root.addEventListener('scroll', soon, { passive: true })
+    window.addEventListener('resize', soon)
+    document.addEventListener('animationend', soon, true)
+    document.addEventListener('transitionend', soon, true)
+    document.addEventListener('visibilitychange', soon)
+    const offGame = useGame.subscribe((g, was) => {
+      if (g.travel !== was.travel || g.portalOpen !== was.portalOpen || g.searchOpen !== was.searchOpen || g.paused !== was.paused || g.openId !== was.openId || g.connectOpen !== was.connectOpen) soon()
+    })
+    const offMap = useMap.subscribe((m, was) => {
+      if (m.open !== was.open) soon()
+    })
+    soon()
+    return () => {
+      cancelAnimationFrame(frame)
+      remeasure.current = () => {}
+      io.disconnect()
+      ro.disconnect()
+      root.removeEventListener('scroll', soon)
+      window.removeEventListener('resize', soon)
+      document.removeEventListener('animationend', soon, true)
+      document.removeEventListener('transitionend', soon, true)
+      document.removeEventListener('visibilitychange', soon)
+      offGame()
+      offMap()
+    }
+  }, [c.id])
+  useEffect(() => remeasure.current(), [msgs])
 
   useEffect(() => {
     if (!isTouch) input.current?.focus()
@@ -355,7 +394,10 @@ export function Thread({ c, onBack }: { c: Conn; onBack: () => void }) {
             </div>
           </div>
         )}
-        {jump && (
+      </div>
+      {/* its own row under the list, so it never covers a message */}
+      {jump && (
+        <div className="ch-jump-bar">
           <button
             className="ch-jump slant"
             onClick={() => {
@@ -367,8 +409,8 @@ export function Thread({ c, onBack }: { c: Conn; onBack: () => void }) {
           >
             <span className="unslant">↓ NEW MESSAGE</span>
           </button>
-        )}
-      </div>
+        </div>
+      )}
 
       <div className="ch-compose">
         <textarea
