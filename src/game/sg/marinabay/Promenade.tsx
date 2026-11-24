@@ -45,7 +45,6 @@ function groundGeometry() {
     base = new Geo(),
     edge = new Geo(),
     inlay = new Geo()
-  const uv = (p: Pt): [number, number] => [p[0] / 4.8, p[1] / 4.8]
   base.color(MB.land)
   const farShore = shoreField(WATER, 1500, 5, { hole: nearHalf - 6, reach: 15 })
   for (const land of islands(contours(farShore, 1.5))) cap(base, land.outer, -0.12, true, undefined, land.holes)
@@ -114,20 +113,22 @@ function groundGeometry() {
   }
   deck(jubilee, 3.05, () => 0)
   for (const path of driveWalks) deck(path, 2.15, approachHeight)
-  for (const [r, y] of [
-    [4.22, 0.16],
-    [3.68, 0.32],
-    [3.15, 0.48],
-  ]) {
-    const ring: Pt[] = Array.from({ length: 72 }, (_, i) => [
-      FOUNTAIN[0] + r * Math.cos((i * Math.PI) / 36),
-      FOUNTAIN[1] + r * Math.sin((i * Math.PI) / 36),
-    ])
-    cap(pave, ring, y, true, uv)
-    edge.color(MB.plinthRiser)
-    walls(edge, ring, y - 0.16, () => y)
-    inlay.color(MB.plinthEdge)
-    ribbon(inlay, [...ring, ring[0]], 0.13, y + 0.004, -0.07)
+  const drum: Pt[] = Array.from({ length: 72 }, (_, i) => {
+    const theta = i * Math.PI / 36
+    return [FOUNTAIN[0] + 5 * Math.cos(theta), FOUNTAIN[1] + 5 * Math.sin(theta)]
+  })
+  edge.color(MB.plinthRiser)
+  walls(edge, drum, waterY - 0.2, () => 0.48)
+  edge.color(MB.plinthEdge)
+  cap(edge, drum, 0.48, true)
+  // Crescent of low clipped planting embedded in the landward rim.
+  const hedge: Pt[] = Array.from({ length: 29 }, (_, i) => {
+    const theta = Math.PI * (0.67 + i / 42)
+    return [FOUNTAIN[0] + 4.3 * Math.cos(theta), FOUNTAIN[1] + 4.3 * Math.sin(theta)]
+  })
+  for (let i = 1; i < hedge.length; i++) {
+    const [x,z] = hedge[i-1], [xx,zz] = hedge[i]
+    rails.rod([x,0.65,z], [xx,0.65,zz], 0.3, MB.planter)
   }
   for (const r of [5.2, 5.39, 8.8]) {
     const arc: Pt[] = Array.from({ length: 50 }, (_, i) => {

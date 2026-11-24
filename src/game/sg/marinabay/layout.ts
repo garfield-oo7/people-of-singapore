@@ -55,7 +55,7 @@ export const waterY = -2.3
 const radiusAt = (x: number, z: number) => Math.hypot(x - FOUNTAIN[0], z - FOUNTAIN[1])
 export const plazaHeight = (x: number, z: number) => {
   const r = radiusAt(x, z)
-  if (r < 4.22) return r < 3.15 ? 0.48 : r < 3.68 ? 0.32 : 0.16
+  if (r < 5) return 0.48
   if (driveDeckAt(x, z)) return approachHeight(z)
   const d = sample(nearShore, x, z)
   if (stepZone(x, z) > 0 && d >= 0 && d < STEP_W * STEP_N) return -(STEP_N - Math.floor(d / STEP_W)) * STEP_H
@@ -72,6 +72,9 @@ for (let i = 0; i < park.length; i++) {
   if (!bank.has(a.join(',')) || !bank.has(b.join(','))) continue
   if (a[0] === -36.95 && b[0] > 0) {
     railSegments.push([a, [-5.7, -20.1]], [[0.4, -22.3], b])
+  } else if (a[0] === 8.55 && b[0] === 11.96) {
+    // Return both railing ends into the granite drum.
+    railSegments.push([a, [10.35, -0.9]], [[10.5, 4.4], b])
   } else railSegments.push([a, b])
 }
 
