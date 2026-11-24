@@ -37,8 +37,9 @@ language sql immutable set search_path = public, pg_temp as $$
        where (e.key in ('company', 'location', 'building', 'previously', 'portfolio', 'linkedin', 'x', 'character', 'spot')
               and jsonb_typeof(e.value) not in ('string', 'null'))
           or (e.key = 'open_to_work' and jsonb_typeof(e.value) not in ('boolean', 'null'))
-          or (e.key = 'skills' and (jsonb_typeof(e.value) <> 'array'
-              or exists (select 1 from jsonb_array_elements(e.value) s where jsonb_typeof(s) <> 'string'))))
+          -- case, not or: only case guarantees the scalar test runs before jsonb_array_elements could raise
+          or (e.key = 'skills' and case when jsonb_typeof(e.value) <> 'array' then true
+              else exists (select 1 from jsonb_array_elements(e.value) s where jsonb_typeof(s) <> 'string') end))
   end, false)
 $$;
 

@@ -156,7 +156,9 @@ export function Pause() {
   const leave = async () => {
     if (!confirmOut) return setConfirmOut(true)
     await signOut()
-    useAccess.setState({ status: 'ghost', reason: null, result: null })
+    // the next person on this browser starts clean, without a reload (security audit 2026-11-24, g12)
+    useAccess.setState({ status: 'ghost', reason: null, result: null, resend: false })
+    useMyStatus.setState({ status: null, draft: null })
     useConnect.getState().reset()
     useInvites.getState().reset()
     setPaused(false)

@@ -914,7 +914,7 @@ export function Create() {
               {path === "invite"
                 ? "Your sign-in code goes here once you’re done. No passwords."
                 : APPLICATIONS_FREE
-                  ? "The review decision comes here, within 72 hours. No passwords."
+                  ? "Once you’re done, we’ll send a code here to confirm it’s you. The review decision comes here too, within 72 hours."
                   : "Before you pay, we’ll send a code here to confirm it’s you. The review decision comes here too."}
             </p>
           </div>
