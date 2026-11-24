@@ -5,7 +5,7 @@ import { useNet } from '../net/useNet'
 import { useDirectory } from '../people/directory'
 import { useOnboarding } from '../onboarding'
 import { useAccess } from '../access'
-import { activeStatus, useMyStatus } from '../status'
+import { activeStatus, useExpiryTick, useMyStatus } from '../status'
 import { openYou } from './YouPanel'
 import { useCanSetStatus } from './StatusEditor'
 import { useGame } from '../store'
@@ -33,7 +33,9 @@ export function YouCard() {
   const startCreate = useGame((s) => s.startCreate)
   const me = useDirectory((s) => s.me)
   const status = useAccess((s) => s.status)
-  const myStatus = activeStatus(useMyStatus((s) => s.status))
+  const saved = useMyStatus((s) => s.status)
+  useExpiryTick(saved?.expiresAt) // a goal that runs out while you stand still leaves your tag
+  const myStatus = activeStatus(saved)
   const canStatus = useCanSetStatus()
   const invited = useAccess((s) => !!s.linkCode)
   const signedIn = useDirectory((s) => !!s.userId)
@@ -114,7 +116,7 @@ export function YouCard() {
   const state = elsewhere ? 'LIVE IN ANOTHER TAB' : live ? 'LIVE ON THE MAP' : me.status === 'hidden' ? 'HIDDEN' : 'PENDING APPROVAL'
   // one compact player tag; everything about you (profile, status, invites) lives in the YOU panel it opens
   return (
-    <button className={`you slant${live && !elsewhere ? '' : ' you--off'}`} onClick={() => openYou('profile')} aria-label={`You: ${state}. Open your profile, status and invites`}>
+    <button className={`you slant${live && !elsewhere ? '' : ' you--off'}`} onClick={() => openYou(canStatus ? 'status' : 'profile')} aria-label={`You: ${state}. Open your goal, invites and profile`}>
       <span className="unslant you-body">
         <span className="you-head">
           <span className="np-dot" />

@@ -35,6 +35,35 @@ import {
 import { requestLook } from "../player/input";
 import { useGame } from "../store";
 import { isTouch } from "../device";
+import { STATUS_MAX, SUGGESTIONS } from "../status";
+
+/** Joining: the optional goal, typed or picked from the seven suggestions. Goes live with the profile. */
+function GoalStep({ d, patch }: { d: Draft; patch: (p: Partial<Draft>) => void }) {
+  return (
+    <div className="cr-fields">
+      <p className="cr-copy st-lede">It shows above your head in the city, so the right people walk over.</p>
+      <Field
+        label="YOUR GOAL"
+        hint="optional"
+        value={d.goalText}
+        onChange={(goalText) => patch({ goalText })}
+        placeholder="Looking for a co-founder, a job, early users…"
+        max={STATUS_MAX}
+      />
+      <div className="st-sugs cr-goal-sugs">
+        {SUGGESTIONS.map((s) => (
+          <button
+            key={s.text}
+            className={`st-sug${d.goalText.trim() === s.text ? " st-sug--on" : ""}`}
+            onClick={() => patch({ goalText: s.text })}
+          >
+            <span className="st-sug-e">{s.emoji}</span> {s.text}
+          </button>
+        ))}
+      </div>
+    </div>
+  );
+}
 
 function Field({
   label,
@@ -923,6 +952,8 @@ export function Create() {
             />
           </div>
         )}
+
+        {!gated && key === "goal" && <GoalStep d={d} patch={patch} />}
 
         {!gated && key === "building" && (
           <div className="cr-fields">

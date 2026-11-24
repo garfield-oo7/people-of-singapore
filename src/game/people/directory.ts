@@ -109,16 +109,36 @@ export function residentModelFiles(district: ReturnType<typeof sceneDistrict>): 
 
 export const hasSamples = () => useDirectory.getState().real.length < RETIRE_SAMPLES_AT
 
-export async function refreshDirectory() {
+/**
+ * Reads can land out of order. A read is stale when it started before your last write (`fence`), or when a newer
+ * read has already set the directory (`shown`). A failed read moves neither: an older read that still succeeds is
+ * better than the error, unless a write came between them.
+ */
+let started = 0
+let shown = 0
+let fence = 0
+
+const sessionUser = async () => (await supabase!.auth.getSession()).data.session?.user ?? null
+
+/**
+ * Read everyone again. Each call makes its own request, so the read after a save never shares one that started
+ * before it. After a write, pass `afterWrite`: every read that started before it is dropped, even if this one fails,
+ * because it would bring back what you just changed. A read that lands after you signed in or out is dropped too:
+ * it would show someone else's row as yours.
+ */
+export async function refreshDirectory({ afterWrite = false } = {}) {
   if (!supabase) return useDirectory.setState({ loaded: true, error: 'setup' })
-  const { data: auth } = await supabase.auth.getSession()
-  const user = auth.session?.user ?? null
+  const seq = ++started
+  if (afterWrite) fence = seq
+  const user = await sessionUser()
   const { data, error } = await supabase.from('profiles').select('*')
+  if ((await sessionUser())?.id !== user?.id || seq < fence || seq < shown) return
   if (error) {
     const setup = error.code === 'PGRST205' || error.code === '42P01'
     if (setup) console.info('[directory] profiles table not found — run supabase/migrations/20261003193000_profiles.sql')
     return useDirectory.setState({ loaded: true, error: setup ? 'setup' : 'network', userId: user?.id ?? null, email: user?.email ?? null })
   }
+  shown = seq
   const rows = (data ?? []) as ProfileRow[]
   const approved = rows.filter((r) => r.status === 'approved')
   const me = user ? (rows.find((r) => r.id === user.id) ?? null) : null
@@ -132,7 +152,6 @@ export async function refreshDirectory() {
     loaded: true,
   })
 }
-
 
 if (process.env.NODE_ENV !== 'production' && typeof window !== 'undefined') {
   ;(window as unknown as { __dir?: typeof useDirectory }).__dir = useDirectory

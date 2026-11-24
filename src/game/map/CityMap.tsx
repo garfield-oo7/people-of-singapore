@@ -6,6 +6,7 @@ import { DISTRICTS, districtInfo, type DistrictId } from '../districts/registry'
 import { useNet } from '../net/useNet'
 import { player } from '../people/bodies'
 import { getPeople } from '../people/directory'
+import { activeStatus } from '../status'
 import { isTyping, look } from '../player/input'
 import { useGame } from '../store'
 import { goTo, walkable } from '../travel/goTo'
@@ -464,12 +465,19 @@ function PinCard({ pin }: { pin: Pin }) {
 function PersonCard({ id }: { id: string }) {
   const p = getPeople().find((x) => x.id === id)
   if (!p) return null
+  const goal = activeStatus(p.status)
   return (
     <div className="map-sel slant">
       <div className="unslant map-sel-in">
         <div>
           <div className="map-sel-name">{p.name}</div>
           <div className="map-sel-sub">{p.role}</div>
+          {goal && (
+            <div className="map-sel-goal">
+              {goal.emoji && <span className="map-sel-goal-e">{goal.emoji}</span>}
+              {goal.text}
+            </div>
+          )}
         </div>
         <div className="map-sel-acts">
           <button

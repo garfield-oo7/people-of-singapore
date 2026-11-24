@@ -5,6 +5,7 @@ import { refreshDirectory, useDirectory } from './people/directory'
 import { getDistrict } from './districts/active'
 import { homeDistrict, placeName } from './districts/registry'
 import { APPLICATIONS_FREE } from '@/lib/apply'
+import { goalFrom } from './status'
 
 // "Become visible" — character-creation style onboarding (CLAUDE.md §1).
 // The draft lives in localStorage so a reload or the sign-in never loses it.
@@ -28,6 +29,8 @@ export type Draft = {
   linkedin: string
   x: string
   location: string
+  /** Joining only (invite and apply): the optional goal, "what are you looking for?". Members change theirs with N. */
+  goalText: string
   /** Spot id within the district they appear in. Not asked any more: kept when still valid, else picked at random. */
   spot: string
   /** Set when we're waiting on the emailed code — submit as soon as the session arrives. */
@@ -43,11 +46,12 @@ export type Draft = {
 export const STEPS = ['PICK YOUR LOOK', 'WHO ARE YOU?', 'WHAT ARE YOU BUILDING?', 'WHERE CAN PEOPLE FIND YOU?', 'WHERE DO YOU HANG OUT?', 'GO LIVE'] as const
 
 /** The numbered steps, by key. Which ones you get depends on how you're getting in. */
-export type StepKey = 'email' | 'look' | 'who' | 'building' | 'links' | 'hangout' | 'golive' | 'why' | 'pay'
+export type StepKey = 'email' | 'look' | 'who' | 'goal' | 'building' | 'links' | 'hangout' | 'golive' | 'why' | 'pay'
 export const STEP_TITLE: Record<StepKey, string> = {
   email: 'WHERE DO WE REACH YOU?',
   look: 'PICK YOUR LOOK',
   who: 'WHO ARE YOU?',
+  goal: 'WHAT ARE YOU LOOKING FOR?',
   building: 'WHAT ARE YOU BUILDING?',
   links: 'WHERE CAN PEOPLE FIND YOU?',
   hangout: 'WHERE DO YOU HANG OUT?',
@@ -60,11 +64,13 @@ export const QUESTION_STEPS: StepKey[] = ['why']
 export const ANSWER_MIN = 20
 export const ANSWER_MAX = 400
 const PROFILE_STEPS: StepKey[] = ['look', 'who', 'building', 'links', 'hangout']
+/** Joining asks for your goal after who you are, as the live cities do. Members set theirs with N, not here. */
+const JOIN_STEPS: StepKey[] = ['look', 'who', 'goal', 'building', 'links', 'hangout']
 /** Members editing (no gate) · invite (instant) · pay (reviewed: profile + four questions). */
 export function stepsFor(path: 'invite' | 'pay' | null): StepKey[] {
-  if (path === 'invite') return ['email', ...PROFILE_STEPS, 'golive']
+  if (path === 'invite') return ['email', ...JOIN_STEPS, 'golive']
   // the application is sent from its last question; the fee step only exists while it's paid (src/lib/apply.ts)
-  if (path === 'pay') return ['email', ...PROFILE_STEPS, ...QUESTION_STEPS, ...(APPLICATIONS_FREE ? [] : (['pay'] as StepKey[]))]
+  if (path === 'pay') return ['email', ...JOIN_STEPS, ...QUESTION_STEPS, ...(APPLICATIONS_FREE ? [] : (['pay'] as StepKey[]))]
   return [...PROFILE_STEPS, 'golive']
 }
 
@@ -86,6 +92,7 @@ const EMPTY: Draft = {
   linkedin: '',
   x: '',
   location: 'Raffles Place',
+  goalText: '',
   spot: '',
   pendingSubmit: false,
   pendingInvite: '',
@@ -250,6 +257,15 @@ export function payload(d: Draft) {
   }
 }
 
+/**
+ * What a join sends (invite and apply): the profile plus the signup goal. The goal rides in the profile snapshot as
+ * note_text / note_emoji and goes live with it on approval or invite (migrations/20261125000100_goal.sql).
+ * Profile edits use payload() alone, so saving another field never touches the goal.
+ */
+export function joinPayload(d: Draft) {
+  return { ...payload(d), ...goalFrom(d.goalText) }
+}
+
 /** Where you stand in your neighbourhood: your spot if it's there, otherwise a random one (people spread out). */
 export function spotIn(location: string, spot: string) {
   const ids = Object.keys(getDistrict(homeDistrict(location)).spots)
@@ -292,7 +308,7 @@ export async function submitProfile(): Promise<{ ok: boolean; error?: string }> 
     return { ok: false, error: msg }
   }
   useOnboarding.getState().patch({ pendingSubmit: false })
-  await refreshDirectory()
+  await refreshDirectory({ afterWrite: true })
   return { ok: true }
 }
 
@@ -312,7 +328,7 @@ export async function redeemInvite(): Promise<{ ok: boolean; error?: string }> {
     ? ((await fetch('/api/invite/redeem', {
         method: 'POST',
         headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
-        body: JSON.stringify({ code: d.pendingInvite, profile: payload(d) }),
+        body: JSON.stringify({ code: d.pendingInvite, profile: joinPayload(d) }),
       })
         .then((r) => r.json())
         .catch(() => null)) as { ok: boolean; state?: string; message?: string; code?: string } | null)
@@ -338,7 +354,7 @@ export async function redeemInvite(): Promise<{ ok: boolean; error?: string }> {
     return { ok: false, error: msg }
   }
   useOnboarding.getState().patch({ pendingSubmit: false, pendingInvite: '' })
-  await refreshDirectory()
+  await refreshDirectory({ afterWrite: true })
   return { ok: true }
 }
 
@@ -354,7 +370,7 @@ export async function submitApplication(): Promise<{ ok: boolean; error?: string
     why: d.appWhy.trim().slice(0, ANSWER_MAX),
     whatsapp: normWhatsapp(d.whatsapp) ?? '',
   }
-  const { data, error } = await supabase.rpc('submit_application', { p_answers: answers, p_profile: payload(d) })
+  const { data, error } = await supabase.rpc('submit_application', { p_answers: answers, p_profile: joinPayload(d) })
   useOnboarding.setState({ saving: false })
   const res = data as { ok: boolean; state?: string } | null
   if (error || !res?.ok) {
@@ -389,7 +405,7 @@ export async function sendApplication(): Promise<{ ok: boolean; error?: string }
     body: JSON.stringify({
       email: d.email.trim(),
       answers: { why: d.appWhy.trim().slice(0, ANSWER_MAX), whatsapp: normWhatsapp(d.whatsapp) ?? '' },
-      profile: payload(d),
+      profile: joinPayload(d),
     }),
   })
     .then((r) => r.json())

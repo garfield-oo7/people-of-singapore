@@ -2,6 +2,7 @@ import { getCharacter } from './characters/roster'
 import { active } from './districts/active'
 import type { Profile } from './people/profiles'
 import { getPeople } from './people/directory'
+import { activeStatus } from './status'
 
 // "Find a person in the city" — not "search a database" (CLAUDE.md Phase 5).
 
@@ -36,7 +37,13 @@ export function whereIs(x: number, z: number) {
 
 export type Result = { p: Profile; score: number }
 
-export function searchPeople(query: string, cat: Category, live: (id: string) => { x: number; z: number } | undefined): Result[] {
+/** Matches name, role, goal (only while it's live: an expired goal leaves search), company, skills, project and place. */
+export function searchPeople(
+  query: string,
+  cat: Category,
+  live: (id: string) => { x: number; z: number } | undefined,
+  now = Date.now(),
+): Result[] {
   let q = query.toLowerCase().trim()
   let wantOpen = cat === 'open'
   if (/open to work|looking for work|available/.test(q)) {
@@ -52,6 +59,7 @@ export function searchPeople(query: string, cat: Category, live: (id: string) =>
     const fields: [string, number][] = [
       [p.name, 4],
       [p.role, 3],
+      [activeStatus(p.status, now)?.text ?? '', 3],
       [p.company, 2.5],
       [p.skills.join(' '), 2],
       [p.building ?? '', 2],
