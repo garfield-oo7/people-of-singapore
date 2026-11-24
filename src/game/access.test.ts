@@ -11,14 +11,14 @@ vi.stubGlobal('localStorage', {
   removeItem: (k: string) => void store.delete(k),
 })
 
-const db: { app: Record<string, unknown> | null; confirmedAt: string | null } = { app: null, confirmedAt: null }
+const db: { app: Record<string, unknown> | null; confirmedAt: string | null; fail?: boolean } = { app: null, confirmedAt: null }
 const chain = () => {
   const q = {
     select: () => q,
     eq: () => q,
     order: () => q,
     limit: () => q,
-    maybeSingle: async () => ({ data: db.app, error: null }),
+    maybeSingle: async () => (db.fail ? { data: null, error: { message: 'network' } } : { data: db.app, error: null }),
   }
   return q
 }
@@ -88,6 +88,15 @@ describe('an applicant whose application predates their confirmed email', () => 
     vi.stubGlobal('fetch', async () => ({ json: async () => ({ status: 'under_review' }) }))
     await useAccess.getState().pay()
     expect(useAccess.getState()).toMatchObject({ status: 'review', resend: true, result: 'review' })
+  })
+
+  it('keeps the review screen when the read after checkout fails', async () => {
+    useAccess.setState({ status: 'applied', resend: false })
+    db.fail = true
+    vi.stubGlobal('fetch', async () => ({ json: async () => ({ status: 'under_review' }) }))
+    await useAccess.getState().pay()
+    db.fail = false
+    expect(useAccess.getState()).toMatchObject({ status: 'review', result: 'review' })
   })
 
   it('opens the profile editor when a pending-profile applicant chose Edit, and the status otherwise', () => {
