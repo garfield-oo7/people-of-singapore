@@ -1,4 +1,6 @@
 import { registerDistrict } from '../../districts/active'
+import { parkedColliders } from '../../traffic/simulation'
+import { mbTraffic } from './traffic'
 import { MB_SEATS, benches, bounds, colliders, isWater, kiosk, plazaHeight, portal, spawn, trees } from './layout'
 
 registerDistrict({
@@ -9,7 +11,7 @@ registerDistrict({
   spawn,
   portal,
   arrival: spawn,
-  colliders: colliders(),
+  colliders: [...colliders(), ...parkedColliders(mbTraffic.parked)],
   ground: (x, z) => plazaHeight(x, z) + (Math.hypot(x - portal.x, z - portal.z) < 3.4 ? 0.1 : 0),
   surface: () => 'pavers',
   area: 'WATERFRONT PROMENADE',

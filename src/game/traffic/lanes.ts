@@ -8,8 +8,8 @@ export type Way = {
   reverse?: boolean
   /** Offset metres to the left of travel, as one value or an entry-to-exit taper. */
   offset?: number | readonly [number, number]
-  /** World heights at the start and end in the direction of travel. */
-  elevation?: readonly [number, number]
+  /** World heights at the two ends in the direction of travel, or a road grade by z. */
+  elevation?: readonly [number, number] | ((z: number) => number)
 }
 
 type Point = { x: number; z: number; y: number }
@@ -73,7 +73,9 @@ export function buildLane(id: string, roads: readonly OsmRoad[], ways: readonly 
     const road = roads.find(({ id }) => id === way.id)
     if (!road || road.kind === 'footway' || road.kind === 'pedestrian') throw new Error(`Invalid road ${way.id} in ${id}`)
     const pts = way.oneway === '-1' || (way.oneway === 'no' && way.reverse) ? [...road.pts].reverse() : road.pts
-    const [startY, endY] = way.elevation ?? [0, 0]
+    const grade = way.elevation ?? [0, 0]
+    const yAt: (z: number, t: number) => number = typeof grade === 'function' ? grade : (_z: number, t: number) => grade[0] + (grade[1] - grade[0]) * t
+    const startY = yAt(pts[0][1], 0)
     const offset = way.offset ?? (way.oneway === 'no' ? road.width / 4 : road.lanes > 1 ? road.width / 2 - 1.7 : 0)
     const [startOffset, endOffset] = typeof offset === 'number' ? [offset, offset] : offset
     const last = spine.at(-1)
@@ -89,7 +91,7 @@ export function buildLane(id: string, roads: readonly OsmRoad[], ways: readonly 
       if (i > 0 && lengths[i] === lengths[i - 1]) continue
       const [x, z] = pts[i]
       const t = lengths[i] / lengths[lengths.length - 1]
-      spine.push({ x, z, y: startY + (endY - startY) * t })
+      spine.push({ x, z, y: yAt(z, t) })
       offsets.push(startOffset + (endOffset - startOffset) * t)
     }
   }

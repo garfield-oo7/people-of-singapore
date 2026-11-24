@@ -3,6 +3,7 @@
 import { useLayoutEffect } from 'react'
 import { prepareWalking } from '../nav'
 import { useGame } from '../store'
+import { mbTraffic } from '../sg/marinabay/traffic'
 import { MarinaBayWorld } from '../sg/marinabay/World'
 import { RafflesWorld } from '../sg/raffles/World'
 import { rafflesTraffic } from '../sg/raffles/traffic'
@@ -14,7 +15,7 @@ import { TanjongPagarWorld } from '../sg/tanjongpagar/World'
 export function DistrictWorld() {
   const district = useGame((s) => s.district)
   useLayoutEffect(() => { prepareWalking(district) }, [district])
-  if (district === 'marinabay') return <MarinaBayWorld />
+  if (district === 'marinabay') return <><MarinaBayWorld /><Traffic key="marinabay-traffic" plan={mbTraffic} /></>
   if (district === 'raffles') return <><RafflesWorld key="raffles" /><Traffic key="raffles-traffic" plan={rafflesTraffic} /></>
   return <><TanjongPagarWorld key="tanjongpagar" /><Traffic key="tanjongpagar-traffic" plan={tpTraffic} /></>
 }

@@ -143,8 +143,8 @@ export function walls(
   }
 }
 
-/** A flat ribbon along a polyline at height y (width w, centred on the line offset by `off`). */
-export function ribbon(g: Geo, pts: readonly Pt[], w: number, y: number, off = 0) {
+/** A ribbon along a polyline at a constant height or a grade sampled at each vertex. */
+export function ribbon(g: Geo, pts: readonly Pt[], w: number, y: number | ((z: number) => number), off = 0) {
   for (let i = 0; i < pts.length - 1; i++) {
     const [ax, az] = pts[i]
     const [bx, bz] = pts[i + 1]
@@ -154,7 +154,8 @@ export function ribbon(g: Geo, pts: readonly Pt[], w: number, y: number, off = 0
     const nz = -(bx - ax) / len
     const l = off - w / 2
     const r = off + w / 2
-    g.quad([ax + nx * l, y, az + nz * l], [bx + nx * l, y, bz + nz * l], [bx + nx * r, y, bz + nz * r], [ax + nx * r, y, az + nz * r], [0, 1, 0])
+    const ay = typeof y === 'number' ? y : y(az), by = typeof y === 'number' ? y : y(bz)
+    g.quad([ax + nx * l, ay, az + nz * l], [bx + nx * l, by, bz + nz * l], [bx + nx * r, by, bz + nz * r], [ax + nx * r, ay, az + nz * r], [0, 1, 0])
   }
 }
 
