@@ -36,7 +36,7 @@ describe('facade occupancy', () => {
   it('accounts for every facade once, including unnamed ones', () => {
     expect(raffles.size).toBe(bays.length)
     expect(tp.size).toBe(shops.length)
-    expect(tp.get('172814085')?.place.name).toBe('Fluffy Dessert')
+    expect(tp.get('172814085')).toBeNull() // Fluffy Dessert's former unit
     expect(tp.get('172814091')).toBeNull()
     expect(tp.get('172814080')).toBeNull() // two restaurant pins at 10 Craig Road
     expect([...raffles.values()].some(Boolean)).toBe(true)

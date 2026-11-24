@@ -31,9 +31,10 @@ export function joinShopUnits(district: ShopDistrict, units: ShopUnit[]) {
       if (correction.building !== null) assigned.set(String(correction.building), { place, zh: tag['name:zh'] })
       continue
     }
+    // A point inside a terrace footprint does not identify its ground-floor tenant.
+    if (district === 'tanjongpagar') continue
     const possible = units.filter(unit => {
       if (!insidePoly(place.x, place.z, unit.poly)) return false
-      if (district === 'tanjongpagar') return true
       // A mall or office tower can contain several floors of POIs. Only assign a pin
       // directly behind one rendered street bay, never a tenant from its interior.
       const dx = unit.b[0] - unit.a[0], dz = unit.b[1] - unit.a[1]
