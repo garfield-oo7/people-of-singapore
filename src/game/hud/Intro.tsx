@@ -49,7 +49,8 @@ export function Intro() {
   }
 
   return (
-    <div className={`intro${phase !== 'intro' ? ' intro--gone' : ''}${ready ? ' intro--ready' : ''}`}>
+    // once faded out, the title (legal links included) leaves the focus order and the accessibility tree
+    <div className={`intro${phase !== 'intro' ? ' intro--gone' : ''}${ready ? ' intro--ready' : ''}`} inert={phase !== 'intro'}>
       <div className="intro-shade" />
       <div className="intro-tag slant">
         <span className="unslant">EARLY ACCESS</span>

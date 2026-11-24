@@ -99,6 +99,14 @@ await withBrowser(SWIFTSHADER, async (browser) => {
   check(!sawCard, 'software: after a reload the city opens with no card')
   check((await page.locator('canvas').count()) > 0, 'software: canvas mounted after the reload')
   await shot(page, 'software-after-reload')
+  await page.keyboard.press('Enter')
+  await page.waitForSelector('.hud-district', { timeout: TIMEOUT })
+  const hidden = await page.evaluate(() => {
+    const link = document.querySelector('.intro .legal-links a')
+    link.focus()
+    return { inert: document.querySelector('.intro').inert, focused: document.activeElement === link }
+  })
+  check(hidden.inert && !hidden.focused, 'in the city: the faded title and its legal links take no focus', hidden)
   await page.close()
 })
 
@@ -139,13 +147,15 @@ await withBrowser(SWIFTSHADER, async (browser) => {
   await page.goto(`${base}/`, { waitUntil: 'load', timeout: TIMEOUT })
   await page.waitForSelector('.boot-still', { timeout: TIMEOUT })
   const box = (sel) => page.locator(sel).first().boundingBox()
-  const [tag, legal, card, enter] = await Promise.all(['.intro-tag', '.legal-links', '.still-card', '.still-actions .btn-primary'].map(box))
+  const [tag, legal, card] = await Promise.all(['.intro-tag', '.legal-links', '.still-card'].map(box))
   const overlap = (a, b) => a.x < b.x + b.width && b.x < a.x + a.width && a.y < b.y + b.height && b.y < a.y + a.height
   check(!overlap(tag, legal), 'phone: legal links clear the EARLY ACCESS tag', { tag, legal })
   check(legal.y >= 59 && tag.y >= 59, 'phone portrait: tag and legal links sit below the 59 px top inset', { tag, legal })
   check(card.y + card.height <= 844 - 34, 'phone portrait: the card ends above the 34 px bottom inset', card)
   check(card.y >= 0 && card.y + card.height <= 844 && card.x >= 0 && card.x + card.width <= 390, 'phone: the card fits the screen', card)
-  check(enter.height >= 44, 'phone: ENTER ANYWAY is a full-size tap target', enter)
+  // layout height: the button's pop-in animation scales its box for the first half second
+  const enterHeight = await page.locator('.still-actions .btn-primary').evaluate((e) => e.offsetHeight)
+  check(enterHeight >= 44, 'phone: ENTER ANYWAY is a full-size tap target', enterHeight)
   check((await page.locator('.still-hint').count()) === 0, 'phone (iPhone Chrome): no desktop settings path')
   check(/no switch for this/.test(await text(page, '.still-card')), 'phone (iPhone Chrome): phone advice instead')
   await shot(page, 'phone-card')
