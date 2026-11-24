@@ -178,7 +178,7 @@ Bengaluru's kerbs are yellow and black, its autos green and yellow. Swap them fo
 
 Characters are **3D models (GLB)** restyled with the palette:
 
-- **Models:** `public/models/characters/*.glb`, credited in `public/models/CREDITS.md` (CC0, by Quaternius).
+- **Models:** the originals live in `assets/models-src/` (not served); `node scripts/models/optimize.mjs` writes the shipped, clip-stripped copies to `public/models/` and their cache versions to `src/game/characters/modelHashes.generated.json`. Credited in `public/models/CREDITS.md` (CC0, by Quaternius).
 - **Styles:** **`src/game/characters/roster.ts`**. Each `CharacterDef` picks a model `file`, recolours its materials (`colors`), and can hide parts or offer a second body (`alt`):
 
 ```ts
@@ -200,7 +200,7 @@ The keys in `colors` are the **material names inside the GLB file** (`Skin`, `Pi
 - **Skin tones:** the `SKIN` constants at the top of `roster.ts`. Set them for your city's people.
 - **Rendering:** `src/game/characters/Avatar.tsx` loads the GLB and plays its animations.
 
-To add a character, put a rigged, animated GLB in `public/models/characters/`, add a `CharacterDef`, and credit the model in `CREDITS.md`. Keep its materials named so `colors` can find them.
+To add a character, put a rigged, animated GLB in `assets/models-src/characters/`, run `node scripts/models/optimize.mjs` (it keeps only the clips in `CLIPS`), add a `CharacterDef`, and credit the model in `CREDITS.md`. Never edit `public/models/` by hand: a test fails when a shipped file and its URL version disagree. Keep its materials named so `colors` can find them.
 
 ---
 

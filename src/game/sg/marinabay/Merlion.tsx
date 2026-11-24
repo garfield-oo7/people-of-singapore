@@ -2,10 +2,11 @@
 
 import { useEffect, useMemo, useRef } from 'react'
 import { useFrame } from '@react-three/fiber'
-import { useGLTF } from '@react-three/drei'
+import { preloadMerlionModels, useMerlionModel } from './merlionModels'
 import * as T from 'three'
 import { C } from '@/lib/palette'
 import { lights } from '../../materials'
+import { useGame } from '../../store'
 import { JET_LENGTH } from './layout'
 import type { V } from './sculpt'
 
@@ -96,14 +97,22 @@ function Floodlight() {
 type Props = { position: V; facing: number; scale?: number; spout?: boolean; cub?: boolean }
 
 export function Merlion({ position, facing, scale = 1, spout = true, cub = false }: Props) {
-  const { scene } = useGLTF(cub ? '/models/merlion-cub.glb' : '/models/merlion.glb')
+  const { scene } = useMerlionModel(cub)
   const sculpture = scene.getObjectByProperty('isMesh', true)
   if (!(sculpture instanceof T.Mesh)) throw new Error('Merlion model has no sculpture mesh')
   const material = useMemo(() => {
+    scene.updateMatrixWorld(true)
+    // The glTF node maps quantized vertices back to metres for both the mesh and its night lighting.
+    const m = sculpture.matrixWorld.elements
+    const heightInMetres = new T.Vector4(m[1], m[5], m[9], m[13])
     const mat = sculpture.material.clone() as T.MeshStandardMaterial
     mat.onBeforeCompile = shader => {
       shader.uniforms.uNight = lights
-      shader.vertexShader = 'varying float vHeight;\n' + shader.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\nvHeight = position.y;')
+      shader.uniforms.uHeightInMetres = { value: heightInMetres }
+      shader.vertexShader = 'uniform vec4 uHeightInMetres; varying float vHeight;\n' + shader.vertexShader.replace(
+        '#include <begin_vertex>',
+        '#include <begin_vertex>\nvHeight = dot(uHeightInMetres, vec4(position, 1.0));',
+      )
       shader.fragmentShader = 'uniform float uNight; varying float vHeight;\n' + shader.fragmentShader.replace(
         '#include <emissivemap_fragment>',
         '#include <emissivemap_fragment>\ntotalEmissiveRadiance += uNight * ' +
@@ -113,7 +122,7 @@ export function Merlion({ position, facing, scale = 1, spout = true, cub = false
     }
     mat.customProgramCacheKey = () => cub ? 'cub-uplight' : 'statue-uplight'
     return mat
-  }, [sculpture, cub])
+  }, [scene, sculpture, cub])
   useEffect(() => () => material.dispose(), [material])
   return (
     <group position={position} rotation={[0, facing, 0]} scale={scale}>
@@ -121,6 +130,8 @@ export function Merlion({ position, facing, scale = 1, spout = true, cub = false
         name={cub ? 'Merlion cub' : 'Merlion statue'}
         geometry={sculpture.geometry}
         material={material}
+        matrix={sculpture.matrixWorld}
+        matrixAutoUpdate={false}
         castShadow={!cub}
         receiveShadow
       />
@@ -130,5 +141,10 @@ export function Merlion({ position, facing, scale = 1, spout = true, cub = false
   )
 }
 
-useGLTF.preload('/models/merlion.glb')
-useGLTF.preload('/models/merlion-cub.glb')
+if (typeof window !== 'undefined') {
+  if (useGame.getState().district === 'marinabay') preloadMerlionModels()
+  useGame.subscribe((state, previous) => {
+    const district = state.travel?.to ?? state.district
+    if (district === 'marinabay' && district !== (previous.travel?.to ?? previous.district)) preloadMerlionModels()
+  })
+}

@@ -4,6 +4,7 @@ import { PEOPLE as SAMPLES, type Profile } from './profiles'
 import type { Status } from '../status'
 import { getDistrict } from '../districts/active'
 import { sceneDistrict } from '../districts/registry'
+import { getCharacter } from '../characters/roster'
 
 // Who lives in the district: real approved profiles from Supabase + the
 // sample cast (retired automatically once the real community is big enough).
@@ -77,8 +78,6 @@ function place(rows: ProfileRow[]) {
   return out
 }
 
-let samplesVisible = true
-
 let sampleCast: Profile[] | null = null
 /** The sample cast at their slots (placed once: they come first, so members never move them). */
 function samples() {
@@ -93,8 +92,7 @@ function samples() {
 /** Everyone you can meet in the district (never includes you). */
 export function getPeople(): Profile[] {
   const { real } = useDirectory.getState()
-  samplesVisible = real.length < RETIRE_SAMPLES_AT
-  return samplesVisible ? [...samples(), ...real] : real
+  return hasSamples() ? [...samples(), ...real] : real
 }
 
 export function usePeople(): Profile[] {
@@ -102,7 +100,14 @@ export function usePeople(): Profile[] {
   return getPeople()
 }
 
-export const hasSamples = () => samplesVisible
+export function residentModelFiles(district: ReturnType<typeof sceneDistrict>): Set<string> {
+  const { real } = useDirectory.getState()
+  // Preloading needs the cast and their districts. Placement needs the registered district layouts.
+  const cast = hasSamples() ? [...SAMPLES, ...real] : real
+  return new Set(cast.filter((p) => sceneDistrict(p) === district).map((p) => getCharacter(p.character).file))
+}
+
+export const hasSamples = () => useDirectory.getState().real.length < RETIRE_SAMPLES_AT
 
 export async function refreshDirectory() {
   if (!supabase) return useDirectory.setState({ loaded: true, error: 'setup' })
