@@ -69,12 +69,12 @@ function curtainWall() {
             lit=0.;
           }
         }
-        if(skin==8.) lit=1.;
+        if(abs(skin-8.)<.25) lit=1.;
         if(night>0. && world.y<7.) {
           float streetLight=0.;
           ${streetLamps.map(([x,z]) => `streetLight=max(streetLight,1.-smoothstep(1.,10.,distance(world.xz,vec2(${x.toFixed(1)},${z.toFixed(1)}))));`).join('\n')}
           lit+=streetLight*.21*(1.-world.y/8.);
-          if(skin==9.) lit+=.27;
+          if(abs(skin-9.)<.25) lit+=.27;
         }`,
       )
       .replace(
