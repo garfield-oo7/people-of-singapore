@@ -77,6 +77,24 @@ export default async function applications(t) {
     t.eq(live, { name: 'Real Victim', portfolio: null }, "the owner's own profile goes live");
   }
 
+  // g03: a not-yet-sent application filed before the email was confirmed becomes the owner's when they send theirs
+  {
+    const id = (await t.sql(`insert into auth.users (id, email) values (gen_random_uuid(), 'drafted@check.test') returning id`))[0].id;
+    const appId = (
+      await t.sql(
+        `insert into public.applications (user_id, email, why, profile, status, created_at)
+         values ($1, 'drafted@check.test', $2, $3, 'submitted', now() - interval '1 minute') returning id`,
+        [id, why.why, JSON.stringify({ name: 'Attacker Picked', role: 'Founder' })],
+      )
+    )[0].id;
+    await t.sql(`update auth.users set email_confirmed_at = now() where id = $1`, [id]);
+    const mine = await submit({ id, email: 'drafted@check.test' }, { name: 'Real Drafter', role: 'Real Role' });
+    t.eq([mine.ok, mine.id], [true, appId], 'the confirmed owner sends their own over the unsent one');
+    await t.sql(`update public.applications set status = 'under_review' where id = $1`, [appId]);
+    t.eq(await t.rpc(admin, 'approve_application', appId, null), { ok: true }, 'ACCEPT publishes what the owner sent');
+    t.eq((await t.sql(`select name from public.profiles where id = $1`, [id]))[0].name, 'Real Drafter', "the owner's profile goes live");
+  }
+
   // an older application that no longer fits the profile shape is refused, not crashed on
   {
     const kim = await t.user({ status: null });
