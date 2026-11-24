@@ -90,9 +90,14 @@ export const streetTrees: Pt[] = [
   [-43, 70],
   [-30, -70],
   [8, -68],
+  // The planted kerb across Chulia in KartaView frame 1877791497.
+  [-128, -95],
+  [-113, -92.5],
+  [-100, -90.5],
 ]
 export const streetSignals: Pt[] = [
   [-115, -82],
+  [-115, -92],
   [-125, 45],
 ]
 
