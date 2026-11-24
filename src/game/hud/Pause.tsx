@@ -381,7 +381,7 @@ function SoundSettings() {
         <span className="cr-switch" />
         <span>
           <b>MUTE ALL</b>
-          <em>Or press M any time</em>
+          <em>Or press Shift+M any time</em>
         </span>
       </button>
     </div>

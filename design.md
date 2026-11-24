@@ -333,5 +333,5 @@ Portals connect the districts. They are deliberately sci-fi, in the Overwatch se
 - **Motion:** slow rotation with layered swirl and gentle pulses. Particles drift inward. It should feel alive, not frantic.
 - **Light:** the portal is a real light source, so it may bloom (§7.4). It casts a soft warm glow on the plinth. Nothing else around it glows.
 - **Signage:** a Chinese + English signboard ("TRAVEL · 出行") in the same hand-painted style as the street signs.
-- **Travel transition:** slanted game panels wipe across the screen (§10.1) and reveal the destination's title card: name, Chinese name, identity line and how many designers live there. Then the panels wipe away to the new district.
+- **Travel transition:** slanted game panels wipe across the screen (§10.1) and reveal the destination's title card: name, Chinese name, identity line and how many people live there ("N PEOPLE LIVE HERE", "1 PERSON LIVES HERE"). Then the panels wipe away to the new district.
 - One plaza per district, placed in open space with clear sight lines so players can find it.
