@@ -1,33 +1,100 @@
 'use client'
 
+import * as THREE from 'three'
 import { useEffect, useRef, useState } from 'react'
 import { useFrame, useThree } from '@react-three/fiber'
+import { useGame } from '../store'
+import { player } from '../people/bodies'
+import { isTablet, isTouch, profile, useQuality } from '../device'
 
 /**
- * Renderer counters from the last frame (?debug). Shadow passes included. Also window.__renderStats, with
- * the camera position and a frame count, so scripts/shot.mjs can tell when the scene and the camera have
- * settled over frames that were actually drawn.
+ * Renderer counters (?debug, ?perf or ?budget; see rendererCounters in device.ts). Also window.__renderStats, so
+ * scripts/shot.mjs can tell when the scene and the camera have settled over frames that were actually drawn.
+ * calls..frames come from the last frame (shadow passes included); objects..lights come from a scene walk every
+ * 500 ms, so the panel doesn't add the cost it reports. Add keys, never rename them: capture scripts read them.
  */
-export const renderStats = { calls: 0, tris: 0, geos: 0, textures: 0, progs: 0, cam: [0, 0, 0], frames: 0 }
+export const renderStats = {
+  calls: 0,
+  tris: 0,
+  geos: 0,
+  textures: 0,
+  progs: 0,
+  cam: [0, 0, 0],
+  frames: 0,
+  lines: 0,
+  points: 0,
+  objects: 0,
+  meshes: 0,
+  meshesInView: 0,
+  skinned: 0,
+  lights: 0,
+  width: 0,
+  height: 0,
+  gpu: '',
+}
+
+/**
+ * window.__budget. The game draws every display refresh (there is no frame cap), so fps reads 1000, the
+ * reference sites' value for an uncapped budget, and ?budget=off changes nothing. drawn = frames rendered.
+ */
+export const frameBudget = { fps: 1000, drawn: 0 }
+
+const SCENE_WALK_MS = 500
 
 /** Mount inside <Canvas>: copies gl.info into renderStats every frame. */
 export function RenderStats() {
   const gl = useThree((s) => s.gl)
   const camera = useThree((s) => s.camera)
+  const scene = useThree((s) => s.scene)
   useEffect(() => {
     gl.info.autoReset = false
-    ;(window as unknown as { __renderStats?: typeof renderStats }).__renderStats = renderStats
-  }, [gl])
+    const w = window as unknown as { __renderStats?: typeof renderStats; __budget?: typeof frameBudget }
+    w.__renderStats = renderStats
+    w.__budget = frameBudget
+    const ctx = gl.getContext()
+    const info = ctx.getExtension('WEBGL_debug_renderer_info')
+    renderStats.gpu = String(ctx.getParameter(info ? info.UNMASKED_RENDERER_WEBGL : ctx.RENDERER))
+
+    const frustum = new THREE.Frustum()
+    const viewProj = new THREE.Matrix4()
+    const walk = () => {
+      viewProj.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse)
+      frustum.setFromProjectionMatrix(viewProj)
+      let objects = 0
+      let meshes = 0
+      let inView = 0
+      let skinned = 0
+      let lights = 0
+      scene.traverse((o) => {
+        objects++
+        if ((o as THREE.Light).isLight && o.visible) lights++
+        if (!(o as THREE.Mesh).isMesh) return
+        meshes++
+        if ((o as THREE.SkinnedMesh).isSkinnedMesh) skinned++
+      })
+      scene.traverseVisible((o) => {
+        if ((o as THREE.Mesh).isMesh && (!o.frustumCulled || frustum.intersectsObject(o))) inView++
+      })
+      Object.assign(renderStats, { objects, meshes, meshesInView: inView, skinned, lights })
+      renderStats.width = gl.domElement.width
+      renderStats.height = gl.domElement.height
+    }
+    const id = window.setInterval(walk, SCENE_WALK_MS)
+    return () => window.clearInterval(id)
+  }, [gl, camera, scene])
   // runs before this frame renders, so it reads (then clears) the previous frame's totals
   useFrame(() => {
     const i = gl.info
     renderStats.calls = i.render.calls
     renderStats.tris = i.render.triangles
+    renderStats.lines = i.render.lines
+    renderStats.points = i.render.points
     renderStats.geos = i.memory.geometries
     renderStats.textures = i.memory.textures
     renderStats.progs = i.programs?.length ?? 0
     camera.position.toArray(renderStats.cam)
     renderStats.frames++
+    frameBudget.drawn = renderStats.frames
     i.reset()
   })
   return null
@@ -141,6 +208,107 @@ export function FrameGraph() {
       <div>
         {stats.calls} DRAWS · {(stats.tris / 1e6).toFixed(2)}M TRIS · {stats.progs} SHADERS
       </div>
+    </div>
+  )
+}
+
+/** localStorage: '0' while the STATS panel is folded. Open by default. */
+const STATS_KEY = 'pos.debugStats'
+const n = (v: number) => v.toLocaleString('en-US')
+
+function statsRows(): [string, [string, string][]][] {
+  const r = renderStats
+  const q = useQuality.getState()
+  const p = profile(q.level)
+  const g = useGame.getState()
+  const heap = (performance as Performance & { memory?: { usedJSHeapSize: number } }).memory?.usedJSHeapSize
+  return [
+    [
+      'BUDGET',
+      [
+        ['target', 'EVERY REFRESH (NO CAP)'],
+        ['frames drawn', n(frameBudget.drawn)],
+      ],
+    ],
+    [
+      'RENDER',
+      [
+        ['draw calls', n(r.calls)],
+        ['triangles', `${(r.tris / 1e6).toFixed(2)} M`],
+        ['lines · points', `${n(r.lines)} · ${n(r.points)}`],
+        ['geometries', n(r.geos)],
+        ['textures', n(r.textures)],
+        ['shaders', n(r.progs)],
+        ['scene objects', n(r.objects)],
+        ['meshes (in view)', `${n(r.meshes)} (${n(r.meshesInView)})`],
+        ['skinned · lights', `${n(r.skinned)} · ${n(r.lights)}`],
+        ['canvas', `${r.width}×${r.height} · ${((r.width * r.height) / 1e6).toFixed(1)} MP`],
+        ['gpu', r.gpu.slice(0, 48)],
+      ],
+    ],
+    [
+      'QUALITY',
+      [
+        ['device', isTablet ? 'TABLET' : isTouch ? 'PHONE' : 'DESKTOP'],
+        ['level', `Q${q.level}${q.locked ? ' · LOCKED' : ''}`],
+        ['monitor', `${q.fps} FPS`],
+        ['dpr', p.dpr.toFixed(2)],
+        ['js heap', heap ? `${Math.round(heap / 1048576)} MB` : '—'],
+      ],
+    ],
+    [
+      'CITY',
+      [
+        ['district', g.district],
+        ['phase', g.phase],
+        ['position', player.pos ? player.pos.toArray().map((v) => v.toFixed(1)).join(', ') : '—'],
+      ],
+    ],
+  ]
+}
+
+/** The STATS panel under the frame graph (?debug): folded or open, remembered on this device. */
+export function DebugStats() {
+  const [open, setOpen] = useState(() => {
+    try {
+      return localStorage.getItem(STATS_KEY) !== '0'
+    } catch {
+      return true
+    }
+  })
+  const [rows, setRows] = useState(statsRows)
+  useEffect(() => {
+    if (!open) return
+    const id = window.setInterval(() => setRows(statsRows()), SCENE_WALK_MS)
+    return () => window.clearInterval(id)
+  }, [open])
+  const toggle = () =>
+    setOpen((was) => {
+      try {
+        localStorage.setItem(STATS_KEY, was ? '0' : '1')
+      } catch {}
+      return !was
+    })
+  return (
+    <div className="dbg">
+      <button className="dbg-fold" onClick={toggle} onTouchStart={(e) => e.stopPropagation()} aria-expanded={open}>
+        STATS {open ? '▴' : '▾'}
+      </button>
+      {open && (
+        <div className="dbg-grid">
+          {rows.map(([title, items]) => (
+            <section key={title} className="dbg-sec">
+              <h4>{title}</h4>
+              {items.map(([k, v]) => (
+                <div key={k} className="dbg-row">
+                  <span>{k}</span>
+                  <b>{v}</b>
+                </div>
+              ))}
+            </section>
+          ))}
+        </div>
+      )}
     </div>
   )
 }

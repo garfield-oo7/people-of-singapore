@@ -22,8 +22,11 @@ import { MyStatusBubble } from '../hud/MyStatusBubble'
 import { footstep } from '../audio/footsteps'
 import { isMapOpen } from '../map/state'
 import { isSeated, isSitting, leaveSeat, sitStep, useSit, type SitFrame } from '../sit/me'
+import { perfHooks } from '../device'
 
 const RADIUS = 0.38
+/** Set through window.__dob.camOverride (perfHooks only). */
+let camOverride: { pos: [number, number, number]; at: [number, number, number] } | null = null
 const spawnOf = () => new THREE.Vector3(active.def.spawn.x, 0, active.def.spawn.z)
 const TALK_RANGE = 2.7
 /** Seconds the camera takes, at FOUND, to turn round to the place you walked to. */
@@ -124,12 +127,13 @@ export function Player() {
     }
   }, [])
 
-  // Dev-only hook for scripted screenshots / debugging.
+  // Hooks for scripted screenshots, debugging and perf captures (perfHooks: dev, or ?perf on localhost).
   useEffect(() => {
-    if (process.env.NODE_ENV === 'production') return
+    if (!perfHooks) return
     ;(window as unknown as { __dob?: unknown }).__dob = {
       scene: () => scene,
       gl: () => gl,
+      camera: () => camera,
       pos: () => st.current.pos.toArray().map((n) => +n.toFixed(2)),
       teleport: (x: number, z: number, yaw: number, pitch = 0.22) => {
         leaveSeat()
@@ -140,6 +144,10 @@ export function Player() {
       view: (yaw: number, pitch = 0.22) => {
         look.yaw = yaw
         look.pitch = pitch
+      },
+      /** Pin the camera to a fixed view (null releases it), so captures compare the same frame. */
+      camOverride: (pos: [number, number, number] | null, at?: [number, number, number]) => {
+        camOverride = pos && at ? { pos, at } : null
       },
     }
   }, [])
@@ -455,6 +463,10 @@ export function Player() {
     }
     camera.position.copy(s.camPos)
     camera.lookAt(s.lookAt)
+    if (camOverride) {
+      camera.position.set(...camOverride.pos)
+      camera.lookAt(...camOverride.at)
+    }
 
     // --- who can I talk to? (closest person roughly in front of you; a seat nearer than them wins E; nobody mid-trip) ---
     if (play || onTrip) {

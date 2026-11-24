@@ -124,6 +124,7 @@ const drag = async (page, [x, y], dx, dy) => {
 /** The rules round the map, each checked in the page: gestures, ways in and out, and the keys. */
 async function rules(browser, d) {
   const page = await browser.newPage({ viewport: { width: 1280, height: 800 }, deviceScaleFactor: 1 })
+  await page.addInitScript(() => localStorage.setItem('pos.slowOk', '1')) // SwiftShader: ENTER ANYWAY (hud/BootCheck.tsx)
   const errors = await enter(page, d)
   const ok = (rule, pass, extra = {}) => {
     log({ district: d, rule, pass, ...extra })
@@ -207,6 +208,7 @@ async function rules(browser, d) {
 
 async function desktop(browser, d) {
   const page = await browser.newPage({ viewport: { width: 1280, height: 800 }, deviceScaleFactor: 1 })
+  await page.addInitScript(() => localStorage.setItem('pos.slowOk', '1')) // SwiftShader: ENTER ANYWAY (hud/BootCheck.tsx)
   const errors = await enter(page, d)
   const shot = shooter(page, d)
   log({ district: d, live: await markLive(page) })
@@ -287,6 +289,7 @@ async function desktop(browser, d) {
 /** A trip as the travel flow will write it (useRoute): a path from you that bends round a corner to a point off the minimap. */
 async function trip(browser, d) {
   const page = await browser.newPage({ viewport: { width: 1280, height: 800 }, deviceScaleFactor: 1 })
+  await page.addInitScript(() => localStorage.setItem('pos.slowOk', '1')) // SwiftShader: ENTER ANYWAY (hud/BootCheck.tsx)
   const errors = await enter(page, d)
   const shot = shooter(page, d)
   await page.evaluate(() => {
@@ -310,6 +313,7 @@ async function trip(browser, d) {
 async function phone(browser, d) {
   const ctx = await browser.newContext({ viewport: { width: 390, height: 844 }, deviceScaleFactor: 2, isMobile: true, hasTouch: true })
   const page = await ctx.newPage()
+  await page.addInitScript(() => localStorage.setItem('pos.slowOk', '1')) // SwiftShader: ENTER ANYWAY (hud/BootCheck.tsx)
   const errors = await enter(page, d)
   const shot = shooter(page, `${d}-phone`)
   await page.waitForTimeout(1500)
