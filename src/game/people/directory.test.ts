@@ -152,4 +152,21 @@ describe('your goal is confirmed', () => {
     expect(useMyStatus.getState().status).toBeNull()
     expect(useMyStatus.getState().confirmed).toBeNull()
   })
+
+  it('only for the member who saved it: signed out while it saved, it is not yours', async () => {
+    const saved = useMyStatus.getState().save({ text: GOAL, emoji: '', expiresAt: null })
+    await settle()
+    db.state.user = null
+    const out = refreshDirectory() // signOut() reads again
+    await settle()
+    await answer(1, [])
+    await out
+    db.state.writes[0].resolve({ error: null })
+    await settle()
+    await answer(2, []) // the read after the save
+    expect((await saved).ok).toBe(true)
+    expect(useDirectory.getState().me).toBeNull()
+    expect(useMyStatus.getState().status).toBeNull()
+    expect(useMyStatus.getState().confirmed).toBeNull()
+  })
 })
