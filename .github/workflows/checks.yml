@@ -1,4 +1,5 @@
-# Checks on every pull request into main and every push to main: tests and type-checks. No secrets.
+# Checks on every pull request into main or singapore and every push to them: tests, type-checks and the
+# migration replay. No secrets.
 # Make "checks" a required status check (Settings → Branches → dev and main) so a red PR can't be merged:
 # then broken code never reaches Vercel or Cloudflare. Uses no secrets, so it's safe for any PR.
 
@@ -6,9 +7,9 @@ name: checks
 
 on:
   pull_request:
-    branches: [main]
+    branches: [main, singapore]
   push:
-    branches: [main]
+    branches: [main, singapore]
 
 concurrency:
   group: checks-${{ github.event.pull_request.number || github.sha }}
@@ -22,6 +23,9 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v5
+        with:
+          # the migration replay reads the upgrade base's migrations from history
+          fetch-depth: 0
 
       - uses: actions/setup-node@v5
         with:
@@ -44,3 +48,13 @@ jobs:
 
       - name: Type-check the room server
         run: npm --prefix realtime run typecheck
+
+      # Fresh install and upgrade from the target branch (pull request) or the previous tip (push), with
+      # Supabase roles stubbed on PGlite. schema.sql is compared on pushes only: the merger regenerates it.
+      - name: Migrations replay
+        env:
+          BASE: ${{ github.event_name == 'pull_request' && github.event.pull_request.base.sha || github.event.before }}
+          SCHEMA: ${{ github.event_name == 'push' && '--schema' || '' }}
+        run: |
+          if [ "$BASE" = 0000000000000000000000000000000000000000 ]; then BASE=HEAD^; fi
+          npm run check:migrations -- --base "$BASE" $SCHEMA

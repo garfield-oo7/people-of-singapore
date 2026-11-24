@@ -1,0 +1,173 @@
+#!/usr/bin/env node
+// Replays supabase/migrations in order on PGlite (Postgres in WebAssembly, pinned in package.json) with
+// stand-ins for what hosted Supabase provides (scripts/check-migrations/supabase.sql), then runs every
+// scripts/check-migrations/assert/*.mjs as the roles a real caller has. Legs, each under both grant models
+// (broad = production's older defaults, strict = staging's none):
+//   fresh    every migration in the working tree on an empty database
+//   upgrade  the migrations at --base, then seed.sql (live-like rows), then the ones added since
+// --schema also checks that supabase/schema.sql is exactly the header plus every migration, and replays
+// that one file. Run it on the integrated branch only: worker branches leave schema.sql to the merger.
+//
+// The upgrade base is --base <ref>, else the merge-base of HEAD with `singapore` (then origin/singapore).
+// Migrations present at the base must be unchanged, and new ones must sort after the newest of them.
+//
+// Usage: node scripts/check-migrations.mjs [--base <ref>] [--schema]
+
+import { PGlite } from '@electric-sql/pglite';
+import { execFileSync } from 'node:child_process';
+import { readFileSync, readdirSync } from 'node:fs';
+import { join } from 'node:path';
+import { harness } from './check-migrations/harness.mjs';
+
+const git = (...args) => execFileSync('git', args, { encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] });
+const ROOT = git('rev-parse', '--show-toplevel').trim();
+const DIR = 'supabase/migrations';
+const HERE = join(ROOT, 'scripts/check-migrations');
+const NAME = /^\d{14}_[a-z0-9_]+\.sql$/;
+
+const argv = process.argv.slice(2);
+const flag = (name) => argv.includes(name);
+const option = (name) => (argv.includes(name) ? argv[argv.indexOf(name) + 1] : undefined);
+
+const failures = [];
+const fail = (msg) => failures.push(msg);
+
+function treeMigrations() {
+  return readdirSync(join(ROOT, DIR))
+    .filter((f) => f.endsWith('.sql'))
+    .sort()
+    .map((name) => ({ name, sql: readFileSync(join(ROOT, DIR, name), 'utf8') }));
+}
+
+function resolveBase() {
+  const given = option('--base');
+  const tries = given ? [() => git('rev-parse', '--verify', `${given}^{commit}`)] : [
+    () => git('merge-base', 'HEAD', 'singapore'),
+    () => git('merge-base', 'HEAD', 'origin/singapore'),
+  ];
+  for (const attempt of tries) {
+    try {
+      return attempt().trim();
+    } catch {}
+  }
+  throw new Error(`cannot resolve the upgrade base${given ? ` ${given}` : ''}; pass --base <ref>`);
+}
+
+function baseMigrations(ref) {
+  return git('ls-tree', '--name-only', ref, `${DIR}/`)
+    .split('\n')
+    .filter((p) => p.endsWith('.sql'))
+    .sort()
+    .map((path) => ({ name: path.slice(DIR.length + 1), sql: git('show', `${ref}:${path}`) }));
+}
+
+const stubs = readFileSync(join(HERE, 'supabase.sql'), 'utf8');
+const broad = readFileSync(join(HERE, 'broad-grants.sql'), 'utf8');
+const seed = readFileSync(join(HERE, 'seed.sql'), 'utf8');
+
+async function database(model) {
+  const db = await PGlite.create();
+  await db.exec(stubs);
+  if (model === 'broad') await db.exec(broad);
+  return db;
+}
+
+// One file = one implicit transaction (simple query protocol), as `supabase db push` applies it.
+async function apply(db, { name, sql }) {
+  try {
+    await db.exec(sql);
+  } catch (e) {
+    const line = e.position ? ` (line ${sql.slice(0, Number(e.position)).split('\n').length})` : '';
+    throw new Error(`${name}${line}: ${e.message}`);
+  }
+}
+
+const assertions = await Promise.all(
+  readdirSync(join(HERE, 'assert'))
+    .filter((f) => f.endsWith('.mjs'))
+    .sort()
+    .map(async (f) => ({ name: f, run: (await import(join(HERE, 'assert', f))).default })),
+);
+
+async function assertAll(db) {
+  const { t, result } = harness(db);
+  for (const a of assertions) {
+    try {
+      await a.run(t);
+    } catch (e) {
+      t.fail(`${a.name} threw: ${e.message}`);
+    }
+  }
+  const r = result();
+  if (r.checks === 0) r.failures.push('no assertion ran');
+  return r;
+}
+
+async function leg(label, build) {
+  const started = Date.now();
+  let db;
+  try {
+    db = await build();
+    const { checks, failures: bad } = await assertAll(db);
+    for (const f of bad) fail(`${label}: ${f}`);
+    const secs = ((Date.now() - started) / 1000).toFixed(1);
+    console.log(`${bad.length ? 'FAIL' : 'ok  '} ${label}: ${checks - bad.length}/${checks} checks (${secs}s)`);
+  } catch (e) {
+    fail(`${label}: ${e.message}`);
+    console.log(`FAIL ${label}: ${e.message}`);
+  } finally {
+    await db?.close();
+  }
+}
+
+const tree = treeMigrations();
+for (const m of tree) if (!NAME.test(m.name)) fail(`${DIR}/${m.name}: name must be <14-digit version>_<snake_case>.sql`);
+
+const baseRef = resolveBase();
+const base = baseMigrations(baseRef);
+const inTree = new Map(tree.map((m) => [m.name, m.sql]));
+const newest = base.at(-1)?.name ?? '';
+for (const m of base) {
+  if (!inTree.has(m.name)) fail(`${DIR}/${m.name} exists at the base but was deleted; migrations are append-only`);
+  else if (inTree.get(m.name) !== m.sql) fail(`${DIR}/${m.name} changed since the base; add a new migration instead`);
+}
+const baseNames = new Set(base.map((m) => m.name));
+const added = tree.filter((m) => !baseNames.has(m.name));
+for (const m of added) if (m.name <= newest) fail(`${DIR}/${m.name} sorts before ${newest}, the newest at the base`);
+
+console.log(`base ${baseRef.slice(0, 7)}: ${base.length} migrations; ${added.length} added since: ${added.map((m) => m.name).join(', ') || 'none'}`);
+
+for (const model of ['broad', 'strict']) {
+  await leg(`fresh ${model}`, async () => {
+    const db = await database(model);
+    for (const m of tree) await apply(db, m);
+    return db;
+  });
+  await leg(`upgrade ${model}`, async () => {
+    const db = await database(model);
+    for (const m of base) await apply(db, m);
+    await apply(db, { name: 'seed.sql', sql: seed });
+    for (const m of added) await apply(db, m);
+    return db;
+  });
+}
+
+if (flag('--schema')) {
+  const header = readFileSync(join(ROOT, 'supabase/schema.header.sql'), 'utf8');
+  const generated = header + tree.map((m) => `\n-- ==== ${DIR}/${m.name}\n${m.sql}`).join('');
+  if (generated !== readFileSync(join(ROOT, 'supabase/schema.sql'), 'utf8')) {
+    fail('supabase/schema.sql is not the header plus every migration; regenerate it with the command in schema.header.sql');
+  }
+  await leg('schema.sql strict', async () => {
+    const db = await database('strict');
+    await apply(db, { name: 'schema.sql', sql: generated });
+    return db;
+  });
+}
+
+if (failures.length) {
+  console.error(`\ncheck-migrations: ${failures.length} failure(s)`);
+  for (const f of failures) console.error(`  - ${f}`);
+  process.exit(1);
+}
+console.log('check-migrations: ok');
