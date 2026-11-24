@@ -5,6 +5,7 @@ import type { DistrictId } from './districts/registry'
 // Walkability grid + A* over the district, for "take me there".
 
 const CELL = 0.75
+export { CELL as NAV_CELL }
 const INFLATE = 0.45
 /** How far from a place (m) its approach point may be: a shop deep inside a tower still has a door on the street. */
 const REACH = 30
@@ -231,4 +232,9 @@ export function routeTo(fx: number, fz: number, tx: number, tz: number): [number
   const [ex, ez] = path[path.length - 1]
   if (Math.hypot(ex - tx, ez - tz) > 0.5) path.push([tx, tz])
   return path
+}
+
+export function buildWalkGrid(def: DistrictDef) {
+  const grid = build(def)
+  return { cells: grid.cells, cols: grid.nx, rows: grid.nz }
 }

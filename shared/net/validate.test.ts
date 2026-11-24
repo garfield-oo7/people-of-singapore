@@ -42,9 +42,11 @@ describe('movement check', () => {
   })
 
   it('checks each district against its own bounds', () => {
-    const x = (BOUNDS.raffles + BOUNDS.tanjongpagar) / 2
+    const x = (WALK_RECT.raffles.maxX + WALK_RECT.tanjongpagar.maxX) / 2
     expect(firstMove('tanjongpagar', x, 0, 0)).not.toBeNull()
     expect(firstMove('raffles', x, 0, 0)).toBeNull()
+    expect(firstMove('raffles', -125, 47, 0)).not.toBeNull()
+    expect(firstMove('tanjongpagar', -125, 47, 0)).toBeNull()
   })
 
   it('refuses positions outside the district', () => {

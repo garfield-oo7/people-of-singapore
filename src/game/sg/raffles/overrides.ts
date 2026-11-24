@@ -6,6 +6,14 @@ import { R } from './palette'
 type Finish = 'punched' | 'glass' | 'bands' | 'granite' | 'podium' | 'stone' | 'screen'
 type Tower = { finish: Finish; color: string; height?: number }
 export const towerOverrides: Record<number, Tower | undefined> = {
+  // NE building parts share the glazing of the adjoining upper shaft (hero6).
+  580002800: { finish: 'glass', color: R.BLUE_GLASS },
+  580002801: { finish: 'glass', color: R.BLUE_GLASS },
+  // 88 Market Street: July 2023 KartaView 1877793881 and the architect's
+  // CapitaSpring design fact sheet. The OSM tower already has its real 280 m height.
+  1157548671: { finish: 'punched', color: R.PAVILION_CORNICE },
+  1157548672: { finish: 'punched', color: R.ALUMINIUM },
+  106193385: { finish: 'stone', color: R.UOB_STONE },
   325793773: { finish: 'punched', color: R.ALUMINIUM, height: 280 },
   325793737: { finish: 'punched', color: R.ALUMINIUM },
   407705559: { finish: 'glass', color: R.DARK_GLASS },
@@ -52,3 +60,7 @@ export const towerPartBase: Record<number, number | undefined> = { 580002800: 43
 export const westPodium = { minFrontage: 65, parkSideX: -40, sailCentreZ: -13 } // R8
 export const chevronCrownEastLimit = 40 // R13: radial louvres on the curved park-facing end
 export const republicGraniteTop = 67 // R11: approximate transition from granite to glass
+
+// Chulia junction, KartaView 1877791497. Approximate opening height and
+// setback of the stone podium across Chulia Street, outside the walk window.
+export const chuliaPodium = { id: 106193385, height: 11.8, insetScale: 0.62 }

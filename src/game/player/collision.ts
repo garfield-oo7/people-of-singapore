@@ -1,10 +1,40 @@
 import type * as THREE from 'three'
+import type { AABB } from '../layout'
 import { active } from '../districts/active'
+
+// Each bucket includes a six-metre apron for the player radius and follow camera.
+const CELL_SIZE = 10
+const APRON = 6
+const buckets = new WeakMap<AABB[], Map<string, number[]>>()
+const empty: number[] = []
+function nearby(boxes: AABB[], x: number, z: number) {
+  let grid = buckets.get(boxes)
+  if (!grid) {
+    grid = new Map()
+    boxes.forEach(({ min, max }, id) => {
+      for (let i = Math.floor((min[0] - APRON) / CELL_SIZE); i <= Math.floor((max[0] + APRON) / CELL_SIZE); i++) {
+        for (let j = Math.floor((min[2] - APRON) / CELL_SIZE); j <= Math.floor((max[2] + APRON) / CELL_SIZE); j++) {
+          const key = i + ',' + j
+          const list = grid!.get(key)
+          if (list) list.push(id)
+          else grid!.set(key, [id])
+        }
+      }
+    })
+    buckets.set(boxes, grid)
+  }
+  return grid.get(Math.floor(x / CELL_SIZE) + ',' + Math.floor(z / CELL_SIZE)) ?? empty
+}
 
 /** Push a circle (the player) out of any static AABB it overlaps, in XZ. */
 export function resolveCircle(pos: THREE.Vector3, r: number) {
   for (let pass = 0; pass < 2; pass++) {
-    for (const b of active.def.colliders) {
+    const boxes = active.def.colliders
+    const all = r > APRON ? Array.from(boxes.keys()) : null
+    let ids = all ?? nearby(boxes, pos.x, pos.z)
+    for (let i = 0; i < ids.length; i++) {
+      const id = ids[i],
+        b = boxes[id]
       if (b.min[1] > pos.y + 1.6 || b.max[1] < pos.y + 0.3) continue
       const cx = Math.min(Math.max(pos.x, b.min[0]), b.max[0])
       const cz = Math.min(Math.max(pos.z, b.min[2]), b.max[2])
@@ -27,6 +57,13 @@ export function resolveCircle(pos: THREE.Vector3, r: number) {
         else if (m === n) pos.z = b.min[2] - r
         else pos.z = b.max[2] + r
       }
+      const next = all ?? nearby(boxes, pos.x, pos.z)
+      if (next !== ids) {
+        ids = next
+        const resume = ids.findIndex((candidate) => candidate > id)
+        if (resume < 0) break
+        i = resume - 1
+      }
     }
   }
 }
@@ -34,7 +71,25 @@ export function resolveCircle(pos: THREE.Vector3, r: number) {
 /** Distance along a ray to the first static AABB, for camera collision. */
 export function rayDistance(o: THREE.Vector3, d: THREE.Vector3, max: number) {
   let best = max
-  for (const b of active.def.colliders) {
+  const boxes = active.def.colliders
+  const dx = d.x * max,
+    dz = d.z * max
+  // A ray segment of at most two aprons fits in its midpoint bucket.
+  // Subdivide longer sightlines and test each candidate only once.
+  const steps = Math.max(1, Math.ceil(Math.max(Math.abs(dx), Math.abs(dz)) / (2 * APRON)))
+  let ids: Iterable<number>
+  if (steps === 1) ids = nearby(boxes, o.x + dx / 2, o.z + dz / 2)
+  else if (!Number.isFinite(steps) || steps >= boxes.length) ids = boxes.keys()
+  else {
+    const along = new Set<number>()
+    for (let i = 0; i < steps; i++) {
+      const t = (i + 0.5) / steps
+      for (const id of nearby(boxes, o.x + t * dx, o.z + t * dz)) along.add(id)
+    }
+    ids = along
+  }
+  for (const id of ids) {
+    const b = boxes[id]
     let tmin = 0
     let tmax = best
     let hit = true
