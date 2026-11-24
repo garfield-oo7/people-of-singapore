@@ -28,6 +28,7 @@ import {
   CODE_ERRORS,
   CODE_PREFIX,
   GATE_MOCK,
+  isMember,
   MOCK_CODES,
   useAccess,
   type Path,
@@ -640,7 +641,7 @@ function ResultScreen({ onDone }: { onDone: () => void }) {
           {signedIn && resend && (
             <p className="cr-copy gate-aside">
               This application was sent before your email was confirmed, so we can’t accept it yet. Check your profile
-              and answers and send it again — it keeps its place in the queue.{" "}
+              and answers and send it again.{" "}
               <button className="gate-switch" onClick={sendAgain}>
                 SEND IT AGAIN ▸
               </button>
@@ -704,7 +705,8 @@ export function Create() {
   const stage = useAccess((s) => s.stage);
   const path = useAccess((s) => s.path);
   const codeState = useAccess((s) => s.codeState);
-  const member = useDirectory((s) => !!s.me);
+  const accessStatus = useAccess((s) => s.status);
+  const member = isMember(useDirectory((s) => s.me), accessStatus);
   const signedIn = useDirectory((s) => !!s.userId);
   const panel = useRef<HTMLDivElement>(null);
   const [sel, setSel] = useState(0);
@@ -738,7 +740,7 @@ export function Create() {
   // opening "Become visible": members skip the gate; an application in flight shows its status
   useEffect(() => {
     if (phase !== "create") return;
-    useAccess.getState().open(useDirectory.getState().me != null);
+    useAccess.getState().open(isMember(useDirectory.getState().me, useAccess.getState().status));
     setSel(0);
     setSigninEmail(useOnboarding.getState().draft.email);
   }, [phase]);
@@ -749,8 +751,10 @@ export function Create() {
   const loaded = useDirectory((s) => s.loaded);
   useEffect(() => {
     if (phase !== "create" || !userId || !loaded || useAccess.getState().stage !== "signin") return;
-    if (useDirectory.getState().me) return exit();
-    void useAccess.getState().loadApplication().then(() => useAccess.getState().open(false));
+    void useAccess.getState().loadApplication().then(() => {
+      if (isMember(useDirectory.getState().me, useAccess.getState().status)) return exit();
+      useAccess.getState().open(false);
+    });
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [phase, userId, loaded]);
 

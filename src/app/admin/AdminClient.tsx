@@ -8,6 +8,7 @@ import { InvitesAdmin } from './InvitesAdmin'
 import { gameOrigin } from '@/lib/site'
 import { placeLabel } from '@/game/districts/registry'
 import { reviewProfile } from './profile'
+import { filedBefore } from '@/lib/filed'
 
 // THE REVIEW QUEUE (CLAUDE.md 5E-B). Admins only (public.admins).
 // ACCEPT → /api/admin/approve: approve_application() (profile goes live, invite codes issued) + the email.
@@ -395,7 +396,7 @@ export default function AdminClient() {
 const APPROVE_ERROR: Record<string, string> = {
   applicant_hidden: 'They were hidden by moderation. Un-hide them in the SQL editor first if that was a mistake.',
   email_unconfirmed:
-    'This application was filed before its email was confirmed. ACCEPT works once the applicant signs in with the emailed code and sends it again.',
+    'This application was filed before its email was confirmed. ACCEPT works once the applicant signs in with the emailed code and sends it again from the app.',
   invalid_profile: 'This application’s profile is missing a name or role, or has fields of the wrong type. Reject it or ask them to apply again.',
   not_reviewable: 'Another reviewer already decided this one. Reloading.',
 }
@@ -407,8 +408,10 @@ function Card({ a, who, onDone, onError }: { a: App; who: Applicant | undefined;
   const p = reviewProfile(a.profile)
   const member = who?.status === 'approved'
   const hidden = who?.status === 'hidden'
-  // compared as instants: the two timestamps may not be formatted alike
-  const unconfirmed = !!who && (!who.confirmedAt || Date.parse(a.created_at) < Date.parse(who.confirmedAt))
+  // ACCEPT's rule (approve_application): filed after the email was confirmed. Not signed in yet, or signed in but
+  // the application predates it and waits for them to send it again.
+  const unconfirmed = !!who && filedBefore(a.created_at, who.confirmedAt)
+  const waitingFor = !who?.confirmedAt ? 'SIGN-IN' : 'THEIR RESEND'
   const links = { portfolio: safeUrl(p.portfolio), linkedin: safeUrl(p.linkedin), x: safeUrl(p.x) }
   const reviewable = a.status === 'paid' || a.status === 'under_review'
 
@@ -461,7 +464,9 @@ function Card({ a, who, onDone, onError }: { a: App; who: Applicant | undefined;
           <span className={`adm-chip adm-chip--${a.status}`}>{a.status === 'rejected' && !paid ? 'REJECTED' : STATUS_LABEL[a.status]}</span>
           {member && <span className="adm-chip adm-chip--invite">JOINED BY INVITE</span>}
           {hidden && <span className="adm-chip adm-chip--hidden">HIDDEN BY MODERATION</span>}
-          {unconfirmed && <span className="adm-chip adm-chip--unconfirmed">EMAIL NOT CONFIRMED</span>}
+          {unconfirmed && (
+            <span className="adm-chip adm-chip--unconfirmed">{who?.confirmedAt ? 'FILED BEFORE SIGN-IN' : 'EMAIL NOT CONFIRMED'}</span>
+          )}
         </div>
         <h2>{(p.name ?? 'Unnamed').toUpperCase()}</h2>
         <p className="adm-role">
@@ -566,7 +571,7 @@ function Card({ a, who, onDone, onError }: { a: App; who: Applicant | undefined;
                 </button>
                 {!member && !hidden && (
                   <button className="btn-primary slant adm-btn" onClick={accept} disabled={busy || unconfirmed}>
-                    <span className="unslant">{busy ? 'APPROVING…' : unconfirmed ? 'WAITING FOR SIGN-IN' : 'ACCEPT ▸'}</span>
+                    <span className="unslant">{busy ? 'APPROVING…' : unconfirmed ? `WAITING FOR ${waitingFor}` : 'ACCEPT ▸'}</span>
                   </button>
                 )}
               </div>

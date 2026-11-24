@@ -277,11 +277,10 @@ export async function sendEmailCode(email: string) {
   else useOnboarding.setState({ mail: 'sent' })
 }
 
-export async function submitProfile(): Promise<{ ok: boolean; error?: string }> {
+export async function submitProfile(forEmail?: string): Promise<{ ok: boolean; error?: string }> {
   if (!supabase) return { ok: false, error: 'Sign-in isn’t configured yet.' }
-  const { data } = await supabase.auth.getSession()
-  const user = data.session?.user
-  if (!user) return { ok: false, error: 'Sign in first.' }
+  const user = (await sessionOf(forEmail))?.user
+  if (!user) return { ok: false, error: forEmail ? SWITCHED : 'Sign in first.' }
   useOnboarding.setState({ saving: true, error: null })
   const body = payload(useOnboarding.getState().draft)
   const exists = useDirectory.getState().me
@@ -303,14 +302,16 @@ export async function submitProfile(): Promise<{ ok: boolean; error?: string }> 
  * Invite path, after sign-in: re-check + use the code, publish the profile (approved,
  * no review) and receive your own codes — one transaction on the server.
  */
-export async function redeemInvite(): Promise<{ ok: boolean; error?: string }> {
+export async function redeemInvite(forEmail?: string): Promise<{ ok: boolean; error?: string }> {
   if (!supabase) return { ok: false, error: 'Sign-in isn’t configured yet.' }
   const d = useOnboarding.getState().draft
   if (!d.pendingInvite) return { ok: false, error: 'No invite code to use.' }
+  // the token that redeems is the one checked here, so the code lands on that account and no other
+  const session = await sessionOf(forEmail)
+  if (forEmail && !session) return { ok: false, error: SWITCHED }
   useOnboarding.setState({ saving: true, error: null })
   // through the server, so the welcome + "they joined" emails go out (src/app/api/invite/redeem)
-  const { data: session } = await supabase.auth.getSession()
-  const token = session.session?.access_token
+  const token = session?.access_token
   const res = token
     ? ((await fetch('/api/invite/redeem', {
         method: 'POST',
@@ -351,13 +352,16 @@ export async function redeemInvite(): Promise<{ ok: boolean; error?: string }> {
  * Pay path, after sign-in (the emailed code confirmed the email): save the profile + four
  * answers as an application. Nothing goes live and nothing is charged here (CLAUDE.md 5E-A).
  */
-export async function submitApplication(): Promise<{ ok: boolean; error?: string; status?: string }> {
+export async function submitApplication(forEmail?: string): Promise<{ ok: boolean; error?: string; status?: string }> {
   if (!supabase) return { ok: false, error: 'Sign-in isn’t configured yet.' }
+  if (forEmail && !(await sessionOf(forEmail))) return { ok: false, error: SWITCHED }
   const d = useOnboarding.getState().draft
   useOnboarding.setState({ saving: true, error: null })
   const answers = {
     why: d.appWhy.trim().slice(0, ANSWER_MAX),
     whatsapp: normWhatsapp(d.whatsapp) ?? '',
+    // the server refuses it if the session is no longer this email's by the time the request lands
+    ...(forEmail ? { for: forEmail.toLowerCase() } : {}),
   }
   const { data, error } = await supabase.rpc('submit_application', { p_answers: answers, p_profile: payload(d) })
   useOnboarding.setState({ saving: false })
@@ -371,6 +375,8 @@ export async function submitApplication(): Promise<{ ok: boolean; error?: string
         ? 'You’re already in the city.'
         : res?.state === 'hidden'
           ? 'This account can’t apply.'
+        : res?.state === 'other_account'
+          ? SWITCHED
         : res?.state === 'in_review'
           ? 'Your application is already being reviewed.'
           : res?.state === 'signed_out'
@@ -382,6 +388,19 @@ export async function submitApplication(): Promise<{ ok: boolean; error?: string
   // the application keeps the answers now: this browser doesn't need them any more
   useOnboarding.getState().patch({ pendingSubmit: false, pendingApply: false, pendingFor: '', whatsapp: '', appWhy: '' })
   return { ok: true, status: res.status }
+}
+
+const SWITCHED = 'This browser is signed in as someone else now. Sign in again to finish.'
+
+/**
+ * The current session, if it is still `email`'s. A pending action is checked against the sign-in that triggered
+ * it, but another tab can switch the account before it is written: then it is not written at all.
+ */
+export async function sessionOf(email?: string) {
+  const { data } = await supabase!.auth.getSession()
+  const s = data.session
+  if (!s || (email && s.user.email?.toLowerCase() !== email.toLowerCase())) return null
+  return s
 }
 
 /** Starts one way in. Whatever an earlier, abandoned flow left pending is dropped, so a sign-in finishes only this one. */

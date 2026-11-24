@@ -13,7 +13,8 @@ export async function POST(req: Request) {
   if (!id) return json({ error: 'bad_request' }, 400)
   const app = await getApplication(id)
   if (!app) return json({ error: 'missing' }, 404)
-  if (!(DECIDABLE as readonly string[]).includes(app.status)) return json({ error: 'not_reviewable', status: app.status }, 409)
+  // already decided: the same answer as losing the race in rejectAndRefund
+  if (!(DECIDABLE as readonly string[]).includes(app.status)) return json({ ok: false, status: 'conflict', decided: app.status }, 409)
 
   const note = (reason ?? app.reason ?? '').trim()
   const r = await rejectAndRefund(app, note, user.id)

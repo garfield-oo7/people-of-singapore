@@ -32,12 +32,13 @@ vi.mock('@/lib/supabase', () => ({
     },
   },
 }))
-const directory = { userId: 'u1' as string | null, me: null as { status: string } | null }
+const directory = { userId: 'u1' as string | null, me: null as { status: 'pending' | 'approved' } | null }
 vi.mock('./people/directory', () => ({ getPeople: () => [], useDirectory: { getState: () => directory } }))
 vi.mock('./onboarding', () => ({
   beginFlow: () => {},
   redeemInvite: async () => ({ ok: true }),
   sendEmailCode: async () => {},
+  sessionOf: async () => ({ access_token: 't', user: { id: 'u1', email: 'a@dummy.test' } }),
   submitApplication: async () => ({ ok: true }),
   useOnboarding: { getState: () => ({ draft: { email: '' }, patch: () => {} }) },
 }))

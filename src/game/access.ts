@@ -1,8 +1,19 @@
 import { create } from 'zustand'
 import { supabase } from '@/lib/supabase'
 import { getPeople, useDirectory } from './people/directory'
-import { beginFlow, redeemInvite, sendEmailCode, submitApplication, useOnboarding } from './onboarding'
+import { beginFlow, redeemInvite, sendEmailCode, sessionOf, submitApplication, useOnboarding } from './onboarding'
 import { useGame } from './store'
+import { filedBefore } from '../lib/filed'
+import type { ProfileRow } from '@/lib/supabase'
+
+export { filedBefore }
+
+/**
+ * A profile row makes you a member for the panel (profile editing, no gate), except a pending one with an
+ * application in flight: that applicant sees their application's status, SEND IT AGAIN included.
+ */
+export const isMember = (me: Pick<ProfileRow, 'status'> | null, status: AccessStatus) =>
+  !!me && (me.status !== 'pending' || status === 'ghost')
 
 // THE GATE (CLAUDE.md Phase 5D). Being visible is earned: an invite code (instant) or
 // an application that is paid for and reviewed.
@@ -114,7 +125,8 @@ type Access = {
   /** Signed in, not a member: pick up an application in flight (5E-A). */
   loadApplication: () => Promise<void>
   /** Saved application → the Dodo checkout (leaves the page). */
-  pay: () => Promise<void>
+  /** forEmail: finishing a sign-in's pending application, so only while the session is still that email's. */
+  pay: (forEmail?: string) => Promise<void>
   /** Back from the checkout (?payment_id=…): ask the server what Dodo says. */
   confirmPayment: (paymentId: string) => Promise<void>
   /** Existing account only: email a sign-in code. */
@@ -233,7 +245,8 @@ export const useAccess = create<Access>((set, get) => ({
     try {
       localStorage.removeItem(APPLIED_KEY)
     } catch {}
-    if (me) return
+    // a member has nothing to wait for; a pending profile may still have an application in review
+    if (me && me.status !== 'pending') return
     const { data } = await supabase
       .from('applications')
       .select('status, reason, created_at')
@@ -255,16 +268,18 @@ export const useAccess = create<Access>((set, get) => ({
             : 'rejected'
     const { data: auth } = await supabase.auth.getSession()
     const confirmed = auth.session?.user.email_confirmed_at
-    const resend = status === 'review' && !!row && (!confirmed || row.created_at < confirmed)
+    const resend = status === 'review' && filedBefore(row.created_at, confirmed)
     set({ status, reason: row?.reason ?? null, resend })
   },
 
-  pay: async () => {
+  pay: async (forEmail) => {
     if (GATE_MOCK) return set({ stage: 'result', result: 'review', status: 'review' })
     if (!supabase) return
     set({ paying: true, payError: null })
-    const { data } = await supabase.auth.getSession()
-    const token = data.session?.access_token
+    // after a sign-in finished the application: only on that same account
+    const session = await sessionOf(forEmail)
+    if (forEmail && !session) return set({ paying: false, payError: 'This browser is signed in as someone else now.' })
+    const token = session?.access_token
     if (!token) return set({ paying: false, payError: 'Sign in first.' })
     const res = await fetch('/api/apply/checkout', { method: 'POST', headers: { Authorization: `Bearer ${token}` } })
     const body = (await res.json().catch(() => ({}))) as { url?: string; error?: string; status?: string }
@@ -273,7 +288,7 @@ export const useAccess = create<Access>((set, get) => ({
       return
     }
     // free for now (src/lib/apply.ts): sent straight to review
-    if (body.status === 'under_review') return set({ paying: false, stage: 'result', result: 'review', status: 'review' })
+    if (body.status === 'under_review') return set({ paying: false, stage: 'result', result: 'review', status: 'review', resend: false })
     if (body.error === 'already_paid') {
       set({ paying: false })
       return get().loadApplication()

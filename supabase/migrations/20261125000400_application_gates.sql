@@ -6,6 +6,8 @@
 --   g19  a member hidden by moderation could apply again, and ACCEPT made them approved. Now a hidden member
 --        cannot apply, and ACCEPT refuses a hidden applicant ('applicant_hidden').
 --   g02  /api/apply/submit told anyone whether an email belonged to a member, an account or an applicant.
+--   g12  an application finished on sign-in names the email it was checked for ('for' in the answers); if the
+--        browser has since switched to another account, it is refused ('other_account').
 --   g03  it also let anyone apply in someone else's name, and ACCEPT published that as their profile.
 --        Applying now needs the emailed sign-in code first (owner, 2026-11-24), so the route is gone and its
 --        function is closed to the server as well. ACCEPT waits until the applicant's email is confirmed
@@ -56,6 +58,11 @@ declare
 begin
   if uid is null or mail is null then
     return jsonb_build_object('ok', false, 'state', 'signed_out');
+  end if;
+
+  -- g12: finished after a sign-in for this email; another tab may have switched the account since that check
+  if p_answers ? 'for' and lower(p_answers ->> 'for') is distinct from lower(mail) then
+    return jsonb_build_object('ok', false, 'state', 'other_account');
   end if;
 
   -- hidden by moderation: only an admin brings them back
