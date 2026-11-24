@@ -10,14 +10,27 @@ vi.stubGlobal('localStorage', {
   setItem: (k: string, v: string) => void store.set(k, String(v)),
   removeItem: (k: string) => void store.delete(k),
 })
-vi.mock('@/lib/supabase', () => ({ supabase: { auth: { signOut: async () => ({ error: null }) } } }))
+// the account this browser is signed in as right now (another tab can change it at any time)
+const current = { email: 'alice@dummy.test' }
+const rpc = vi.fn(async () => ({ data: { ok: true, status: 'submitted' }, error: null }))
+const fetchSpy = vi.fn(async () => ({ json: async () => ({ ok: true }) }))
+vi.stubGlobal('fetch', fetchSpy)
+vi.mock('@/lib/supabase', () => ({
+  supabase: {
+    auth: {
+      signOut: async () => ({ error: null }),
+      getSession: async () => ({ data: { session: { access_token: 'token-' + current.email, user: { id: 'id-' + current.email, email: current.email } } } }),
+    },
+    rpc: (...a: unknown[]) => rpc(...(a as [])),
+  },
+}))
 vi.mock('@/lib/apply', () => ({ APPLICATIONS_FREE: true }))
 vi.mock('./people/directory', () => ({ refreshDirectory: async () => {}, useDirectory: { getState: () => ({}) } }))
 vi.mock('./districts/active', () => ({ getDistrict: () => ({ spots: {} }) }))
 vi.mock('./districts/registry', () => ({ homeDistrict: () => 'raffles', placeName: (s: string) => s }))
 vi.mock('./characters/roster', () => ({ DEFAULT_CHARACTER: 'designer', genderOf: () => 'f' }))
 
-const { beginFlow, pendingAction, signOut, useOnboarding } = await import('./onboarding')
+const { beginFlow, pendingAction, redeemInvite, signOut, submitApplication, submitProfile, useOnboarding } = await import('./onboarding')
 
 const alice = {
   email: 'alice@dummy.test',
@@ -78,5 +91,38 @@ describe('starting a way in', () => {
     useOnboarding.getState().patch({ pendingSubmit: true, pendingFor: 'alice@dummy.test' })
     expect(pendingAction(useOnboarding.getState().draft, 'alice@dummy.test')).toBe('apply')
     expect(useOnboarding.getState().draft.pendingInvite).toBe('')
+  })
+})
+
+describe('finishing a pending action binds it to the account it was checked for', () => {
+  beforeEach(() => {
+    store.clear()
+    rpc.mockClear()
+    fetchSpy.mockClear()
+    useOnboarding.getState().patch({ ...alice, name: 'Alice A', role: 'Designer' })
+  })
+
+  it('does not redeem the invite after another tab switched the account', async () => {
+    current.email = 'bob@dummy.test'
+    expect((await redeemInvite('alice@dummy.test')).ok).toBe(false)
+    expect(fetchSpy).not.toHaveBeenCalled()
+  })
+
+  it('does not apply after another tab switched the account', async () => {
+    current.email = 'bob@dummy.test'
+    expect((await submitApplication('alice@dummy.test')).ok).toBe(false)
+    expect(rpc).not.toHaveBeenCalled()
+  })
+
+  it('does not save the profile after another tab switched the account', async () => {
+    current.email = 'bob@dummy.test'
+    expect((await submitProfile('alice@dummy.test')).ok).toBe(false)
+  })
+
+  it('tells the server whom an application is for, so a switch after the check is refused there too', async () => {
+    current.email = 'alice@dummy.test'
+    await submitApplication('ALICE@dummy.test')
+    const [, args] = rpc.mock.calls[0] as unknown as [string, { p_answers: { for?: string } }]
+    expect(args.p_answers.for).toBe('alice@dummy.test')
   })
 })

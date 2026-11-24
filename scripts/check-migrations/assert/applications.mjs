@@ -95,6 +95,16 @@ export default async function applications(t) {
     t.eq((await t.sql(`select name from public.profiles where id = $1`, [id]))[0].name, 'Real Drafter', "the owner's profile goes live");
   }
 
+  // g12: an application finished for one account after the browser switched to another is refused
+  {
+    const zed = await t.user({ status: null });
+    const res = await t.rpc(zed, 'submit_application', JSON.stringify({ ...why, for: 'someone-else@check.test' }), JSON.stringify(good));
+    t.eq(res.state, 'other_account', 'an application meant for another email is refused');
+    t.eq((await t.sql(`select count(*)::int n from public.applications where user_id = $1`, [zed.id]))[0].n, 0, 'nothing is filed');
+    const own = await t.rpc(zed, 'submit_application', JSON.stringify({ ...why, for: zed.email.toUpperCase() }), JSON.stringify(good));
+    t.eq(own.ok, true, 'one meant for this email is filed');
+  }
+
   // an older application that no longer fits the profile shape is refused, not crashed on
   {
     const kim = await t.user({ status: null });
