@@ -7,7 +7,7 @@ import { useNet } from '../net/useNet'
 import { getCharacter } from '../characters/roster'
 import { isTyping, requestLook } from '../player/input'
 import { useGame } from '../store'
-import { useAccess } from '../access'
+import { hasApplicationToView, useAccess, viewApplication } from '../access'
 import { useCanSetStatus } from './StatusEditor'
 
 // THE YOU PANEL — one panel, three tabs: GOAL (N) · INVITES (I) · PROFILE (P). V opens it (on your goal when you
@@ -147,6 +147,8 @@ export function ProfilePanel() {
   const open = useGame((s) => s.profileOpen && s.phase === 'play')
   const me = useDirectory((s) => s.me)
   const net = useNet((s) => s.status)
+  const access = useAccess((s) => s.status)
+  const resend = useAccess((s) => s.resend)
   useYouKeys()
 
   useEffect(() => {
@@ -194,6 +196,21 @@ export function ProfilePanel() {
       </p>
 
       <div className="you-rows">
+        {hasApplicationToView(me, access) && (
+          <button className="you-row" onClick={viewApplication}>
+            <span className="cr-label">YOUR APPLICATION</span>
+            <span className="you-row-v">
+              {access === 'applied'
+                ? 'Saved, not sent yet'
+                : access === 'rejected'
+                  ? 'Not approved this time'
+                  : resend
+                    ? 'Send it again so it can be reviewed'
+                    : 'Under review'}
+            </span>
+            <span className="you-row-go">VIEW ▸</span>
+          </button>
+        )}
         {rows.map((r) => (
           <button key={r.label} className="you-row" onClick={() => edit(r.step)}>
             <span className="cr-label">{r.label}</span>

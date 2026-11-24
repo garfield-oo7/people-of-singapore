@@ -2837,8 +2837,8 @@ end $$;
 -- A function nobody revoked keeps Postgres's default PUBLIC EXECUTE, and projects created before late 2026
 -- (production) also grant every new function to anon and authenticated (20261011182137_api_grants.sql). These were
 -- left open:
---   invite_state(invites)            internal: only check_invite, redeem_invite and my_invites call it (all security
---                                    definer). Open, anyone could ask it about a hand-built invites row.
+--   invite_state(invites)            internal: only check_invite and redeem_invite call it (both security definer).
+--                                    Open, anyone could ask it about a hand-built invites row.
 --   application_profile_valid(jsonb) internal: submit_application and approve_application call it.
 --   redeem_invite(text, jsonb)       signed in only (the /api/invite/redeem route calls it with the user's token).
 --   approve_application(uuid, text)  signed in only (the /api/admin/approve route calls it with the admin's token).

@@ -15,6 +15,16 @@ export { filedBefore }
 export const isMember = (me: Pick<ProfileRow, 'status'> | null, status: AccessStatus) =>
   !!me && (me.status !== 'pending' || status === 'ghost')
 
+/** A pending profile with an application to see (saved, in review or decided): Your profile offers VIEW APPLICATION. */
+export const hasApplicationToView = (me: Pick<ProfileRow, 'status'> | null, status: AccessStatus) =>
+  me?.status === 'pending' && (status === 'applied' || status === 'review' || status === 'rejected')
+
+/** Opens the panel at the application's status (SEND IT AGAIN included), not the profile editor. */
+export function viewApplication() {
+  useAccess.setState({ editing: false })
+  useGame.getState().startCreate()
+}
+
 // THE GATE (CLAUDE.md Phase 5D). Being visible is earned: an invite code (instant) or
 // an application that is paid for and reviewed.
 //

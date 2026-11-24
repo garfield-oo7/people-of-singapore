@@ -5,7 +5,7 @@
 const EXPECTED = [
   // signed-out visitors check an invite link before signing in (src/game/access.ts)
   ['check_invite(text)', true, true],
-  // internal: only security-definer functions call these (check_invite, redeem_invite, my_invites; submit/approve)
+  // internal: only security-definer functions call these (check_invite and redeem_invite; submit and approve)
   ['invite_state(invites)', false, false],
   ['application_profile_valid(jsonb)', false, false],
   ['gen_invite_code()', false, false],
