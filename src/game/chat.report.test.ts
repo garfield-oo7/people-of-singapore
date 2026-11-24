@@ -6,8 +6,11 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 const reply: { data: unknown; error: unknown } = { data: null, error: null }
 vi.mock('@/lib/supabase', () => ({ supabase: { rpc: async () => reply } }))
 const ended = vi.fn(async () => {})
-vi.mock('./connect', () => ({ useConnect: { getState: () => ({ ended }) } }))
+vi.mock('./connect', () => ({ useConnect: { getState: () => ({ ended }) }, viewNow: () => null }))
 vi.mock('./people/directory', () => ({ useDirectory: { getState: () => ({}), subscribe: () => () => {} } }))
+// chat.ts also reaches the game store and device flags (U6); stand-ins as in chat.test.ts
+vi.mock('./store', () => ({ useGame: { getState: () => ({}) } }))
+vi.mock('./device', () => ({ perfHooks: false }))
 
 const { reportMember } = await import('./chat')
 

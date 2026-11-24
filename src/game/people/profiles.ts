@@ -1,5 +1,12 @@
 import type { RoomDistrict } from '../../../shared/net/config'
 import type { Status } from '../status'
+import { isLook, type Look } from '../characters/look'
+
+export type { Look } from '../characters/look'
+
+export function profileRowLook(row: { character: string } | null): Look | undefined {
+  return row && 'look' in row && isLook(row.look) ? row.look : undefined
+}
 // SAMPLE PROFILES — fictional people and companies, for prototyping only.
 // Replace with real, consented designer profiles before sharing publicly.
 
@@ -18,6 +25,7 @@ export type Profile = {
   links: { portfolio?: string; linkedin?: string; x?: string }
   /** Character style from the roster. */
   character: string
+  look?: Look
   /** Where they start in their district (a slot of one of its spots). */
   spot: { x: number; z: number; face: number }
   /** Fictional sample person (not a real profile). */

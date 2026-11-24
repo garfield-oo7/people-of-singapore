@@ -33,6 +33,28 @@ export default async function moderation(t) {
 
   // g06: someone else's code does not bring a hidden member back
   const [{ code: founder }] = await t.sql(`select public.issue_invites(null, 1) as code`);
+
+  // hidden stays out of chat (with U6's receipts): after the moderation hide and every way back this branch closes,
+  // the hidden member still reads, acks, types and catches up on nothing in a match that was never blocked
+  {
+    const zoe = await t.user({ name: 'Zoe Hidden' });
+    const pal = await t.user({ name: 'Pal Stays' });
+    const c = await t.rpc(pal, 'send_connect_v2', zoe.id, 'coffee', null);
+    await t.rpc(zoe, 'respond_connect_v2', c.id, true);
+    const m = (await t.rpc(pal, 'send_message', c.id, 'Still around?')).message.id;
+    t.eq((await t.rpc(zoe, 'thread_messages', c.id)).map((x) => x.id), [m], 'a member reads their thread');
+    await hide(zoe);
+    t.eq(await t.error(zoe, `delete from public.profiles where id = $1`, [zoe.id]), '42501', 'they cannot delete the hidden profile');
+    t.eq((await t.rpc(zoe, 'redeem_invite', founder, profile)).state, 'hidden', 'nor redeem their way back');
+    t.eq((await t.rpc(zoe, 'submit_application', JSON.stringify({ why: 'I would like to come back please.' }), profile)).state, 'hidden', 'nor apply again');
+    t.eq(await status(zoe), 'hidden', 'so they stay hidden');
+    t.eq(await t.rpc(zoe, 'thread_messages', c.id), [], 'a hidden member reads nothing');
+    t.eq((await t.rpc(zoe, 'ack_messages', [m], 'seen')).state, 'not_member', 'acks nothing');
+    t.eq((await t.rpc(zoe, 'send_typing', c.id)).state, 'not_member', 'types nothing');
+    t.eq(await t.rpc(zoe, 'chat_inbox'), [], 'catches up on nothing');
+    t.eq((await t.rpc(zoe, 'message_receipts', c.id, [m])).state, 'not_member', 'and gets no receipts');
+    t.eq((await t.rpc(zoe, 'send_message', c.id, 'hello?')).ok, false, 'and sends nothing');
+  }
   {
     const ben = await t.user({ name: 'Ben Hidden' });
     await hide(ben);

@@ -4,7 +4,7 @@ import { Component, type ReactNode } from 'react'
 import { useGLTF } from '@react-three/drei'
 import { modelUrl } from './modelUrl'
 
-type Props = { file: string; children: ReactNode }
+type Props = { file: string | readonly string[]; children: ReactNode }
 
 // Avatars using the same URL receive the same cached error. Only the first
 // retry should evict it, so later retries can share the new request.
@@ -42,7 +42,10 @@ export class ModelBoundary extends Component<Props, { failed: boolean }> {
     window.removeEventListener('online', this.retry)
     const error = this.error
     if (error && !cleared.has(error)) {
-      useGLTF.clear(modelUrl(this.props.file))
+      const { file } = this.props
+      const urls = (typeof file === 'string' ? [file] : file).map(modelUrl)
+      const failed = urls.find((url) => error.message.startsWith(`Could not load ${url}:`))
+      for (const url of failed ? [failed] : urls) useGLTF.clear(url)
       cleared.add(error)
     }
     this.setState({ failed: false })

@@ -82,3 +82,17 @@ export function requestLook(drag = false) {
     // pointer lock unavailable — drag-to-look still works
   }
 }
+
+/** Held keyboard or joystick input stays active between events. */
+export function hasHeldInput() {
+  return stick.x !== 0 || stick.y !== 0 || Object.values(keys).some(Boolean)
+}
+
+/** Capture the wake event before any HUD handler stops propagation. */
+export function listenForInput(wake: () => void) {
+  const events = ['keydown', 'keyup', 'pointerdown', 'pointermove', 'pointerup', 'wheel'] as const
+  for (const event of events) window.addEventListener(event, wake, { capture: true, passive: true })
+  return () => {
+    for (const event of events) window.removeEventListener(event, wake, true)
+  }
+}

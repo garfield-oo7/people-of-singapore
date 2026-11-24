@@ -3,7 +3,12 @@
 import * as THREE from 'three'
 import { useLayoutEffect, useRef, useState, type ReactNode } from 'react'
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js'
+import { useFrame } from '@react-three/fiber'
+import { isTouch } from '../device'
+import { player } from '../people/bodies'
+import { useGame } from '../store'
 import { applySurfaceKind, surfaceKind } from '../materials'
+import { intersectsMeshBox } from './culling'
 
 /**
  * The city is authored as thousands of small kit pieces. Once mounted, this
@@ -50,8 +55,9 @@ const debugPieces: Piece[] | null =
     ? (((window as unknown as { __dobPieces?: Piece[] }).__dobPieces = []) as Piece[])
     : null
 
-export function StaticMerge({ children, chunkSize = CHUNK, chunkOffset = 0, castShadow = true }: { children: ReactNode; chunkSize?: number; chunkOffset?: number; castShadow?: boolean }) {
+export function StaticMerge({ children, chunkSize = CHUNK, chunkOffset = 0, castShadow = true, boxCulling = false }: { children: ReactNode; chunkSize?: number; chunkOffset?: number; castShadow?: boolean; boxCulling?: boolean }) {
   const ref = useRef<THREE.Group>(null!)
+  const shadowChunks = useRef<{ mesh: THREE.Mesh; x: number; z: number }[]>([])
   const [merged, setMerged] = useState<THREE.Mesh[]>([])
 
   useLayoutEffect(() => {
@@ -59,7 +65,7 @@ export function StaticMerge({ children, chunkSize = CHUNK, chunkOffset = 0, cast
     root.updateMatrixWorld(true)
     const inv = root.matrixWorld.clone().invert()
     const tmp = new THREE.Matrix4()
-    const groups = new Map<string, { mat: THREE.Material; cast: boolean; geos: THREE.BufferGeometry[] }>()
+    const groups = new Map<string, { mat: THREE.Material; cast: boolean; cell: { x: number; z: number } | null; geos: THREE.BufferGeometry[] }>()
     const sources: THREE.Object3D[] = []
 
     root.traverse((o) => {
@@ -70,14 +76,17 @@ export function StaticMerge({ children, chunkSize = CHUNK, chunkOffset = 0, cast
       const center = m.geometry.boundingSphere!.center.clone().applyMatrix4(m.matrixWorld)
       // huge pieces (ground, roads) stay whole; everything else goes to its map chunk
       const big = m.geometry.boundingSphere!.radius * m.matrixWorld.getMaxScaleOnAxis() > chunkSize
-      const cell = big ? 'all' : `${Math.floor((center.x + chunkOffset) / chunkSize)},${Math.floor((center.z + chunkOffset) / chunkSize)}`
+      const cell = big ? null : {
+        x: Math.floor((center.x + chunkOffset) / chunkSize),
+        z: Math.floor((center.z + chunkOffset) / chunkSize),
+      }
       const surface = surfaceKey(m.material)
       const cast = castShadow && m.castShadow
-      const key = `${surface ?? m.material.uuid}|${cast}|${cell}`
+      const key = `${surface ?? m.material.uuid}|${cast}|${cell ? `${cell.x},${cell.z}` : 'all'}`
       let g = groups.get(key)
       if (!g) {
         const mat = surface ? surfaceMaterial(surface, m.material as THREE.MeshStandardMaterial) : m.material
-        g = { mat, cast, geos: [] }
+        g = { mat, cast, cell, geos: [] }
         groups.set(key, g)
       }
       // plain copy: RoundedBoxGeometry.clone() first builds a whole default rounded box
@@ -130,6 +139,8 @@ export function StaticMerge({ children, chunkSize = CHUNK, chunkOffset = 0, cast
       geo.computeBoundingSphere()
       const mesh = new THREE.Mesh(geo, g.mat)
       mesh.castShadow = g.cast
+      if (isTouch && boxCulling && !g.cast) mesh.intersectsFrustum = intersectsMeshBox
+      if (isTouch && g.cast && g.cell) shadowChunks.current.push({ mesh, ...g.cell })
       mesh.receiveShadow = true
       mesh.matrixAutoUpdate = false
       out.push(mesh)
@@ -159,13 +170,24 @@ export function StaticMerge({ children, chunkSize = CHUNK, chunkOffset = 0, cast
     for (const s of sources) s.matrixAutoUpdate = false
     setMerged(out)
     return () => {
+      shadowChunks.current = []
       for (const o of retired) {
         o.visible = true
         o.matrixWorldAutoUpdate = true
       }
       out.forEach((m) => m.geometry.dispose())
     }
-  }, [chunkSize, chunkOffset, castShadow])
+  }, [chunkSize, chunkOffset, castShadow, boxCulling])
+
+  useFrame(() => {
+    const pos = player.pos
+    if (!isTouch || !pos || useGame.getState().phase === 'intro') return
+    const x = Math.floor((pos.x + chunkOffset) / chunkSize)
+    const z = Math.floor((pos.z + chunkOffset) / chunkSize)
+    for (const chunk of shadowChunks.current) {
+      chunk.mesh.castShadow = Math.abs(chunk.x - x) <= 1 && Math.abs(chunk.z - z) <= 1
+    }
+  })
 
   return (
     <>

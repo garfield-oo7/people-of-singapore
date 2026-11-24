@@ -2,7 +2,8 @@
 
 import * as THREE from 'three'
 import { useLayoutEffect, useMemo, useRef, type ReactNode } from 'react'
-import { useFrame } from '@react-three/fiber'
+import { useFrame, useThree } from '@react-three/fiber'
+import { isTouch } from '../../device'
 import { C, UI } from '@/lib/palette'
 import { BASE } from '../../layout'
 import { applyGroundGrade, lights } from '../../materials'
@@ -11,6 +12,7 @@ import { Box, Cyl, LiteKit } from '../../world/kit'
 import { Portal } from '../../world/Portal'
 import { RainTree } from '../../world/Trees'
 import { StaticMerge } from '../../world/StaticMerge'
+import { intersectsMeshBins, intersectsMeshBox, triangleBinBounds } from '../../world/culling'
 import { insidePoly } from '../field'
 import { Angsana, Beacon, Bollard, CityBus, GrillTable, LampPools, Linkway, NightLights, ShutterWindow, ShophouseFacade, SignBoard, SignGlow, StoneTable, StreetLamp, StreetName, WaySign, type FacadeSpec, type ShopFront } from '../kit'
 import type { Pt } from '../osm'
@@ -261,6 +263,18 @@ function ArcadeDetail({ centre: [x,z], near, far }: { centre: Pt; near: ReactNod
 
 export function TanjongPagarWorld() {
   const city = useMemo(buildCity, [])
+  const scene = useThree((state) => state.scene)
+  const towerCulling = useMemo(() => {
+    if (!isTouch) return
+    const bins = triangleBinBounds(city.towers, 45)
+    return function (this: THREE.Mesh, frustum: THREE.Frustum | THREE.FrustumArray) {
+      if (!frustum.intersectsObject(this)) return false
+      const isShadow = scene.children.some((object) =>
+        object instanceof THREE.DirectionalLight && object.shadow.getFrustum() === frustum)
+      return !isShadow || intersectsMeshBins(this, frustum, bins)
+    }
+  }, [city, scene])
+  const boxCulling = isTouch ? intersectsMeshBox : undefined
   const m = useCityMaterials()
   const specs = useMemo(facadeSpecs, [])
   const lamps = useMemo(() => lampPoses(city.kerbLoops), [city])
@@ -279,11 +293,11 @@ export function TanjongPagarWorld() {
       <mesh geometry={city.distantRoofs} material={m.roofs} receiveShadow />
       <mesh geometry={city.walls} material={m.painted} castShadow receiveShadow />
       <mesh geometry={city.roofs} material={m.roofs} castShadow receiveShadow />
-      <mesh geometry={city.trellis} material={m.trellis} receiveShadow />
+      <mesh geometry={city.trellis} material={m.trellis} intersectsFrustum={boxCulling} receiveShadow />
       <mesh geometry={city.blocks} material={m.blocks} castShadow receiveShadow />
       <mesh geometry={city.terraces} material={m.terraces} receiveShadow />
       <mesh geometry={city.fronts} material={m.fronts} receiveShadow />
-      <mesh geometry={city.towers} material={m.towers} castShadow receiveShadow />
+      <mesh geometry={city.towers} material={m.towers} intersectsFrustum={towerCulling} castShadow receiveShadow />
       <mesh geometry={city.flats} material={m.flats} receiveShadow />
       {city.arcades.map(({ fronts, centre, facade, trim }) => (
         <ArcadeDetail key={fronts[0].b.id} centre={centre} near={
@@ -297,8 +311,8 @@ export function TanjongPagarWorld() {
             </LiteKit.Provider>
           </StaticMerge>
         } far={<>
-          <mesh geometry={facade} material={m.terraces} receiveShadow />
-          <mesh geometry={trim} material={m.flats} receiveShadow />
+          <mesh geometry={facade} material={m.terraces} intersectsFrustum={boxCulling} receiveShadow />
+          <mesh geometry={trim} material={m.flats} intersectsFrustum={boxCulling} receiveShadow />
         </>} />
       ))}
       <StaticMerge chunkSize={106} chunkOffset={53} castShadow={false}>
@@ -317,7 +331,7 @@ export function TanjongPagarWorld() {
           })}
         </LiteKit.Provider>
       </StaticMerge>
-      <StaticMerge chunkSize={106} chunkOffset={53}>
+      <StaticMerge chunkSize={106} chunkOffset={53} boxCulling>
         <LiteKit.Provider value>
           <BarbecueDiningRoom />
           {BBQ_TABLES.map(([x, z], i) => (
@@ -354,7 +368,7 @@ export function TanjongPagarWorld() {
           {ZEBRAS.map(c => <Crossing key={c.id} crossing={c} />)}
           {lamps.map((l, i) => (
             <group key={i} position={[l.x, BASE, l.z]} rotation={[0, l.yaw, 0]}>
-              <StreetLamp />
+              <StreetLamp shadow={!isTouch} />
             </group>
           ))}
           <group position={[corner[0] - 1.2, BASE, 12.5]} rotation={[0, Math.PI / 2, 0]}>

@@ -34,8 +34,8 @@ export const renderStats = {
 }
 
 /**
- * window.__budget. The game draws every display refresh (there is no frame cap), so fps reads 1000, the
- * reference sites' value for an uncapped budget, and ?budget=off changes nothing. drawn = frames rendered.
+ * window.__budget. fps reads 30 while idle and 1000 at full refresh.
+ * ?budget=off keeps full refresh. drawn counts rendered frames.
  */
 export const frameBudget = { fps: 1000, drawn: 0 }
 
@@ -226,7 +226,7 @@ function statsRows(): [string, [string, string][]][] {
     [
       'BUDGET',
       [
-        ['target', 'EVERY REFRESH (NO CAP)'],
+        ['target', frameBudget.fps === 1000 ? 'EVERY REFRESH' : `${frameBudget.fps} FPS`],
         ['frames drawn', n(frameBudget.drawn)],
       ],
     ],

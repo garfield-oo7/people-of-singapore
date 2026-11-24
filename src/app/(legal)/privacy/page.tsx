@@ -47,6 +47,10 @@ export default function Privacy() {
         else sees them, with one exception: if you report someone, the request and the latest messages are copied for the
         reviewers who look at the report. Blocks are stored so the person you blocked can’t reach you.
       </p>
+      <p>
+        Read receipts (when your app received a message and when you saw it) and typing indicators are shared with the person
+        you’re chatting with, and nobody else.
+      </p>
 
       <h2>The live city</h2>
       <p>

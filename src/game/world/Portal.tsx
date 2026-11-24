@@ -7,6 +7,7 @@ import { C } from '@/lib/palette'
 import { Box, Cyl, Sign } from './kit'
 import type { Pose } from '../districts/active'
 import { DISTRICTS } from '../districts/registry'
+import { isTouch } from '../device'
 import type { SignSpec } from '../textures'
 
 // The portal (design.md §14): clean, chunky, painted tech hardware in our
@@ -126,8 +127,8 @@ export function Portal({ pose }: { pose: Pose }) {
   return (
     <group position={[pose.x, 0.15, pose.z]} rotation={[0, pose.face, 0]}>
       {/* plinth: stepped kota-stone discs with a saffron inlay */}
-      <Cyl rt={3.4} h={0.1} p={[0, 0.05, 0]} c={C.KOTA} rough={0.7} seg={48} />
-      <Cyl rt={2.75} h={0.06} p={[0, 0.13, 0]} c={C.WALL_WHITE} rough={0.6} seg={48} />
+      <Cyl shadow={!isTouch} rt={3.4} h={0.1} p={[0, 0.05, 0]} c={C.KOTA} rough={0.7} seg={48} />
+      <Cyl shadow={!isTouch} rt={2.75} h={0.06} p={[0, 0.13, 0]} c={C.WALL_WHITE} rough={0.6} seg={48} />
       <mesh position={[0, 0.165, 0]} rotation={[-Math.PI / 2, 0, 0]}>
         <ringGeometry args={[2.55, 2.68, 64]} />
         <primitive object={stripMat} attach="material" />
@@ -139,16 +140,16 @@ export function Portal({ pose }: { pose: Pose }) {
       {/* side pillars + feet */}
       {legs.map((s) => (
         <group key={s} position={[s * 2.45, 0, 0]}>
-          <Box s={[0.9, 0.35, 1.3]} p={[0, 0.33, 0]} c={C.INTERIOR} radius={0.08} />
-          <Box s={[0.62, 4.6, 0.8]} p={[0, 2.5, 0]} c={C.WALL_WHITE} radius={0.12} />
-          <Box s={[0.66, 0.5, 0.84]} p={[0, 4.35, 0]} c="#2B2F45" radius={0.08} />
-          <Box s={[0.08, 3.2, 0.06]} p={[s * -0.33, 2.4, 0.38]} material={stripMat} radius={0.02} />
-          <Box s={[0.08, 3.2, 0.06]} p={[s * -0.33, 2.4, -0.38]} material={stripMat} radius={0.02} />
+          <Box shadow={!isTouch} s={[0.9, 0.35, 1.3]} p={[0, 0.33, 0]} c={C.INTERIOR} radius={0.08} />
+          <Box shadow={!isTouch} s={[0.62, 4.6, 0.8]} p={[0, 2.5, 0]} c={C.WALL_WHITE} radius={0.12} />
+          <Box shadow={!isTouch} s={[0.66, 0.5, 0.84]} p={[0, 4.35, 0]} c="#2B2F45" radius={0.08} />
+          <Box shadow={!isTouch} s={[0.08, 3.2, 0.06]} p={[s * -0.33, 2.4, 0.38]} material={stripMat} radius={0.02} />
+          <Box shadow={!isTouch} s={[0.08, 3.2, 0.06]} p={[s * -0.33, 2.4, -0.38]} material={stripMat} radius={0.02} />
         </group>
       ))}
 
       {/* the ring: chunky cream torus, ink inner lip, saffron light strip, four clamps */}
-      <mesh position={[0, RING_Y, 0]} castShadow>
+      <mesh position={[0, RING_Y, 0]} castShadow={!isTouch}>
         <torusGeometry args={[RING_R + 0.1, 0.3, 20, 72]} />
         <meshStandardMaterial color={C.WALL_WHITE} roughness={0.45} metalness={0.15} />
       </mesh>
@@ -164,8 +165,8 @@ export function Portal({ pose }: { pose: Pose }) {
         const a = Math.PI / 4 + (i * Math.PI) / 2
         return (
           <group key={i} position={[Math.cos(a) * (RING_R + 0.1), RING_Y + Math.sin(a) * (RING_R + 0.1), 0]} rotation={[0, 0, a]}>
-            <Box s={[0.7, 0.42, 0.85]} c="#2B2F45" radius={0.08} />
-            <Box s={[0.12, 0.44, 0.88]} p={[0.18, 0, 0]} material={stripMat} radius={0.03} />
+            <Box shadow={!isTouch} s={[0.7, 0.42, 0.85]} c="#2B2F45" radius={0.08} />
+            <Box shadow={!isTouch} s={[0.12, 0.44, 0.88]} p={[0.18, 0, 0]} material={stripMat} radius={0.03} />
           </group>
         )
       })}
@@ -181,7 +182,7 @@ export function Portal({ pose }: { pose: Pose }) {
       <pointLight ref={light} position={[0, RING_Y, 0.6]} color="#FFB45A" intensity={9} distance={11} decay={2} />
 
       {/* hand-painted sign (Chinese + English), like the street signs: where the portal goes */}
-      <Sign p={[0, RING_Y + RING_R + 0.95, 0]} w={3.6} h={0.95} spec={SIGN} frame={C.WALL_WHITE} />
+      <Sign shadow={!isTouch} p={[0, RING_Y + RING_R + 0.95, 0]} w={3.6} h={0.95} spec={SIGN} frame={C.WALL_WHITE} />
     </group>
   )
 }

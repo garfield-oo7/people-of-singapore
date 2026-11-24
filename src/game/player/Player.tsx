@@ -8,8 +8,6 @@ import { RUN, WALK } from '@shared/net/config'
 import { active, walkRectOf } from '../districts/active'
 import { useGame } from '../store'
 import { Avatar, type AvatarState } from '../characters/Avatar'
-import { ModelBoundary } from '../characters/ModelBoundary'
-import { getCharacter } from '../characters/roster'
 import { camRef, installInput, keys, look, stick } from './input'
 import { rayDistance, resolveCircle } from './collision'
 import { bodies, player, resolveBodies } from '../people/bodies'
@@ -17,6 +15,7 @@ import { routeTo } from '../nav'
 import { FLY, HOLD, REPATH, legEnd, nextStage, type Trip } from '../travel/trip'
 import { useRoute } from '../travel/route'
 import { useDirectory } from '../people/directory'
+import { profileRowLook } from '../people/profiles'
 import { stepsFor, useOnboarding } from '../onboarding'
 import { useAccess } from '../access'
 import { DraftPlate } from '../hud/DraftPlate'
@@ -82,6 +81,7 @@ export function Player() {
   // behind the gate (and the email step) and you take shape from "pick your look" onward.
   const shaping = !!me || (gateStage === 'steps' && stepsFor(gatePath)[step] !== 'email')
   const characterId = phase === 'create' && shaping ? draftCharacter : me ? me.character : 'invisible'
+  const avatarLook = phase === 'create' ? undefined : profileRowLook(me)
   const charRef = useRef(characterId)
   charRef.current = characterId
   const avatar = useRef<AvatarState>({ mode: 'idle', speed: 0, waveUntil: 0, sit: 0, seat: 0 })
@@ -488,16 +488,15 @@ export function Player() {
   return (
     <group ref={root}>
       <Suspense fallback={null}>
-        <ModelBoundary key={characterId} file={getCharacter(characterId).file}>
-          <Avatar
-            id={characterId}
-            state={avatar}
-            onStep={() => {
-              const p = st.current.pos
-              footstep(charRef.current, p.x, p.y, p.z, avatar.current.mode === 'run', true)
-            }}
-          />
-        </ModelBoundary>
+        <Avatar
+          id={characterId}
+          look={avatarLook}
+          state={avatar}
+          onStep={() => {
+            const p = st.current.pos
+            footstep(charRef.current, p.x, p.y, p.z, avatar.current.mode === 'run', true)
+          }}
+        />
       </Suspense>
       {phase === 'create' && (
         <Html position={[0, 2.2, 0]} center zIndexRange={[20, 0]} wrapperClass="np-wrap">

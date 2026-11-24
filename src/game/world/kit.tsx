@@ -82,10 +82,10 @@ export function Door({ p, r, w = 1.1, h = 2.2, c = C.WOOD, frame = C.WALL_WHITE 
 
 // ---------------------------------------------------------------------------
 
-type SignProps = { p: V3; r?: V3; w: number; h: number; spec: SignSpec; frame?: string; depth?: number }
+type SignProps = { p: V3; r?: V3; w: number; h: number; spec: SignSpec; frame?: string; depth?: number; shadow?: boolean }
 
 /** Hand-painted signboard: local script + English. */
-export function Sign({ p, r, w, h, spec, frame = C.GRILLE, depth = 0.12 }: SignProps) {
+export function Sign({ p, r, w, h, spec, frame = C.GRILLE, depth = 0.12, shadow = true }: SignProps) {
   useFontsReady()
   const material = useMemo(
     () => new THREE.MeshStandardMaterial({ map: signTexture(spec, w, h), roughness: 0.72 }),
@@ -94,7 +94,7 @@ export function Sign({ p, r, w, h, spec, frame = C.GRILLE, depth = 0.12 }: SignP
   )
   return (
     <group position={p} rotation={r}>
-      <Box s={[w + 0.14, h + 0.14, depth]} c={frame} rough={0.6} grade={false} />
+      <Box s={[w + 0.14, h + 0.14, depth]} c={frame} rough={0.6} grade={false} shadow={shadow} />
       <mesh geometry={plane(w, h)} material={material} position={[0, 0, depth / 2 + 0.006]} receiveShadow />
     </group>
   )
