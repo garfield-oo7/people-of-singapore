@@ -6,7 +6,7 @@ import { contours, islands, isCarriageway, ringArea } from '../field'
 import type { OsmBuilding, Pt } from '../osm'
 import { FACADE_BAY, TOWER_TILE } from '../textures'
 import { TP_OSM } from './osm.generated'
-import { ARC, behind, curb, lawnMargin, lawns, inStreetField, streetRect, field, GF, KOPI_OPEN, KOPITIAM, nearestRoad, PARKED, TERRACE_CARS, SHOPHOUSES, STOPS, UF, VOID_DECK, VOID_H, ZEBRAS, type Frontage } from './layout'
+import { ARC, behind, curb, lawnMargin, lawns, inStreetField, streetRect, field, GF, KERB_BEDS, KOPI_OPEN, KOPITIAM, nearestRoad, PARKED, TERRACE_CARS, SHOPHOUSES, STOPS, UF, VOID_DECK, VOID_H, ZEBRAS, type Frontage } from './layout'
 import { MODERNIST, PLAZA_DECK, rearRoofChecks, towerFinish, towerHeights, upperBridges } from './overrides'
 import { plantedTower } from './Oasia'
 import { streetBlock, towerEntrances } from './Blocks'
@@ -22,8 +22,7 @@ export type CityGeo = {
   distantWalls: THREE.BufferGeometry
   distantRoofs: THREE.BufferGeometry
   blocks: THREE.BufferGeometry
-  distantKit: THREE.BufferGeometry
-  distantTrim: THREE.BufferGeometry
+  arcades: { fronts: Frontage[]; centre: Pt; facade: THREE.BufferGeometry; trim: THREE.BufferGeometry }[]
   terraces: THREE.BufferGeometry
   walls: THREE.BufferGeometry
   /** clay tile roofs (uv in metres / 2) */
@@ -189,10 +188,41 @@ function litFaces(faces: Geo, painted: boolean) {
   return geometry
 }
 
+// The beds follow a curved kerb. Bake the concrete edging, leaves and railing
+// into the existing street mesh, including the gaps where pedestrians cross.
+function plantKerbs(g: Geo) {
+  const prism = (x: number, z: number, w: number, d: number, bottom: number, top: number, colour: string) => {
+    const ring: Pt[] = [[x-w/2,z-d/2], [x+w/2,z-d/2], [x+w/2,z+d/2], [x-w/2,z+d/2]]
+    g.color(colour)
+    walls(g, ring, BASE + bottom, () => BASE + top)
+    cap(g, ring, BASE + top)
+  }
+  for (const { x, z, rail } of KERB_BEDS) {
+    prism(x, z, 0.76, 1, 0, 0.18, C.CONCRETE_WARM)
+    prism(x, z, 0.66, 1, 0.18, 0.32, C.LEAF_DEEP)
+    for (let clump = 0; clump < 3; clump++) {
+      const cx = x + 0.12 * Math.sin(z + clump), cz = z + (clump - 1) / 3
+      for (let leaf = 0; leaf < 7; leaf++) {
+        const angle = leaf * 2.4 + z
+        const dx = Math.cos(angle), dz = Math.sin(angle)
+        const radius = 0.13 + 0.09 * (leaf % 3)
+        g.color(leaf % 3 ? C.LEAF_MID : C.LEAF_DEEP)
+        g.tri([cx - dz*0.05, BASE+0.27, cz + dx*0.05],
+          [cx + dz*0.05, BASE+0.27, cz - dx*0.05],
+          [cx + dx*radius, BASE+0.49+0.10*Math.cos(angle), cz + dz*radius], [0,1,0])
+      }
+    }
+    if (rail) {
+      prism(x + 0.32, z, 0.045, 1, 0.68, 0.73, C.RAIL_GREEN)
+      prism(x + 0.32, z + 0.44, 0.045, 0.045, 0.12, 0.71, C.RAIL_GREEN)
+    }
+  }
+}
+
 export function buildCity(): CityGeo {
   const g = { trellis: new Geo(), blocks: new Geo(), terraces: new Geo(), walls: new Geo(), roofs: new Geo(), fronts: new Geo(), towers: new Geo(), flats: new Geo() }
-  const distantKit = new Geo()
-  const distantTrim = new Geo()
+  plantKerbs(g.flats)
+  const arcadeRows = new Map<string, Frontage[]>()
   const distant = {...g, walls: new Geo(), roofs: new Geo()}
   const podium = [...PLAZA_DECK]
   g.flats.color(C.CONCRETE_WARM)
@@ -207,8 +237,20 @@ export function buildCity(): CityGeo {
       streetBlock(b, towerHeights.get(b.id) ?? b.height, g.blocks, g.flats, f)
     } else if (f) {
       shophouse(f, f.hero ? g : distant)
+      // First-floor pantiles over the west pavement, KartaView 1887779193.
+      if (b.street === 'Tanjong Pagar Road' && f.out[0]>0.5 && b.levels===2 && f.detailedKit) {
+        const p=(u:number,d:number,y:number): [number,number,number] => [f.o[0]+u*f.ux[0]+d*f.out[0],y,f.o[1]+u*f.ux[1]+d*f.out[1]]
+        g.roofs.quad(p(0,-0.04,GF+0.8),p(0,1.35,GF+0.16),p(f.width,1.35,GF+0.16),p(f.width,-0.04,GF+0.8),
+          [0,1,0],[[0,0],[0,0.76],[f.width/2,0.76],[f.width/2,0]])
+      }
       if (f.hero && !f.detailedKit) terrace(f, g.terraces, g.flats)
-      if (f.hero && f.detailedKit && b.id !== MODERNIST) terrace(f, distantKit, distantTrim)
+      if (f.hero && f.detailedKit && b.id !== MODERNIST) {
+        const midZ = f.o[1] + f.ux[1] * f.width / 2
+        const key = b.street + '/' + Math.floor(midZ / 16)
+        const row = arcadeRows.get(key)
+        if (row) row.push(f)
+        else arcadeRows.set(key, [f])
+      }
     }
     else if (b.id === 393100847) plantedTower(b,g.trellis,g.flats)
     else if (b.kind === 'pavilion') pavilion(b, g)
@@ -340,8 +382,16 @@ export function buildCity(): CityGeo {
     distantRoofs: distant.roofs.build(false),
     trellis: g.trellis.build(false),
     blocks: litFaces(g.blocks,false),
-    distantKit: litFaces(distantKit,true),
-    distantTrim: distantTrim.build(),
+    arcades: [...arcadeRows.values()].map(fronts => {
+      const facade = new Geo(), trim = new Geo()
+      const centre: [number, number] = [0, 0]
+      for (const f of fronts) {
+        terrace(f, facade, trim)
+        centre[0] += (f.o[0] + f.ux[0] * f.width / 2) / fronts.length
+        centre[1] += (f.o[1] + f.ux[1] * f.width / 2) / fronts.length
+      }
+      return { fronts, centre, facade: litFaces(facade, true), trim: trim.build() }
+    }),
     terraces: litFaces(g.terraces,true),
     walls: g.walls.build(),
     roofs: g.roofs.build(false),

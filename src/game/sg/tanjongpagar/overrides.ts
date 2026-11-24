@@ -24,6 +24,14 @@ export const eastShutters = new Map<number, string>([
   [91, C.GLASS],
 ])
 export const MODERNIST = 172814097
+export const CRAIG_CORNER = 172814173
+// These corner units open onto a different road from their postal address.
+// 43 wraps onto Cook Street (KartaView 1887720569); the long open side of
+// the kopitiam at 134 faces Craig Road (KartaView 1880927993).
+export const frontageStreet = new Map([
+  [172815268, 'Cook Street'],
+  [172814116, 'Craig Road'],
+])
 // The ochre neighbour to the left of 120 has one upper floor, Flickr 15889480478.
 export const TWO_STOREY = 172814099
 
@@ -74,6 +82,8 @@ export const towerHeights = new Map<number, number>([
 // Each pair is render and shutter paint. The white-and-green canopy is continuous
 // along the Duxton terraces; the shutters and pilaster paint change by address.
 export const extensionFinishes = new Map<number, readonly [string, string]>([
+  // 2 Craig Road, Flickr e4206c34 (2012): pale plaster, brown casements.
+  [CRAIG_CORNER, [C.WALL_WHITE, C.WOOD]],
   // Duxton Road 51–54 and 71–77, frame 1880733513.
   [172814472, [C.WALL_WHITE, C.WALL_WHITE]], [172814476, [C.WALL_WHITE, C.WALL_WHITE]],
   [172814480, [C.WALL_WHITE, C.KERB_BLACK]], [172814483, [C.WALL_WHITE, C.WOOD]],

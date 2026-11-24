@@ -135,16 +135,14 @@ const frond = palmFrond()
 export function StreetPalm() {
   return (
     <group>
-      <Box s={[0.85, 0.24, 2.2]} p={[0, 0.12, 0]} c={C.CONCRETE_WARM} />
-      <Box s={[0.72, 0.26, 2.02]} p={[0, 0.3, 0]} c={C.LEAF_DEEP} />
-      <Cyl rt={0.08} rb={0.15} h={4.25} p={[0, 2.4, 0]} c={C.CONCRETE_AGED} seg={8} />
-      <Cyl rt={0.1} h={0.8} p={[0, 4.85, 0]} c={C.LEAF_MID} seg={8} />
+      <Cyl rt={0.09} rb={0.2} h={8.0} p={[0, 4.3, 0]} c={C.CONCRETE_AGED} seg={8} />
+      <Cyl rt={0.11} h={0.95} p={[0, 8.75, 0]} c={C.LEAF_MID} seg={8} />
       {Array.from({ length: 9 }, (_, i) => (
         <mesh
           key={i}
           geometry={frond}
           material={mat(i % 3 ? C.LEAF_MID : C.LEAF_DEEP)}
-          position={[0, 5.2, 0]}
+          position={[0, 9.2, 0]}
           rotation={[0.18 * Math.sin(i), 2.4 * i, 0]}
           castShadow
           receiveShadow

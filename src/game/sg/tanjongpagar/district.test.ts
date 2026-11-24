@@ -25,6 +25,13 @@ describe('Tanjong Pagar', () => {
     expect(HEROES.length).toBeGreaterThan(30)
   })
 
+  it('puts the narrow front of 101 on Tanjong Pagar Road and keeps the kopitiam open to Craig Road', () => {
+    const front = HEROES.find(f => f.b.street === 'Tanjong Pagar Road' && f.b.no === '101')!
+    expect(front.width).toBeLessThan(6)
+    expect(front.out[0]).toBeLessThan(-0.95)
+    expect(KOPITIAM.out[1]).toBeGreaterThan(0.95)
+  })
+
   it('places both stops on their own kerb and a bench only at the heritage shelter', () => {
     const [west,east] = STOPS.map(stopPose)
     for (const p of [west,east]) {

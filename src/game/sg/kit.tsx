@@ -148,6 +148,7 @@ export type ShopFront = 'glass' | 'pintu' | 'shutter' | 'open'
 
 export type FacadeSpec = {
   late: boolean
+  squareCasements?: boolean
   canopy: boolean
   width: number
   levels: number
@@ -218,7 +219,7 @@ export function ShophouseFacade({ s }: { s: FacadeSpec }) {
     els.push(<Box key={k++} s={[W, 0.18, 0.06]} p={[W / 2, gf - 0.13, 1.03]} c={s.front === 'open' ? C.RAIL_GREEN : C.KERB_BLACK} />)
   }
   // upper floors
-  const arched = s.late || r() < 0.6
+  const arched = !s.squareCasements && (s.late || r() < 0.6)
   for (let f = 1; f < levels; f++) {
     const y0 = gf + (f - 1) * uf
     els.push(<Box key={k++} s={[W + 0.06, 0.24, 0.3]} p={[W / 2, y0 + 0.02, 0.1]} c={trim} />)

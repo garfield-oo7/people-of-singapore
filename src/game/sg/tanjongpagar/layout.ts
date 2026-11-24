@@ -6,7 +6,7 @@ import type { OsmBuilding, OsmRoad, Pt } from '../osm'
 import { TP_OSM } from './osm.generated'
 import { KOPI_STOOLS, STONE_STOOLS, stoolsAround, tableBlock } from '../furniture'
 import type { Seat } from '../../sit/seat'
-import { eastShutters, extensionFinishes, roofChecks, MODERNIST, MODERNIST_HEIGHT, PLAZA_DECK, TWO_STOREY, westFinishes } from './overrides'
+import { eastShutters, extensionFinishes, frontageStreet, roofChecks, MODERNIST, MODERNIST_HEIGHT, PLAZA_DECK, TWO_STOREY, westFinishes } from './overrides'
 import { SG } from '../palette'
 
 // Tanjong Pagar Road between bus stops 05421 and 05429, from the Duxton Road back lane to the
@@ -122,7 +122,7 @@ export const inWindow = (x: number, z: number, pad = 0) => inWalk('tanjongpagar'
 
 function frontage(b: OsmBuilding): Frontage {
   const p = b.poly
-  const street = b.id === 172815268 ? 'Cook Street' : b.street // no. 43 wraps the Cook Street corner
+  const street = frontageStreet.get(b.id) ?? b.street
   const named = street ? roadsByName.get(street) ?? [] : []
   let best = -Infinity
   let bi = 0
@@ -136,11 +136,9 @@ function frontage(b: OsmBuilding): Frontage {
     const mx = (ax + bx) / 2 + ox * 3
     const mz = (az + bz) / 2 + oz * 3
     const onStreet = curb(mx, mz) < 3 ? 1 : 0.15
-    const own = named.some((r) => distToRoad(mx, mz, r) < r.width / 2 + 9) ? 2.5 : 1
-    const addressed = b.id === 172815268 || b.street === 'Duxton Hill' || b.street === 'Craig Road' || b.street === 'Duxton Road' || b.street === 'Tras Street' || b.street === 'Tanjong Pagar Road' && (Number(b.no) < 75 || Number(b.no) > 134)
-    const score = addressed && named.length
+    const score = named.length
       ? -Math.min(...named.map((r) => distToRoad(mx, mz, r)))
-      : len * onStreet * own
+      : len * onStreet
     if (score > best) (best = score), (bi = i)
   }
   const a = p[bi]
@@ -155,8 +153,8 @@ function frontage(b: OsmBuilding): Frontage {
   const h = hash(b.id)
   const finish = westFinishes.get(b.id) ?? extensionFinishes.get(b.id)
   const no = Number(b.no)
-  const detailedKit = b.street === 'Tanjong Pagar Road' && ([83,85,116,118,120,134].includes(no))
-    || b.street === 'Craig Road' && no === 2
+  const detailedKit = b.street === 'Tanjong Pagar Road' && (mid[1] >= -78 && mid[1] <= 34)
+    || b.street === 'Craig Road' && no <= 8
   const checkedRoof = roofChecks.get(b.id)
   const east = b.street === 'Tanjong Pagar Road' && out[0] < -0.5
   return {
@@ -450,8 +448,17 @@ for (const u of [-2.3,0,2.3]) shelterBox(u,1.5,0.09,0.7)
 const eastPole = stopPose(STOPS[1])
 box(eastPole.x, eastPole.z, 0.07, 0.07, 3.2)
 
-export const PALMS: Pt[] = [-51,-37,-18,-11,-4,4].map(z => [kerbsAt(z)[0]-0.65,z])
-for (const [x,z] of PALMS) box(x,z,0.42,1.1,BASE+0.43)
+export const PALMS: Pt[] = [-62,-56,-50,-38,-19,-13,-7,-1,5].map(z => [kerbsAt(z)[0]-0.65,z])
+// KartaView 1887779193. Leave breaks beside the stops, crossing and junction.
+export const KERB_BEDS = [
+  ...[[-63,-48],[-41,-35],[-20,-7],[-3,6]].map(([a,b]) => ({a,b,side:0})),
+  ...[[-54,-34],[-24,-16]].map(([a,b]) => ({a,b,side:1})),
+].flatMap(({a,b,side}) => Array.from({length:b-a}, (_,i) => {
+  const z = a+i+0.5
+  const x = kerbsAt(z)[side]+(side ? 0.6 : -0.65)
+  box(x,z,0.38,0.5,BASE+0.5)
+  return {x,z,rail:side===0}
+}))
 
 // Parallel parking on the east kerb. Leave the bus stop and the junction clear.
 export const PARKED = [-48,-41,-33].map(z => {

@@ -7,12 +7,12 @@ import { C, UI } from '@/lib/palette'
 import { BASE } from '../../layout'
 import { applyGroundGrade, lights } from '../../materials'
 import { asphaltTex, grassTex, paverTex, repeated, roofTileTex } from '../../textures'
-import { Box, LiteKit } from '../../world/kit'
+import { Box, Cyl, LiteKit } from '../../world/kit'
 import { Portal } from '../../world/Portal'
 import { RainTree } from '../../world/Trees'
 import { StaticMerge } from '../../world/StaticMerge'
 import { insidePoly } from '../field'
-import { Angsana, Beacon, Bollard, CityBus, KopiTable, LampPools, Linkway, NightLights, ShophouseFacade, SignBoard, SignGlow, StoneTable, StreetLamp, StreetName, WaySign, type FacadeSpec, type ShopFront } from '../kit'
+import { Angsana, Beacon, Bollard, CityBus, KopiTable, LampPools, Linkway, NightLights, ShutterWindow, ShophouseFacade, SignBoard, SignGlow, StoneTable, StreetLamp, StreetName, WaySign, type FacadeSpec, type ShopFront } from '../kit'
 import type { Pt } from '../osm'
 import { facadeTex, grateTex, towerTex, type SgSign } from '../textures'
 import { trellisTexture } from './Oasia'
@@ -23,7 +23,7 @@ import { Mural } from './Mural'
 import { TP_OSM } from './osm.generated'
 import { ARC, BUS, TP_SEATS, PARK_TREES, streetRect, GF, HEROES, KOPI_COUNTERS, KOPI_GABLE, KOPI_OPEN, KOPI_TABLES, KOPITIAM, MRT_SIGN, PALMS, PARKED, TERRACE_CARS, PODIUM_PIERS, STONE_TABLES, STOPS, stopPose, inWindow, TP_PORTAL, UF, VOID_COLUMNS, VOID_CORE, VOID_H, ZEBRAS, curb, kerbsAt, type Frontage } from './layout'
 import { HeritageShelter, ModernistFront, ParkedCar, ParkTree, StopPole, StreetPalm } from './Street'
-import { MODERNIST } from './overrides'
+import { CRAIG_CORNER, MODERNIST } from './overrides'
 import { DebugCam } from '../DebugCam'
 import { SG } from '../palette'
 
@@ -69,6 +69,7 @@ function facadeSpecs(): Map<Frontage, FacadeSpec> {
     const sign = kopi ? KOPI_SIGN : i % 3 === 2 ? null : SHOP_SIGNS[n++ % SHOP_SIGNS.length]
     out.set(f, {
       width: f.width,
+      squareCasements: f.b.id === CRAIG_CORNER,
       late: f.b.street === 'Tanjong Pagar Road' && f.out[0] < -0.5,
       canopy: kopi || (f.b.street === 'Tanjong Pagar Road' && [112,114,116,118].includes(Number(f.b.no))),
       levels: f.b.levels,
@@ -78,7 +79,7 @@ function facadeSpecs(): Map<Frontage, FacadeSpec> {
       wall: f.wall,
       trim: f.trim,
       shutter: f.shutter,
-      front: kopi ? 'open' : FRONTS[f.seed % FRONTS.length],
+      front: kopi || f.b.id === CRAIG_CORNER ? 'open' : FRONTS[f.seed % FRONTS.length],
       sign,
       seed: f.seed,
     })
@@ -237,19 +238,58 @@ function Drains({ loops }: { loops: Pt[][] }) {
   )
 }
 
-/** The six modelled arcade fronts occupy the middle of the district. From the
- * outer streets they use the same painted bays as the surrounding terraces. */
-function ArcadeDetail({near, far}: {near:ReactNode; far:ReactNode}) {
+/** 2 Craig Road in the 2012 street photograph. The exposed return follows the alley. */
+function CraigCorner({ f }: { f: Frontage }) {
+  const a = f.b.poly.at(-1)!, b = f.b.poly[0]
+  const dx = b[0] - a[0], dz = b[1] - a[1]
+  const upper = GF + 1.65
+  return <>
+    <group position={[a[0], 0, a[1]]} rotation={[0, Math.atan2(-dz, dx), 0]}>
+      {[4, 11, 16].map(u => (
+        <group key={u} position={[u, 0, -0.05]}>
+          <group rotation={[0, Math.PI, 0]}>
+            <ShutterWindow p={[0, upper, 0.06]} color={C.WOOD} frame={C.CONCRETE_AGED} closed w={1.05} h={1.9} />
+            {u === 16 &&
+              <ShutterWindow p={[0, upper + UF, 0.06]} color={C.WOOD} frame={C.CONCRETE_AGED} closed w={1.05} h={1.9} />}
+          </group>
+          <>
+            <Box s={[2.5, 2.8, 0.07]} p={[0, 1.6, 0]} c={C.CONCRETE_AGED} />
+            <Box s={[0.34, GF, 0.21]} p={[1.32, GF / 2, 0]} c={C.WALL_MINT} />
+          </>
+        </group>
+      ))}
+    </group>
+    <group position={[f.o[0], 0, f.o[1]]} rotation={[0, f.yaw, 0]}>
+      <Box s={[f.width - 0.6, 2.75, 0.08]} p={[f.width / 2, 1.56, -ARC + 0.055]} c={C.WOOD} />
+      <Box s={[f.width - 1.4, 2.3, 0.08]} p={[f.width / 2, 1.36, -ARC + 0.12]} c={UI.INK_SOFT} />
+      {[0.28, f.width - 0.28].map(x =>
+        <Box key={x} s={[0.52, GF - 0.5, 0.52]} p={[x, (GF - 0.5) / 2, -0.28]} c={C.WALL_MINT} />)}
+      <group position={[0, GF - 0.16, 0.44]} rotation={[0.23, 0, 0]}>
+        <Box s={[f.width, 0.13, 1.06]} p={[f.width / 2, 0, 0]} c={C.RAIL_GREEN} />
+        {Array.from({ length: Math.floor(f.width / 0.22) }, (_, i) =>
+          <Cyl key={i} rt={0.075} h={1.08} p={[(i + 0.5) * 0.22, 0.05, 0]} r={[Math.PI / 2, 0, 0]} c={C.RAIL_GREEN} seg={6} />)}
+      </group>
+    </group>
+  </>
+}
+
+/** Switch each short row independently as the pedestrian moves down the pavement. */
+function ArcadeDetail({ centre: [x,z], near, far }: { centre: Pt; near: ReactNode; far: ReactNode }) {
   const lod = useRef<THREE.LOD>(null!)
   const street = useRef<THREE.Group>(null!)
-  const skyline = useRef<THREE.Group>(null!)
-  useLayoutEffect(()=>{
-    const object=lod.current
-    object.addLevel(street.current,0)
-    object.addLevel(skyline.current,110,0.08)
-    return ()=>{object.levels.length=0}
-  },[])
-  return <lOD ref={lod}><group ref={street}>{near}</group><group ref={skyline}>{far}</group></lOD>
+  const distant = useRef<THREE.Group>(null!)
+  useLayoutEffect(() => {
+    const object = lod.current
+    object.addLevel(street.current, 0)
+    object.addLevel(distant.current, 21, 0.08)
+    return () => { object.levels.length = 0 }
+  }, [])
+  return (
+    <lOD ref={lod} position={[x,0,z]}>
+      <group ref={street} position={[-x,0,-z]}>{near}</group>
+      <group ref={distant} position={[-x,0,-z]}>{far}</group>
+    </lOD>
+  )
 }
 
 export function TanjongPagarWorld() {
@@ -278,22 +318,25 @@ export function TanjongPagarWorld() {
       <mesh geometry={city.fronts} material={m.fronts} receiveShadow />
       <mesh geometry={city.towers} material={m.towers} castShadow receiveShadow />
       <mesh geometry={city.flats} material={m.flats} receiveShadow />
-      <ArcadeDetail near={
-        <StaticMerge chunkSize={106} chunkOffset={53} castShadow={false}>
-          <LiteKit.Provider value>
-            {HEROES.filter(f=>f.detailedKit && f.b.id!==MODERNIST).map(f=>
-              <group key={f.b.id} position={[f.o[0],0,f.o[1]]} rotation={[0,f.yaw,0]}>
-                <ShophouseFacade s={specs.get(f)!}/>
-              </group>
-            )}
-          </LiteKit.Provider>
-        </StaticMerge>
-      } far={<>
-        <mesh geometry={city.distantKit} material={m.terraces} receiveShadow />
-        <mesh geometry={city.distantTrim} material={m.flats} receiveShadow />
-      </>}/>
+      {city.arcades.map(({ fronts, centre, facade, trim }) => (
+        <ArcadeDetail key={fronts[0].b.id} centre={centre} near={
+          <StaticMerge chunkSize={106} chunkOffset={53} castShadow={false}>
+            <LiteKit.Provider value>
+              {fronts.map(f => (
+                <group key={f.b.id} position={[f.o[0],0,f.o[1]]} rotation={[0,f.yaw,0]}>
+                  <ShophouseFacade s={specs.get(f)!} />
+                </group>
+              ))}
+            </LiteKit.Provider>
+          </StaticMerge>
+        } far={<>
+          <mesh geometry={facade} material={m.terraces} receiveShadow />
+          <mesh geometry={trim} material={m.flats} receiveShadow />
+        </>} />
+      ))}
       <StaticMerge chunkSize={106} chunkOffset={53} castShadow={false}>
         <LiteKit.Provider value>
+          {HEROES.filter(f => f.b.id === CRAIG_CORNER).map(f => <CraigCorner key={f.b.id} f={f} />)}
           {HEROES.filter(f=>f.b.id===MODERNIST).map(f=>
             <group key={f.b.id} position={[f.o[0],0,f.o[1]]} rotation={[0,f.yaw,0]}><ModernistFront f={f}/></group>
           )}

@@ -2,7 +2,7 @@ import { inWalk } from '../../shared/net/config'
 import { active, getDistrict, walkRectOf, type DistrictDef } from './districts/active'
 import type { DistrictId } from './districts/registry'
 
-// Walkability grid + A* over the district, for "take me to them".
+// Shared pedestrian grid for map destinations, trips and wanderers.
 
 export const NAV_CELL = 0.75
 const INFLATE = 0.45
@@ -141,7 +141,74 @@ export function approach(district: DistrictId, x: number, z: number): readonly [
 /** The map and walk-to controls offer a destination exactly when it has a public approach. */
 export const reachable = (district: DistrictId, x: number, z: number) => approach(district, x, z) !== null
 
-/** Grid A* (8-way, no corner cutting) + line-of-sight smoothing. Returns world XZ waypoints. */
+// Precompute the four legal walking steps per public cell. Padding the neighbour
+// table with zero lets the breadth-first search handle boundaries without division.
+type SearchGrid = {
+  steps: Int32Array
+  queue: Int32Array
+  parent: Int32Array
+  region: Uint16Array
+  links: Set<number>[]
+  via: Int32Array
+  corridor: Uint8Array
+}
+const searches = new WeakMap<Grid, SearchGrid>()
+function searchGrid(g: Grid) {
+  let scratch = searches.get(g)
+  if (scratch) return scratch
+  const size = g.cells.length
+  const steps = new Int32Array(size * 4)
+  for (let i = 0; i < size; i++) {
+    if (g.cells[i] !== OPEN) continue
+    const x = i % g.cols
+    const j = i * 4
+    if (x && g.cells[i - 1] === OPEN) steps[j] = i
+    if (x + 1 < g.cols && g.cells[i + 1] === OPEN) steps[j + 1] = i + 2
+    if (g.cells[i - g.cols] === OPEN) steps[j + 2] = i - g.cols + 1
+    if (g.cells[i + g.cols] === OPEN) steps[j + 3] = i + g.cols + 1
+  }
+  // A region is one connected part of a 16-cell tile. Separate parts of the
+  // same tile stay separate even when their bounding boxes touch.
+  const queue = new Int32Array(size)
+  const region = new Uint16Array(size)
+  const links: Set<number>[] = [new Set()]
+  const tileCols = Math.ceil(g.cols / 16)
+  const tile = (i: number) => Math.floor(i % g.cols / 16) + tileCols * Math.floor(i / g.cols / 16)
+  for (let i = 0; i < size; i++) {
+    if (g.cells[i] !== OPEN || region[i]) continue
+    const id = links.length
+    links.push(new Set())
+    const tileId = tile(i)
+    queue[0] = i
+    region[i] = id
+    let tail = 1
+    for (let head = 0; head < tail; head++) {
+      const first = queue[head] * 4
+      for (let k = first; k < first + 4; k++) {
+        const cell = steps[k] - 1
+        if (cell < 0) continue
+        if (tile(cell) === tileId) {
+          if (region[cell]) continue
+          region[cell] = id
+          queue[tail++] = cell
+        } else if (region[cell]) {
+          links[id].add(region[cell])
+          links[region[cell]].add(id)
+        }
+      }
+    }
+  }
+  scratch = { steps, queue, parent: new Int32Array(size + 1), region, links, via: new Int32Array(links.length), corridor: new Uint8Array(links.length) }
+  searches.set(g, scratch)
+  return scratch
+}
+
+/** Build walking data while the district scene mounts, before its first trip. */
+export function prepareWalking(district: DistrictId) {
+  searchGrid(gridOf(getDistrict(district)))
+}
+
+/** Cardinal grid path through connected regions, smoothed into clear walking segments. */
 export function findPath(fx: number, fz: number, tx: number, tz: number): [number, number][] | null {
   const g = gridOf(active.def)
   const N = g.cols
@@ -150,86 +217,70 @@ export function findPath(fx: number, fz: number, tx: number, tz: number): [numbe
   if (!s || !e) return null
   const start = s[1] * N + s[0]
   const goal = e[1] * N + e[0]
-
-  const gScore = new Float32Array(g.cells.length).fill(Infinity)
-  const came = new Int32Array(g.cells.length).fill(-1)
-  const closed = new Uint8Array(g.cells.length)
-  const heap: [number, number][] = [] // [f, idx]
-  const push = (f: number, idx: number) => {
-    heap.push([f, idx])
-    let c = heap.length - 1
-    while (c > 0) {
-      const p = (c - 1) >> 1
-      if (heap[p][0] <= heap[c][0]) break
-      ;[heap[p], heap[c]] = [heap[c], heap[p]]
-      c = p
+  const { steps, queue, parent, region, links, via, corridor } = searchGrid(g)
+  // Plan the street corridor first, then search its actual walking cells.
+  const firstRegion = region[start], lastRegion = region[goal]
+  via.fill(0)
+  queue[0] = firstRegion
+  via[firstRegion] = -1
+  let regionTail = 1
+  for (let head = 0; head < regionTail && !via[lastRegion]; head++) {
+    const here = queue[head]
+    for (const next of links[here]) {
+      if (via[next]) continue
+      via[next] = here
+      queue[regionTail++] = next
     }
   }
-  const pop = () => {
-    const top = heap[0]
-    const last = heap.pop()!
-    if (heap.length) {
-      heap[0] = last
-      let c = 0
-      for (;;) {
-        const l = c * 2 + 1
-        const r = l + 1
-        let m = c
-        if (l < heap.length && heap[l][0] < heap[m][0]) m = l
-        if (r < heap.length && heap[r][0] < heap[m][0]) m = r
-        if (m === c) break
-        ;[heap[m], heap[c]] = [heap[c], heap[m]]
-        c = m
-      }
+  if (!via[lastRegion]) return null
+  corridor.fill(0)
+  for (let i = lastRegion; i > 0; i = via[i]) corridor[i] = 1
+  parent.fill(0)
+  parent[start + 1] = -1
+  parent[0] = -1
+  queue[0] = start + 1
+  let tail = 1
+  for (let head = 0; head < tail && !parent[goal + 1]; head++) {
+    const here = queue[head]
+    const first = (here - 1) * 4
+    for (let k = first; k < first + 4; k++) {
+      const next = steps[k]
+      if (parent[next] || !corridor[region[next - 1]]) continue
+      parent[next] = here
+      queue[tail++] = next
     }
-    return top
   }
-  const h = (idx: number) => {
-    const dx = Math.abs((idx % N) - e[0])
-    const dz = Math.abs(Math.floor(idx / N) - e[1])
-    return Math.max(dx, dz) + (Math.SQRT2 - 1) * Math.min(dx, dz)
+  if (!parent[goal + 1]) return null
+
+  // The search queue is free. Reuse it for the path, ordered from goal to start.
+  let last = -1
+  for (let c = goal; c >= 0; c = parent[c + 1] - 1) queue[++last] = c
+  let ax = fx, az = fz
+  const out: [number, number][] = [[ax, az]]
+  const visible = (index: number) => {
+    const cell = queue[last - index]
+    return lineOfSight(g, ax, az,
+      Math.min(g.maxX, g.x + (cell % N + 0.5) * NAV_CELL),
+      Math.min(g.maxZ, g.z + (Math.floor(cell / N) + 0.5) * NAV_CELL))
   }
-
-  gScore[start] = 0
-  push(h(start), start)
-  while (heap.length) {
-    const [, cur] = pop()
-    if (cur === goal) break
-    if (closed[cur]) continue
-    closed[cur] = 1
-    const ci = cur % N
-    const cj = Math.floor(cur / N)
-    for (let dj = -1; dj <= 1; dj++)
-      for (let di = -1; di <= 1; di++) {
-        if (!di && !dj) continue
-        const ni = ci + di
-        const nj = cj + dj
-        if (!free(g, ni, nj)) continue
-        if (di && dj && (!free(g, ci + di, cj) || !free(g, ci, cj + dj))) continue
-        const n = nj * N + ni
-        const cost = gScore[cur] + (di && dj ? Math.SQRT2 : 1)
-        if (cost < gScore[n]) {
-          gScore[n] = cost
-          came[n] = cur
-          push(cost + h(n), n)
-        }
-      }
-  }
-  if (came[goal] === -1 && goal !== start) return null
-
-  const raw: [number, number][] = []
-  for (let c = goal; c !== -1; c = came[c])
-    raw.push(center(g, c % N, Math.floor(c / N)))
-  raw.reverse()
-  raw[0] = [fx, fz]
-
-  // string-pull: keep only the corners we actually need
-  const out: [number, number][] = [raw[0]]
-  let a = 0
-  while (a < raw.length - 1) {
-    let b = raw.length - 1
-    while (b > a + 1 && !lineOfSight(g, raw[a][0], raw[a][1], raw[b][0], raw[b][1])) b--
-    out.push(raw[b])
+  for (let a = 0; a < last;) {
+    // Find a clear segment by doubling, then refine the first blocked span.
+    let b = a + 1
+    let limit = Math.min(last, a + 2)
+    while (b < limit && visible(limit)) {
+      b = limit
+      limit = Math.min(last, a + 2 * (b - a))
+    }
+    while (limit - b > 1) {
+      const mid = (limit + b) >>> 1
+      if (visible(mid)) b = mid
+      else limit = mid
+    }
+    const cell = queue[last - b]
+    const waypoint = center(g, cell % N, Math.floor(cell / N))
+    out.push(waypoint)
+    ax = waypoint[0]
+    az = waypoint[1]
     a = b
   }
   return out
