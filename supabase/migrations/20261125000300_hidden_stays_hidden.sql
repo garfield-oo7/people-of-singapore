@@ -138,7 +138,9 @@ end $$;
 
 -- ---------------------------------------------------------------------------
 -- g06: an invite approves a waiting or turned-down person, never a hidden one. The caller's own profile row is
--- locked first, so an admin's hide and a redeem cannot interleave. Was 20261003193100_access.sql.
+-- locked first, so an admin's hide and a redeem cannot interleave. The body is
+-- 20261125000100_goal.sql's (parity U3: the goal travels with the profile) with only the hidden guard added, so
+-- this file keeps U3's goal whichever branch merges first.
 -- ---------------------------------------------------------------------------
 
 create or replace function public.redeem_invite(p_code text, p_profile jsonb) returns jsonb
@@ -148,6 +150,10 @@ declare
   r public.invites;
   st text;
   mine text;
+  -- the whitespace String.trim() removes
+  ws constant text := E' \t\n\r\f\u000b\u00a0\u1680\u2000\u2001\u2002\u2003\u2004\u2005\u2006\u2007\u2008\u2009\u200a\u2028\u2029\u202f\u205f\u3000\ufeff';
+  g_text text;
+  g_emoji text;
 begin
   if uid is null then
     return jsonb_build_object('ok', false, 'state', 'signed_out');
@@ -164,9 +170,17 @@ begin
     return jsonb_build_object('ok', false, 'state', st);
   end if;
 
+  g_text := case when jsonb_typeof(p_profile -> 'note_text') = 'string' then p_profile ->> 'note_text' end;
+  g_text := nullif(btrim(left(btrim(coalesce(g_text, ''), ws), 100), ws), '');
+  g_emoji := case when jsonb_typeof(p_profile -> 'note_emoji') = 'string' then p_profile ->> 'note_emoji' end;
+  g_emoji := nullif(btrim(coalesce(g_emoji, ''), ws), '');
+  if g_text is null or char_length(g_emoji) > 16 then
+    g_emoji := null;
+  end if;
+
   insert into public.profiles as p (
     id, name, role, company, location, building, previously, open_to_work, skills,
-    portfolio, linkedin, x, character, spot, status, invited_by
+    portfolio, linkedin, x, character, spot, status, invited_by, note_text, note_emoji
   ) values (
     uid,
     p_profile ->> 'name',
@@ -183,7 +197,9 @@ begin
     coalesce(nullif(p_profile ->> 'character', ''), 'designer'),
     coalesce(nullif(p_profile ->> 'spot', ''), 'junction'),
     'approved',
-    r.owner
+    r.owner,
+    g_text,
+    g_emoji
   )
   on conflict (id) do update set
     name = excluded.name, role = excluded.role, company = excluded.company,
@@ -191,7 +207,10 @@ begin
     open_to_work = excluded.open_to_work, skills = excluded.skills, portfolio = excluded.portfolio,
     linkedin = excluded.linkedin, x = excluded.x, character = excluded.character, spot = excluded.spot,
     -- an invite approves an application that was waiting (or turned down) too
-    status = 'approved', invited_by = excluded.invited_by;
+    status = 'approved', invited_by = excluded.invited_by,
+    note_text = case when excluded.note_text is null then p.note_text else excluded.note_text end,
+    note_emoji = case when excluded.note_text is null then p.note_emoji else excluded.note_emoji end,
+    note_expires_at = case when excluded.note_text is null then p.note_expires_at end;
 
   update public.invites set state = 'used', used_by = uid, used_at = now() where code = r.code;
 
