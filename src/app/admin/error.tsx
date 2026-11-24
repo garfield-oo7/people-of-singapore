@@ -4,7 +4,7 @@ import { useEffect } from 'react'
 
 // One bad row must never leave the reviewers with a blank page (security audit 2026-11-24, g01): if the review
 // page throws while rendering, say so and offer a retry instead.
-export default function AdminError({ error, retry }: { error: Error & { digest?: string }; retry: () => void }) {
+export default function AdminError({ error, retry }: { error: unknown; retry: () => void }) {
   useEffect(() => {
     console.error('[admin] render failed', error)
   }, [error])
