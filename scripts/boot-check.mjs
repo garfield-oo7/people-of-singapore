@@ -2,7 +2,8 @@
 // Proves the graphics check and the diagnostics in a real browser (hud/BootCheck.tsx, hud/FrameGraph.tsx):
 //   software  SwiftShader with nothing remembered: the warning card over the still, steps, ENTER ANYWAY, RELOAD,
 //             legal links; ENTER ANYWAY opens the title; after a reload the city opens with no card
-//   none      WebGL switched off (--disable-3d-apis): the can't-draw card with RELOAD only, and no three.js loaded
+//   none      WebGL switched off (--disable-3d-apis): the can't-draw card with RELOAD only, and no three.js loaded;
+//             ?software doesn't change that
 //   phone     390×844 touch: the card fits, the legal links clear the EARLY ACCESS tag, a tap enters; then 844×390
 //   debug     ?debug: counters on window.__renderStats and __budget, STATS folded by default, opened and folded
 //             again across reloads while the counters keep running; ?perf hooks on localhost, none without it in production
@@ -116,6 +117,12 @@ await withBrowser(['--disable-3d-apis'], async (browser) => {
   const bodies = await Promise.all(scripts.map((r) => r.text().catch(() => '')))
   check(!bodies.some((b) => b.includes('WebGLRenderer')), 'none: three.js was never downloaded', scripts.length)
   await shot(page, 'none-card')
+
+  await page.goto(`${base}/?software`, { waitUntil: 'load', timeout: TIMEOUT })
+  await page.waitForSelector('.boot-still', { timeout: TIMEOUT })
+  check((await text(page, '.still-k')) === 'THIS BROWSER CAN’T DRAW 3D', 'none + ?software: still the can’t-draw card')
+  check((await page.locator('button', { hasText: 'ENTER ANYWAY' }).count()) === 0, 'none + ?software: no ENTER ANYWAY')
+  await shot(page, 'none-software-flag')
   await page.close()
 })
 

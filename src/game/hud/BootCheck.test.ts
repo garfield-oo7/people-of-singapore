@@ -13,9 +13,13 @@ describe('bootFor', () => {
     expect(bootFor('none', false, false)).toBe('none')
     expect(bootFor('none', true, false)).toBe('none')
   })
-  it('?software shows the warning on any machine, remembered or not', () => {
+  it('?software shows the warning on any machine that can draw, remembered or not', () => {
     expect(bootFor('ok', true, true)).toBe('software')
     expect(bootFor('software', true, true)).toBe('software')
+  })
+  it('?software never offers ENTER ANYWAY without WebGL 2', () => {
+    expect(bootFor('none', false, true)).toBe('none')
+    expect(bootFor('none', true, true)).toBe('none')
   })
 })
 

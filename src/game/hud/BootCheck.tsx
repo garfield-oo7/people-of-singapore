@@ -35,8 +35,12 @@ export function probeGraphics(): Graphics {
   }
 }
 
-/** ?software shows the warning on any machine (and ignores a remembered ENTER ANYWAY), to see the card. */
+/**
+ * ?software shows the warning on any machine that can draw (and ignores a remembered ENTER ANYWAY), to see the
+ * card. No WebGL 2 always wins: ENTER ANYWAY there would mount a game that can't start.
+ */
 export function bootFor(graphics: Graphics, rememberedOk: boolean, forced: boolean): Boot {
+  if (graphics === 'none') return 'none'
   if (forced) return 'software'
   if (graphics === 'ok' || (graphics === 'software' && rememberedOk)) return 'game'
   return graphics
