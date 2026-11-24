@@ -11,17 +11,21 @@ export function harness(db) {
   let checks = 0;
   const failures = [];
 
+  // the role, JWT claims and Realtime topic a real caller's transaction carries
+  async function enter(tx, who, topic) {
+    if (who === 'postgres') return;
+    const role = typeof who === 'string' ? who : 'authenticated';
+    const claims = role === 'authenticated' ? { sub: who.id, role, email: who.email } : { role };
+    await tx.query(`select set_config('request.jwt.claims', $1, true), set_config('realtime.topic', $2, true)`, [
+      JSON.stringify(claims),
+      topic,
+    ]);
+    await tx.exec(`set local role ${role}`);
+  }
+
   async function as(who, text, params = [], { topic = '' } = {}) {
     return db.transaction(async (tx) => {
-      if (who !== 'postgres') {
-        const role = typeof who === 'string' ? who : 'authenticated';
-        const claims = role === 'authenticated' ? { sub: who.id, role, email: who.email } : { role };
-        await tx.query(`select set_config('request.jwt.claims', $1, true), set_config('realtime.topic', $2, true)`, [
-          JSON.stringify(claims),
-          topic,
-        ]);
-        await tx.exec(`set local role ${role}`);
-      }
+      await enter(tx, who, topic);
       return (await tx.query(text, params)).rows;
     });
   }
@@ -60,7 +64,26 @@ export function harness(db) {
 
     // Broadcasts recorded by the realtime.send stand-in for one topic, oldest first.
     async broadcasts(topic) {
-      return t.sql(`select event, payload from realtime.messages where topic = $1 order by id`, [topic]);
+      return t.sql(`select event, payload, private from realtime.messages where topic = $1 order by id`, [topic]);
+    },
+
+    // May this caller join a private channel on this topic? Supabase Realtime's join check: inside one
+    // transaction it writes a probe message for the topic, reads that one row back by id as the caller, and
+    // rolls back. Existing rows play no part.
+    async canJoin(who, topic) {
+      let visible = false;
+      await db.transaction(async (tx) => {
+        const [probe] = (
+          await tx.query(
+            `insert into realtime.messages (topic, extension, event, private) values ($1, 'broadcast', 'join-probe', true) returning id`,
+            [topic],
+          )
+        ).rows;
+        await enter(tx, who, topic);
+        visible = (await tx.query(`select id from realtime.messages where id = $1`, [probe.id])).rows.length === 1;
+        await tx.rollback();
+      });
+      return visible;
     },
 
     ok(cond, what) {

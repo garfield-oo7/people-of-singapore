@@ -42,6 +42,9 @@ expect_failure "realtime topic policy opened"
 echo 'create or replace function public.notify_user(p_user uuid, p_event text, p_payload jsonb) returns void language sql as $$ select $$;' > "$NEW"
 expect_failure "broadcasts silently dropped"
 
+echo 'create or replace function public.notify_user(p_user uuid, p_event text, p_payload jsonb) returns void language plpgsql security definer set search_path = public as $$ begin perform realtime.send(p_payload, p_event, '"'"'user:'"'"' || p_user::text, false); end $$;' > "$NEW"
+expect_failure "broadcasts sent public"
+
 echo "export default async (t) => t.eq(1 + 1, 3, 'a deliberately failing assertion');" > "$ASSERT"
 expect_failure "a failing assertion"
 
