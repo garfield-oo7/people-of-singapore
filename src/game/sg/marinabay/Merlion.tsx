@@ -96,8 +96,8 @@ function Floodlight() {
 
 type Props = { position: V; facing: number; scale?: number; spout?: boolean; cub?: boolean }
 
-const statueFile = '/models/merlion.glb'
-const cubFile = '/models/merlion-cub.glb'
+export const statueFile = '/models/merlion.glb'
+export const cubFile = '/models/merlion-cub.glb'
 
 export function Merlion({ position, facing, scale = 1, spout = true, cub = false }: Props) {
   const { scene } = useGLTF(cub ? cubFile : statueFile, false, true)

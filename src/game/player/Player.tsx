@@ -8,6 +8,8 @@ import { RUN, WALK } from '@shared/net/config'
 import { active, walkRectOf } from '../districts/active'
 import { useGame } from '../store'
 import { Avatar, type AvatarState } from '../characters/Avatar'
+import { ModelBoundary } from '../characters/ModelBoundary'
+import { getCharacter } from '../characters/roster'
 import { camRef, installInput, keys, look, stick } from './input'
 import { rayDistance, resolveCircle } from './collision'
 import { bodies, player, resolveBodies } from '../people/bodies'
@@ -486,15 +488,16 @@ export function Player() {
   return (
     <group ref={root}>
       <Suspense fallback={null}>
-        <Avatar
-          key={characterId}
-          id={characterId}
-          state={avatar}
-          onStep={() => {
-            const p = st.current.pos
-            footstep(charRef.current, p.x, p.y, p.z, avatar.current.mode === 'run', true)
-          }}
-        />
+        <ModelBoundary key={characterId} file={getCharacter(characterId).file}>
+          <Avatar
+            id={characterId}
+            state={avatar}
+            onStep={() => {
+              const p = st.current.pos
+              footstep(charRef.current, p.x, p.y, p.z, avatar.current.mode === 'run', true)
+            }}
+          />
+        </ModelBoundary>
       </Suspense>
       {phase === 'create' && (
         <Html position={[0, 2.2, 0]} center zIndexRange={[20, 0]} wrapperClass="np-wrap">

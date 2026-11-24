@@ -1,10 +1,12 @@
-// Run against next start on localhost: node scripts/models/travel-check.mjs <base> <shots>
+// Run against next start on localhost: node scripts/models/travel-check.mjs <base> <shots> [--recover]
 import assert from 'node:assert/strict'
 import { mkdir } from 'node:fs/promises'
 import { join } from 'node:path'
 import { chromium, devices } from 'playwright-core'
 
-const [base, shots] = process.argv.slice(2)
+const [base, shots, mode] = process.argv.slice(2)
+const recover = mode === '--recover'
+assert(!mode || recover, 'Unknown travel check mode')
 assert(base && shots, 'Expected a localhost base URL and a screenshot directory')
 const timeout = 120_000
 const districts = [
@@ -13,6 +15,11 @@ const districts = [
   { id: 'marinabay', title: 'MARINA BAY', portal: [-18, -5], residents: 2 },
 ]
 const order = [...districts, districts[0]]
+const destinationsWithNewModels = {
+  tanjongpagar: ['designer.glb', 'creative.glb', 'moonshot.glb', 'rockstar.glb'],
+  marinabay: ['founder.glb', 'robot.glb', 'merlion.glb', 'merlion-cub.glb'],
+}
+const glbs = /\.glb(?:\?|$)/
 
 await mkdir(shots, { recursive: true })
 const browser = await chromium.launch({
@@ -30,14 +37,43 @@ try {
     if (res.status() >= 400) errors.push(`${res.status()} ${res.url()}`)
   })
 
+  const failed = new Map()
+  const blockModel = (route) => route.abort('internetdisconnected')
+  page.on('requestfailed', (request) => {
+    if (!glbs.test(request.url())) return
+    const file = new URL(request.url()).pathname.split('/').at(-1)
+    failed.set(file, (failed.get(file) ?? 0) + 1)
+  })
+
+  async function waitForDistrict(title) {
+    await page.waitForFunction((district) => {
+      if (!document.querySelector('canvas') || document.querySelector('.warp-overlay')) return false
+      const intro = document.querySelector('.intro')
+      if (intro && getComputedStyle(intro).opacity !== '0') return false
+      return document.querySelector('.hud-district')?.textContent?.trim() === district
+    }, title, { polling: 500 })
+  }
+
   await page.goto(`${base}/?perf&debug&q=high&time=12:00`, { waitUntil: 'commit' })
   await page.locator('.intro--ready').waitFor()
   await page.keyboard.press('Enter')
   for (const [index, stop] of order.entries()) {
-    const arrival = await page.waitForFunction(({ title, id, residents }) => {
-      if (document.querySelector('.hud-district')?.textContent?.trim() !== title) return
-      const intro = document.querySelector('.intro')
-      if ((intro && getComputedStyle(intro).opacity !== '0') || document.querySelector('.warp-overlay')) return
+    await waitForDistrict(stop.title)
+    const blocked = destinationsWithNewModels[stop.id]
+    if (recover && blocked) {
+      const deadline = Date.now() + timeout
+      while (Date.now() < deadline && blocked.some((file) => (failed.get(file) ?? 0) < 2)) {
+        assert.deepEqual(errors, [])
+        await page.waitForTimeout(200)
+      }
+      for (const file of blocked) assert((failed.get(file) ?? 0) >= 2, `Expected a retry for ${file}`)
+      const frames = await page.evaluate(() => window.__renderStats.frames)
+      await page.waitForFunction((previous) => window.__renderStats.frames > previous + 2, frames)
+      await page.screenshot({ path: join(shots, `${index}-${stop.id}-blocked.png`) })
+      console.log(stop.id, 'rendered during model failures', Object.fromEntries(failed))
+      await page.unroute(glbs, blockModel)
+    }
+    const arrival = await page.waitForFunction(({ id, residents }) => {
       const scene = window.__dob?.scene()
       if (!scene) return
 
@@ -61,6 +97,10 @@ try {
 
     const next = order[index + 1]
     if (!next) break
+    if (recover && destinationsWithNewModels[next.id]) {
+      failed.clear()
+      await page.route(glbs, blockModel)
+    }
     await page.evaluate(([x, z]) => window.__dob.teleport(x + 1.5, z, 0), stop.portal)
     await page.locator('.prompt--portal').click()
     await page.locator('.warp-row', { hasText: next.title }).click()
