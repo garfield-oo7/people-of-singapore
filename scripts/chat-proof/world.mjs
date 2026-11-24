@@ -16,7 +16,8 @@ const API = 'http://127.0.0.1:3931'
 /** supabase-js keeps the session under sb-<first label of the host>-auth-token */
 const STORAGE_KEY = 'sb-127-auth-token'
 export const STEP_MS = 60_000
-export const LOAD_MS = 240_000
+/** a page entering the city; CHAT_PROOF_LOAD_MS raises it on a loaded machine */
+export const LOAD_MS = Number(process.env.CHAT_PROOF_LOAD_MS) || 240_000
 
 /** <base-url> <out-dir> [--chrome PATH] from the command line. */
 export function args(script) {
@@ -205,7 +206,7 @@ async function answer(route, u) {
     const rpc = /^\/rest\/v1\/rpc\/(\w+)$/.exec(p)
     if (rpc) {
       const args = req.postData() ? JSON.parse(req.postData()) : {}
-      calls.push({ who: u.name, fn: rpc[1], at: Date.now() - now, t: Date.now() })
+      calls.push({ who: u.name, fn: rpc[1], at: Date.now() - now, t: Date.now(), ...(Array.isArray(args.p_ids) ? { n: args.p_ids.length } : {}) })
       const r = await callRpc(u, rpc[1], args)
       await fanOut()
       return json(200, r)
@@ -270,7 +271,12 @@ function socket(ws, u) {
 
 function drop(u) {
   offline.add(u.id)
-  for (const s of sockets) if (s.u === u) s.ws.close({ code: 4000, reason: 'dropped by the proof' })
+  // gone at once: a broadcast sent before the close event lands must not count as heard
+  for (const s of sockets)
+    if (s.u === u) {
+      sockets.delete(s)
+      s.ws.close({ code: 4000, reason: 'dropped by the proof' })
+    }
 }
 
 // ---------------------------------------------------------------------------

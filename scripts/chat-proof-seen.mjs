@@ -49,7 +49,7 @@ const w = await world({
     )
   },
 })
-const { t, browser, db, ana, ben, conn, calls, sockets, offline, wsDown, errors } = w
+const { t, browser, db, ana, ben, conn, calls, sockets, offline, wsDown, errors, broadcasts } = w
 const { msgByBody, drop, member, enter, press, openChat, lastTick, setHidden, check, until, shot } = w
 
 // Ben's page: what it looked like when each "seen" acknowledgement left
@@ -106,8 +106,11 @@ try {
   snd = await member(browser, ana, { viewport: { width: 1280, height: 800 } })
   rec = await member(browser, ben, { viewport: { width: 1280, height: 800 } })
   await rec.addInitScript(INSTRUMENT)
+  console.log('entering: Ben')
   await enter(rec, '&perf')
+  console.log('entering: Ana')
   await enter(snd)
+  console.log('both in the city')
   check(await rec.evaluate(() => !!window.__chatGame), 'Ben’s page exposes the game store under ?perf')
   await openChat(snd, false)
   await openChat(rec, false)
@@ -248,7 +251,11 @@ try {
   await say(snd, m4)
   check(await until(async () => (await lastTick(snd)) === 'Delivered', 20_000), 'R4 Ana sees Delivered (Ben’s tab hidden)')
   wsDown.add(ana.id)
-  for (const s of sockets) if (s.u === ana) s.ws.close({ code: 4000, reason: 'proof drop' })
+  for (const s of sockets)
+    if (s.u === ana) {
+      sockets.delete(s)
+      s.ws.close({ code: 4000, reason: 'proof drop' })
+    }
   await snd.waitForTimeout(1500)
   await setHidden(rec, false)
   check(await until(async () => (await msgByBody(m4))?.seen_at, 15_000), 'R4 Ben marks it seen')
@@ -347,6 +354,11 @@ try {
   const before = await snd.$eval('.ch-list', (el) => el.scrollTop)
   drop(ana)
   await t.rpc(ben, 'ack_messages', [oldOutgoing.id], 'seen')
+  // send it now, while Ana has no socket: it reaches nobody, as hosted Realtime would drop it
+  const sentBefore = broadcasts.length
+  await w.fanOut()
+  const lost = broadcasts.slice(sentBefore).filter((b) => b.topic === `user:${ana.id}` && b.event === 'receipt')
+  check(lost.length === 1 && lost[0].heard === 0, 'S2 the Seen receipt is broadcast while Ana is offline and reaches no one', lost)
   await snd.waitForTimeout(1500)
   const callsBefore = calls.length
   offline.delete(ana.id)
@@ -354,8 +366,16 @@ try {
   const seenOld = await until(async () => (await oldTick.getAttribute('aria-label')) === 'Seen', 30_000, 250)
   const after = await snd.$eval('.ch-list', (el) => el.scrollTop)
   const refresh = calls.slice(callsBefore).filter((c) => c.fn === 'message_receipts')
-  check(seenOld, 'S2 after reconnecting, the older message’s tick says Seen', { refreshCalls: refresh.length })
-  check(Math.abs(after - before) < 40, 'S2 and the history stays where she was reading', { before, after })
+  check(seenOld && refresh.length > 0, 'S2 after reconnecting, the refresh brings the older message’s Seen tick', {
+    refreshCalls: refresh.length,
+    ids: refresh.map((c) => c.n),
+  })
+  const inView = await old.evaluate((el) => {
+    const l = el.closest('.ch-list').getBoundingClientRect()
+    const r = el.getBoundingClientRect()
+    return r.bottom > l.top && r.top < l.bottom
+  })
+  check(Math.abs(after - before) < 40 && inView, 'S2 and the history stays where she was reading', { before, after, inView })
   await shot(snd, 's2-sender-older-seen.png')
 
   // every seen acknowledgement Ben's page sent, judged together
