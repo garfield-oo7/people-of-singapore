@@ -336,12 +336,12 @@ export function Bollard({ p }: { p: V3 }) {
 }
 
 /** Tall LED street lamp; the arm reaches over the road along local +Z. */
-export function StreetLamp() {
+export function StreetLamp({ shadow = true }: { shadow?: boolean }) {
   return (
     <group>
-      <Cyl rt={0.09} rb={0.14} h={8.6} p={[0, 4.3, 0]} c={SG.LAMP_POLE} metal={0.45} rough={0.45} grade={false} />
-      <Box s={[0.1, 0.1, 1.9]} p={[0, 8.45, 0.9]} r={[0.12, 0, 0]} c={SG.LAMP_POLE} metal={0.45} rough={0.45} grade={false} />
-      <Box s={[0.4, 0.13, 0.8]} p={[0, 8.3, 1.85]} material={lampMat()} />
+      <Cyl shadow={shadow} rt={0.09} rb={0.14} h={8.6} p={[0, 4.3, 0]} c={SG.LAMP_POLE} metal={0.45} rough={0.45} grade={false} />
+      <Box shadow={shadow} s={[0.1, 0.1, 1.9]} p={[0, 8.45, 0.9]} r={[0.12, 0, 0]} c={SG.LAMP_POLE} metal={0.45} rough={0.45} grade={false} />
+      <Box shadow={shadow} s={[0.4, 0.13, 0.8]} p={[0, 8.3, 1.85]} material={lampMat()} />
     </group>
   )
 }

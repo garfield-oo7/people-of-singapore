@@ -37,23 +37,12 @@ import { AudioDirector } from './audio/AudioDirector'
 import { useGame } from './store'
 import { isTablet, isTouch, profile, rendererCounters, showQualityDebug, useDebugToggles, useQuality, type DebugToggles } from './device'
 import { DebugStats, FrameGraph, RenderStats } from './hud/FrameGraph'
-import { PerformanceMonitor } from '@react-three/drei'
+import { SceneLoop } from './scene/SceneLoop'
 import { TouchControls } from './hud/TouchControls'
 import { GAME_GL } from './hud/BootCheck'
 
-function Ready() {
-  const setReady = useGame((s) => s.setReady)
-  useEffect(() => {
-    // give the merged city a frame to upload before revealing the CTA
-    const id = requestAnimationFrame(() => setReady())
-    return () => cancelAnimationFrame(id)
-  }, [setReady])
-  return null
-}
-
 export default function Game() {
   const level = useQuality((s) => s.level)
-  const step = useQuality((s) => s.step)
   useEffect(startAvatarPreloads, [])
   return (
     <div
@@ -64,6 +53,7 @@ export default function Game() {
       }}
     >
       <Canvas
+        frameloop="never"
         shadows={{ type: THREE.PCFShadowMap }}
         flat
         dpr={profile(level).dpr}
@@ -73,16 +63,7 @@ export default function Game() {
         {/* starting colours of the hour; Lighting keeps them moving with the clock */}
         <color attach="background" args={[daylight.look.fog]} />
         <fog attach="fog" args={[daylight.look.fog, 85, 430]} />
-        {/* adaptive quality: step down if this device can't hold ~45fps, back up when it can */}
         {rendererCounters && <RenderStats />}
-        <PerformanceMonitor
-          bounds={() => [32, 55]}
-          flipflops={2}
-          onDecline={() => step(-1)}
-          onIncline={() => step(1)}
-          onFallback={() => useQuality.getState().lock()}
-          onChange={({ fps }) => useQuality.getState().setFps(Math.round(fps))}
-        />
         <Suspense fallback={null}>
           <SkyDome />
           <Clouds />
@@ -94,7 +75,7 @@ export default function Game() {
           <Trail />
           <AudioDirector />
           <Effects />
-          <Ready />
+          <SceneLoop />
         </Suspense>
       </Canvas>
       <HUD />

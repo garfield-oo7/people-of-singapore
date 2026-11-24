@@ -1,6 +1,7 @@
 import * as THREE from 'three'
 import { C } from '@/lib/palette'
 import { fontVar, rng, scriptFonts } from '../textures'
+import { isTouch } from '../device'
 import { SG } from './palette'
 
 // Painted canvas textures for Singapore forms. White/grey where a vertex colour tints them.
@@ -187,6 +188,7 @@ const ROWS = 24
 export const SIGN_ATLAS_CAPACITY = COLS * ROWS
 const CW = 512
 const CH = 160
+const SCALE = isTouch ? 0.5 : 1
 
 const atlas: { specs: SgSign[]; keys: Map<string, number>; tex: THREE.CanvasTexture | null } = { specs: [], keys: new Map(), tex: null }
 
@@ -275,13 +277,33 @@ function drawSign(g: CanvasRenderingContext2D, s: SgSign, x: number, y: number) 
 }
 
 let drawn = 0
-/** The atlas texture. Signs reserved after it was first drawn are painted in on the next call. */
+let queued = false
+
+/** The atlas grows in whole rows, keeping previously issued UV rectangles stable. */
 export function signAtlas() {
-  if (!atlas.tex) atlas.tex = tex(canvas(COLS * CW, ROWS * CH)[0], false)
-  if (drawn < atlas.specs.length) {
-    const g = (atlas.tex.image as HTMLCanvasElement).getContext('2d')!
-    for (; drawn < atlas.specs.length; drawn++) drawSign(g, atlas.specs[drawn], (drawn % COLS) * CW, Math.floor(drawn / COLS) * CH)
-    atlas.tex.needsUpdate = true
+  const map = (atlas.tex ??= tex(canvas(COLS * CW * SCALE, CH * SCALE)[0], false))
+  if (!queued && drawn < atlas.specs.length) {
+    queued = true
+    queueMicrotask(() => {
+      queued = false
+      const image: HTMLCanvasElement = map.image
+      const rows = Math.ceil(atlas.specs.length / COLS)
+      const height = rows * CH * SCALE
+      if (image.height !== height) {
+        map.dispose()
+        image.height = height
+        drawn = 0
+      }
+      // Map the fixed layout into the shorter texture without touching merged geometry.
+      map.repeat.y = ROWS / rows
+      map.offset.y = 1 - map.repeat.y
+      const g = image.getContext('2d')!
+      g.setTransform(SCALE, 0, 0, SCALE, 0, 0)
+      for (; drawn < atlas.specs.length; drawn++) {
+        drawSign(g, atlas.specs[drawn], (drawn % COLS) * CW, Math.floor(drawn / COLS) * CH)
+      }
+      map.needsUpdate = true
+    })
   }
-  return atlas.tex
+  return map
 }

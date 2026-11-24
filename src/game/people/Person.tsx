@@ -6,6 +6,7 @@ import { useFrame, useThree } from '@react-three/fiber'
 import { Html } from '@react-three/drei'
 import { Avatar, type AvatarState } from '../characters/Avatar'
 import { ModelBoundary } from '../characters/ModelBoundary'
+import { isTouch } from '../device'
 import { getCharacter } from '../characters/roster'
 import { active } from '../districts/active'
 import { useGame } from '../store'
@@ -22,6 +23,7 @@ import { poseOf } from '../net/remotes'
 import { placeAt } from '../sit/occupancy'
 import { useNet } from '../net/useNet'
 
+const SHADOW_DISTANCE_SQ = 12 ** 2
 const PLATE_Y = 2.2
 
 // Nameplate detail by distance (design.md §10.5)
@@ -183,6 +185,15 @@ export function Person({ p }: { p: Profile }) {
     s.pos.y = THREE.MathUtils.damp(s.pos.y, active.def.ground(s.pos.x, s.pos.z), 20, dt)
     root.current.position.copy(s.pos)
     root.current.rotation.y = s.facing
+    if (isTouch) {
+      const cast = !player.pos || player.pos.distanceToSquared(s.pos) <= SHADOW_DISTANCE_SQ
+      for (const child of root.current.children) {
+        if (child === ring.current || child === marker.current) continue
+        child.traverseVisible((object) => {
+          if (object instanceof THREE.Mesh) object.castShadow = cast
+        })
+      }
+    }
     avatar.current.speed = speed
     avatar.current.mode = mode
     avatar.current.sit = sit?.k ?? 0
