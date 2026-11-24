@@ -1,39 +1,52 @@
 'use client'
 
 // Before the 3D city loads: can this browser draw it at a usable speed? Runs in the page's first chunk,
-// so it stays free of three.js. A software renderer (no graphics card) gets a warning with the steps to
-// turn acceleration on and ENTER ANYWAY, remembered on this device. No WebGL 2 gets RELOAD only.
+// so it stays free of three.js. A slow renderer gets a warning with what to do and ENTER ANYWAY, remembered
+// on this device. No WebGL 2 gets RELOAD only.
 
-/** What the probe found. three.js needs WebGL 2. */
-export type Graphics = 'ok' | 'software' | 'none'
+/**
+ * What the probe found. three.js needs WebGL 2.
+ * software: the renderer string names a software rasteriser (no graphics card).
+ * slow: the browser reports a major performance caveat, but the renderer isn't known to be software.
+ */
+export type Graphics = 'ok' | 'software' | 'slow' | 'none'
 /** What the page shows: the game, or the fallback card for that kind. */
 export type Boot = 'game' | Exclude<Graphics, 'ok'>
 
-/** localStorage: '1' once someone chose ENTER ANYWAY on a software renderer. Scripts seed it to skip the card. */
+/** localStorage: '1' once someone chose ENTER ANYWAY on a slow renderer. Scripts seed it to skip the card. */
 export const SLOW_OK_KEY = 'pos.slowOk'
+
+/** The game's WebGL context attributes (Game.tsx passes these to <Canvas gl>), so the probe asks for the same. */
+export const GAME_GL = { antialias: false, powerPreference: 'high-performance', stencil: false } as const
 
 const SOFTWARE_RENDERER = /swiftshader|llvmpipe|softpipe|software|basic render driver/i
 
-export function probeGraphics(): Graphics {
-  const context = (opts?: WebGLContextAttributes) => document.createElement('canvas').getContext('webgl2', opts)
-  const release = (gl: WebGL2RenderingContext) => gl.getExtension('WEBGL_lose_context')?.loseContext()
+/** Opens a WebGL 2 context with these attributes and returns its renderer string ('' if hidden), or null. */
+export type OpenContext = (attrs: WebGLContextAttributes) => string | null
+
+export function classifyGraphics(open: OpenContext): Graphics {
   try {
-    const fast = context({ failIfMajorPerformanceCaveat: true })
-    if (fast) {
-      const info = fast.getExtension('WEBGL_debug_renderer_info')
-      const renderer = info ? String(fast.getParameter(info.UNMASKED_RENDERER_WEBGL)) : ''
-      release(fast)
-      return SOFTWARE_RENDERER.test(renderer) ? 'software' : 'ok'
-    }
-    const slow = context()
-    if (!slow) return 'none'
-    release(slow)
-    return 'software'
+    const strict = open({ ...GAME_GL, failIfMajorPerformanceCaveat: true })
+    if (strict !== null) return SOFTWARE_RENDERER.test(strict) ? 'software' : 'ok'
+    const plain = open(GAME_GL)
+    if (plain === null) return 'none'
+    return SOFTWARE_RENDERER.test(plain) ? 'software' : 'slow'
   } catch {
     // a probe that can't decide never blocks the city
     return 'ok'
   }
 }
+
+const openWebGL2: OpenContext = (attrs) => {
+  const gl = document.createElement('canvas').getContext('webgl2', attrs)
+  if (!gl) return null
+  const info = gl.getExtension('WEBGL_debug_renderer_info')
+  const renderer = String(gl.getParameter(info ? info.UNMASKED_RENDERER_WEBGL : gl.RENDERER) ?? '')
+  gl.getExtension('WEBGL_lose_context')?.loseContext()
+  return renderer
+}
+
+export const probeGraphics = () => classifyGraphics(openWebGL2)
 
 /**
  * ?software shows the warning on any machine that can draw (and ignores a remembered ENTER ANYWAY), to see the
@@ -42,7 +55,7 @@ export function probeGraphics(): Graphics {
 export function bootFor(graphics: Graphics, rememberedOk: boolean, forced: boolean): Boot {
   if (graphics === 'none') return 'none'
   if (forced) return 'software'
-  if (graphics === 'ok' || (graphics === 'software' && rememberedOk)) return 'game'
+  if (graphics === 'ok' || rememberedOk) return 'game'
   return graphics
 }
 
@@ -60,13 +73,23 @@ export function rememberSlowOk() {
   } catch {}
 }
 
-/** Where this browser keeps its hardware-acceleration switch. */
-export function accelerationSteps(userAgent: string): string {
-  if (/Edg\//.test(userAgent)) return 'Edge: Settings → System and performance → Use graphics acceleration when available'
-  if (/Firefox\/|FxiOS/.test(userAgent))
-    return 'Firefox: Settings → General → Performance → untick “Use recommended performance settings”, then tick “Use hardware acceleration when available”'
-  if (/Chrome\/|CriOS|Chromium/.test(userAgent)) return 'Chrome: Settings → System → Use graphics acceleration when available'
-  return 'Look for “hardware acceleration” or “graphics acceleration” in your browser’s settings.'
+/**
+ * What to do about slow graphics in this browser: the action, and where its switch is. iPadOS reports a Mac
+ * user agent, so a Mac with a touch screen counts as a tablet.
+ */
+export function accelerationAdvice(userAgent: string, maxTouchPoints = 0): { action: string; where: string | null } {
+  if (/iPhone|iPad|iPod|Android/.test(userAgent) || (/Macintosh/.test(userAgent) && maxTouchPoints > 1)) {
+    return { action: 'Phones and tablets have no switch for this. Close other apps and reload, or try another device.', where: null }
+  }
+  const action = 'Turn on hardware acceleration in your browser’s settings, then restart the browser.'
+  if (/Edg\//.test(userAgent)) return { action, where: 'Edge: Settings → System and performance → Use graphics acceleration when available' }
+  if (/Firefox\//.test(userAgent))
+    return {
+      action,
+      where: 'Firefox: Settings → General → Performance → untick “Use recommended performance settings”, then tick “Use hardware acceleration when available”',
+    }
+  if (/Chrome\/|Chromium/.test(userAgent)) return { action, where: 'Chrome: Settings → System → Use graphics acceleration when available' }
+  return { action, where: 'Look for “hardware acceleration” or “graphics acceleration” in the settings.' }
 }
 
 export function LegalLinks() {
@@ -98,16 +121,7 @@ export function GraphicsFallback({ kind, onEnter }: { kind: Exclude<Graphics, 'o
           <p>Walk the city. Meet the people who design it.</p>
         </div>
         <section className="still-card" role="status">
-          {kind === 'software' ? (
-            <>
-              <h2 className="still-k">GRAPHICS ACCELERATION IS OFF</h2>
-              <p>
-                This browser is drawing without your graphics card, so the city would crawl. Turn on hardware
-                acceleration in your browser’s settings, then restart the browser.
-              </p>
-              <p className="still-hint">{accelerationSteps(navigator.userAgent)}</p>
-            </>
-          ) : (
+          {kind === 'none' ? (
             <>
               <h2 className="still-k">THIS BROWSER CAN’T DRAW 3D</h2>
               <p>
@@ -115,9 +129,11 @@ export function GraphicsFallback({ kind, onEnter }: { kind: Exclude<Graphics, 'o
                 the latest Chrome, Safari, Firefox or Edge.
               </p>
             </>
+          ) : (
+            <SlowAdvice kind={kind} />
           )}
           <div className="still-actions">
-            {kind === 'software' && (
+            {kind !== 'none' && (
               <button className="btn-primary slant" onClick={onEnter} autoFocus>
                 <span className="unslant">ENTER ANYWAY ▸</span>
               </button>
@@ -129,5 +145,25 @@ export function GraphicsFallback({ kind, onEnter }: { kind: Exclude<Graphics, 'o
         </section>
       </div>
     </main>
+  )
+}
+
+function SlowAdvice({ kind }: { kind: 'software' | 'slow' }) {
+  const { action, where } = accelerationAdvice(navigator.userAgent, navigator.maxTouchPoints)
+  return (
+    <>
+      {kind === 'software' ? (
+        <>
+          <h2 className="still-k">GRAPHICS ACCELERATION IS OFF</h2>
+          <p>This browser is drawing without your graphics card, so the city would crawl. {action}</p>
+        </>
+      ) : (
+        <>
+          <h2 className="still-k">THE CITY MAY RUN SLOWLY HERE</h2>
+          <p>This browser says 3D graphics would be slow on this device, so the city may barely move. {action}</p>
+        </>
+      )}
+      {where && <p className="still-hint">{where}</p>}
+    </>
   )
 }

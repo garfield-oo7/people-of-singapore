@@ -4,7 +4,7 @@
 //             legal links; ENTER ANYWAY opens the title; after a reload the city opens with no card
 //   none      WebGL switched off (--disable-3d-apis): the can't-draw card with RELOAD only, and no three.js loaded;
 //             ?software doesn't change that
-//   phone     390×844 touch: the card fits, the legal links clear the EARLY ACCESS tag, a tap enters; then 844×390
+//   phone     390×844 touch with an iPhone user agent: phone advice, no desktop steps; the card fits, the legal links clear the EARLY ACCESS tag, a tap enters; then 844×390
 //   debug     ?debug: counters on window.__renderStats and __budget, STATS folded by default, opened and folded
 //             again across reloads while the counters keep running; ?perf hooks on localhost, none without it in production
 //
@@ -128,7 +128,9 @@ await withBrowser(['--disable-3d-apis'], async (browser) => {
 
 // --- phone: the card and the title on a touch screen ----------------------------------------------------------
 await withBrowser(SWIFTSHADER, async (browser) => {
-  const ctx = await browser.newContext({ viewport: { width: 390, height: 844 }, deviceScaleFactor: 2, isMobile: true, hasTouch: true })
+  const iphone =
+    'Mozilla/5.0 (iPhone; CPU iPhone OS 18_1 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) CriOS/131.0.6778.73 Mobile/15E148 Safari/604.1'
+  const ctx = await browser.newContext({ viewport: { width: 390, height: 844 }, deviceScaleFactor: 2, isMobile: true, hasTouch: true, userAgent: iphone })
   const page = await ctx.newPage()
   await page.goto(`${base}/`, { waitUntil: 'load', timeout: TIMEOUT })
   await page.waitForSelector('.boot-still', { timeout: TIMEOUT })
@@ -138,6 +140,8 @@ await withBrowser(SWIFTSHADER, async (browser) => {
   check(!overlap(tag, legal), 'phone: legal links clear the EARLY ACCESS tag', { tag, legal })
   check(card.y >= 0 && card.y + card.height <= 844 && card.x >= 0 && card.x + card.width <= 390, 'phone: the card fits the screen', card)
   check(enter.height >= 44, 'phone: ENTER ANYWAY is a full-size tap target', enter)
+  check((await page.locator('.still-hint').count()) === 0, 'phone (iPhone Chrome): no desktop settings path')
+  check(/no switch for this/.test(await text(page, '.still-card')), 'phone (iPhone Chrome): phone advice instead')
   await shot(page, 'phone-card')
   await page.locator('.still-actions .btn-primary').tap()
   await page.waitForSelector('.intro--ready', { timeout: TIMEOUT })

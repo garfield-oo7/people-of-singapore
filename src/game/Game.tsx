@@ -38,6 +38,7 @@ import { isTablet, isTouch, profile, rendererCounters, showQualityDebug, useDebu
 import { DebugStats, FrameGraph, RenderStats } from './hud/FrameGraph'
 import { PerformanceMonitor } from '@react-three/drei'
 import { TouchControls } from './hud/TouchControls'
+import { GAME_GL } from './hud/BootCheck'
 
 function Ready() {
   const setReady = useGame((s) => s.setReady)
@@ -64,7 +65,7 @@ export default function Game() {
         shadows={{ type: THREE.PCFShadowMap }}
         flat
         dpr={profile(level).dpr}
-        gl={{ antialias: false, powerPreference: 'high-performance', stencil: false }}
+        gl={GAME_GL}
         camera={{ fov: 56, near: 0.2, far: 1200, position: [40, 16, 30] }}
       >
         {/* starting colours of the hour; Lighting keeps them moving with the clock */}
