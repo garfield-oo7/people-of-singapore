@@ -6,7 +6,8 @@ const nextConfig: NextConfig = {
   transpilePackages: ['@react-three/postprocessing'],
   turbopack: {
     resolveAlias: {
-      // The bundled entry imports N8AO eagerly. The package's source has separate effect modules.
+      // Production uses Turbopack. This alias keeps N8AO in the lazy desktop chunk.
+      // The package's bundled entry imports N8AO eagerly.
       '@react-three/postprocessing': './node_modules/@react-three/postprocessing/src/index.ts',
     },
   },

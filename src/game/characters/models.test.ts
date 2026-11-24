@@ -3,7 +3,13 @@ import { describe, expect, it, vi } from 'vitest'
 import { Box3, type SkinnedMesh } from 'three'
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js'
 import { MeshoptDecoder } from 'meshoptimizer'
-import { buildCharacter } from './Avatar'
+import { useGLTF } from '@react-three/drei'
+import type { ProfileRow } from '@/lib/supabase'
+import { getDistrict } from '../districts/active'
+import { useDirectory } from '../people/directory'
+import { useGame } from '../store'
+import { buildCharacter, startAvatarPreloads } from './Avatar'
+import { modelUrl } from './modelUrl'
 import { ALL_FILES, CLIPS, ROSTER, getCharacter } from './roster'
 
 vi.mock('@/lib/palette', () => import('../../lib/palette'))
@@ -45,4 +51,31 @@ describe('shipped avatars', () => {
       }
     }
   })
+})
+
+it('preloads the landing cast before district registration and the member look before Enter', () => {
+  expect(getDistrict('raffles')).toBeUndefined()
+  const preload = vi.spyOn(useGLTF, 'preload').mockImplementation(() => {})
+  const stop = startAvatarPreloads()
+  try {
+    expect(new Set(preload.mock.calls.map(([url]) => url))).toEqual(new Set([
+      '/models/characters/developer.glb',
+      '/models/characters/hero.glb',
+      '/models/characters/investor.glb',
+      '/models/characters/maker.glb',
+      '/models/characters/pm.glb',
+    ].map(modelUrl)))
+    const member: ProfileRow = {
+      id: 'member', name: 'Member', role: 'Tester', company: null, location: 'Raffles Place', building: null,
+      previously: null, open_to_work: false, skills: [], portfolio: null, linkedin: null, x: null, character: 'bot',
+      spot: '', status: 'approved', created_at: '2026-01-01T00:00:00Z',
+    }
+    useDirectory.setState({ me: member, loaded: true })
+    expect(useGame.getState().phase).toBe('intro')
+    expect(preload).toHaveBeenLastCalledWith(modelUrl('/models/robot.glb'))
+  } finally {
+    stop()
+    useDirectory.setState(useDirectory.getInitialState())
+    preload.mockRestore()
+  }
 })

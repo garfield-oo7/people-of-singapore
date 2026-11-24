@@ -13,6 +13,7 @@ import { PortalController } from './world/PortalController'
 import { PortalPicker } from './hud/PortalPicker'
 import { Travel } from './hud/Travel'
 import { Player } from './player/Player'
+import { startAvatarPreloads } from './characters/Avatar'
 import { People } from './people/People'
 import { requestLook } from './player/input'
 import { HUD } from './hud/HUD'
@@ -53,6 +54,7 @@ function Ready() {
 export default function Game() {
   const level = useQuality((s) => s.level)
   const step = useQuality((s) => s.step)
+  useEffect(startAvatarPreloads, [])
   return (
     <div
       className="game-root"

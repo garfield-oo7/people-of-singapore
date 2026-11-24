@@ -10,7 +10,7 @@ import { useGame } from '../store'
 import { ALL_FILES, CLIPS, getCharacter, type CharacterDef, type Rig } from './roster'
 import { lights } from '../materials'
 import { findLegs, seatLegs } from '../sit/pose'
-import { residentModelFiles } from '../people/directory'
+import { residentModelFiles, useDirectory } from '../people/directory'
 import { modelUrl } from './modelUrl'
 
 export type AvatarState = {
@@ -385,18 +385,30 @@ export function Avatar({ id, state, onStep }: { id: string; state: MutableRefObj
   )
 }
 
-if (typeof window !== 'undefined') {
+export function startAvatarPreloads() {
+  const preloadModel = (file: string) => useGLTF.preload(modelUrl(file))
   const preloadCast = (district: ReturnType<typeof useGame.getState>['district']) => {
-    for (const file of residentModelFiles(district)) useGLTF.preload(modelUrl(file))
+    for (const file of residentModelFiles(district)) preloadModel(file)
   }
   const landing = useGame.getState().district
-  useGLTF.preload(modelUrl(getCharacter('invisible').file))
+  preloadModel(getCharacter(useDirectory.getState().me?.character ?? 'invisible').file)
   preloadCast(landing)
-  useGame.subscribe((state, previous) => {
+  const unsubscribeGame = useGame.subscribe((state, previous) => {
     const district = state.travel?.to ?? state.district
     if (district !== (previous.travel?.to ?? previous.district)) preloadCast(district)
     if (state.phase === 'create' && previous.phase !== 'create') {
-      for (const file of ALL_FILES) useGLTF.preload(modelUrl(file))
+      for (const file of ALL_FILES) preloadModel(file)
     }
   })
+  const unsubscribeDirectory = useDirectory.subscribe(({ me, real }, previous) => {
+    if (me && me.character !== previous.me?.character) preloadModel(getCharacter(me.character).file)
+    if (real !== previous.real) {
+      const { travel, district } = useGame.getState()
+      preloadCast(travel?.to ?? district)
+    }
+  })
+  return () => {
+    unsubscribeGame()
+    unsubscribeDirectory()
+  }
 }
