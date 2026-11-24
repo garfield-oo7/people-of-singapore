@@ -139,8 +139,12 @@ export default function AdminClient() {
     if (error) return setErr(error.message)
     const list = (data ?? []) as App[]
     setApps(list)
-    const { data: rep } = await supabase.from('reports').select('*').order('created_at', { ascending: false }).limit(200)
-    setReports((rep ?? []) as Report[])
+    // every open report first, so a flood of decided ones can never push an open one off the page
+    const [{ data: open }, { data: done }] = await Promise.all([
+      supabase.from('reports').select('*').eq('status', 'open').order('created_at', { ascending: false }),
+      supabase.from('reports').select('*').neq('status', 'open').order('created_at', { ascending: false }).limit(200),
+    ])
+    setReports([...(open ?? []), ...(done ?? [])] as Report[])
     // approved profiles are public: tells us who got in by invite while waiting
     const ids = list.map((a) => a.user_id)
     if (ids.length) {

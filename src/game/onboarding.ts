@@ -333,7 +333,9 @@ export async function redeemInvite(): Promise<{ ok: boolean; error?: string }> {
               ? 'That invite expired before you finished.'
               : res.state === 'own'
                 ? 'You can’t use your own invite.'
-                : 'That invite isn’t valid any more.'
+                : res.state === 'hidden'
+                  ? 'This account can’t join the city.'
+                  : 'That invite isn’t valid any more.'
     useOnboarding.setState({ error: msg })
     return { ok: false, error: msg }
   }
