@@ -34,10 +34,11 @@ import { Tracker } from './hud/Tracker'
 import { Trail } from './world/Trail'
 import { AudioDirector } from './audio/AudioDirector'
 import { useGame } from './store'
-import { isTablet, isTouch, profile, showQualityDebug, useDebugToggles, useQuality, type DebugToggles } from './device'
-import { FrameGraph, RenderStats } from './hud/FrameGraph'
+import { isTablet, isTouch, profile, rendererCounters, showQualityDebug, useDebugToggles, useQuality, type DebugToggles } from './device'
+import { DebugStats, FrameGraph, RenderStats } from './hud/FrameGraph'
 import { PerformanceMonitor } from '@react-three/drei'
 import { TouchControls } from './hud/TouchControls'
+import { GAME_GL } from './hud/BootCheck'
 
 function Ready() {
   const setReady = useGame((s) => s.setReady)
@@ -64,14 +65,14 @@ export default function Game() {
         shadows={{ type: THREE.PCFShadowMap }}
         flat
         dpr={profile(level).dpr}
-        gl={{ antialias: false, powerPreference: 'high-performance', stencil: false }}
+        gl={GAME_GL}
         camera={{ fov: 56, near: 0.2, far: 1200, position: [40, 16, 30] }}
       >
         {/* starting colours of the hour; Lighting keeps them moving with the clock */}
         <color attach="background" args={[daylight.look.fog]} />
         <fog attach="fog" args={[daylight.look.fog, 85, 430]} />
         {/* adaptive quality: step down if this device can't hold ~45fps, back up when it can */}
-        {showQualityDebug && <RenderStats />}
+        {rendererCounters && <RenderStats />}
         <PerformanceMonitor
           bounds={() => [32, 55]}
           flipflops={2}
@@ -141,6 +142,7 @@ function QualityDebug() {
       </div>
       {isTablet ? 'TABLET' : isTouch ? 'PHONE' : 'DESKTOP'} · Q{level} · DPR {p.dpr.toFixed(2)}/{typeof window !== 'undefined' ? window.devicePixelRatio : 1} · {typeof window !== 'undefined' ? ((window.innerWidth * window.innerHeight * p.dpr * p.dpr) / 1e6).toFixed(1) : 0}MP · AO {p.ao ?? 'off'}{locked ? ' · LOCKED' : ''}
       <FrameGraph />
+      <DebugStats />
     </div>
   )
 }

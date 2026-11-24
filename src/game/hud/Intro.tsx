@@ -8,6 +8,7 @@ import { districtInfo, homeDistrict } from '../districts/registry'
 import { requestLook } from '../player/input'
 import { useAccess } from '../access'
 import { useOnboarding } from '../onboarding'
+import { LegalLinks } from './BootCheck'
 
 /** Title screen over a slow cinematic orbit of the block. */
 export function Intro() {
@@ -48,11 +49,13 @@ export function Intro() {
   }
 
   return (
-    <div className={`intro${phase !== 'intro' ? ' intro--gone' : ''}${ready ? ' intro--ready' : ''}`}>
+    // once faded out, the title (legal links included) leaves the focus order and the accessibility tree
+    <div className={`intro${phase !== 'intro' ? ' intro--gone' : ''}${ready ? ' intro--ready' : ''}`} inert={phase !== 'intro'}>
       <div className="intro-shade" />
       <div className="intro-tag slant">
         <span className="unslant">EARLY ACCESS</span>
       </div>
+      <LegalLinks />
       {invited ? (
         <div className="intro-title intro-title--invite">
           <div className="intro-kicker">YOU’RE INVITED</div>

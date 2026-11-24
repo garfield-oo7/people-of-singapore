@@ -153,6 +153,7 @@ const browser = await chromium.launch({
 let code = 0
 try {
   const page = await browser.newPage({ viewport: { width: 1280, height: 800 }, deviceScaleFactor: 1 })
+  await page.addInitScript(() => localStorage.setItem('pos.slowOk', '1')) // SwiftShader: ENTER ANYWAY (hud/BootCheck.tsx)
   page.setDefaultTimeout(STAGE_MS)
   const errors = []
   page.on('pageerror', (e) => errors.push(String(e.message ?? e)))

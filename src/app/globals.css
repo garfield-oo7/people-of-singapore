@@ -306,7 +306,7 @@ html.standalone .game-root {
 .intro-tag {
   position: absolute;
   top: 28px;
-  left: 44px;
+  left: calc(env(safe-area-inset-left, 0px) + 44px);
   background: var(--ink);
   color: var(--saffron);
   font-weight: 800;
@@ -3334,7 +3334,7 @@ html.touch .find-chips {
   /* intro */
   .intro-tag {
     top: calc(env(safe-area-inset-top, 0px) + 14px);
-    left: 18px;
+    left: calc(env(safe-area-inset-left, 0px) + 18px);
     font-size: 11px;
   }
 
@@ -7325,4 +7325,198 @@ html.touch .pause-row:focus-visible {
 html.touch .pause-row--primary:focus-visible {
   background: var(--saffron);
   border-left-color: var(--saffron);
+}
+
+/* =========================================================================
+   BOOT CHECK — legal links on the title, the graphics fallback card (hud/BootCheck.tsx)
+   ========================================================================= */
+
+.legal-links {
+  position: absolute;
+  top: 28px;
+  right: calc(env(safe-area-inset-right, 0px) + 44px);
+  z-index: 2;
+  display: flex;
+  gap: 4px;
+  background: var(--ink);
+  padding: 2px 8px;
+  box-shadow: var(--hard);
+}
+
+.legal-links a {
+  display: inline-flex;
+  align-items: center;
+  min-height: 30px;
+  padding: 0 8px;
+  color: rgba(255, 246, 229, 0.78);
+  font-family: var(--font-display), sans-serif;
+  font-weight: 800;
+  font-style: italic;
+  font-size: 13px;
+  letter-spacing: 0.12em;
+  text-decoration: none;
+  cursor: var(--cur-link);
+}
+
+.legal-links a:hover,
+.legal-links a:focus-visible {
+  color: var(--saffron);
+}
+
+.boot-still {
+  background: var(--ink) url('/ui/raffles-still.webp') center / cover no-repeat;
+  overflow-y: auto;
+  user-select: text;
+}
+
+.still-body {
+  position: absolute;
+  left: calc(env(safe-area-inset-left, 0px) + 44px);
+  bottom: 48px;
+  width: min(560px, calc(100vw - 88px - env(safe-area-inset-left, 0px) - env(safe-area-inset-right, 0px)));
+}
+
+.still-body .intro-title {
+  position: static;
+}
+
+.still-card {
+  margin-top: 26px;
+  padding: 18px 22px 20px;
+  background: rgba(28, 31, 43, 0.92);
+  border-top: 5px solid var(--saffron);
+  box-shadow: var(--hard);
+  font-family: var(--font-body), sans-serif;
+  font-weight: 600;
+  font-size: 16px;
+  line-height: 1.45;
+  color: rgba(255, 246, 229, 0.88);
+}
+
+.still-k {
+  margin-bottom: 8px;
+  font-family: var(--font-display), sans-serif;
+  font-weight: 800;
+  font-style: italic;
+  font-size: 20px;
+  letter-spacing: 0.06em;
+  color: var(--saffron);
+}
+
+.still-hint {
+  margin-top: 8px;
+  font-size: 13px;
+  color: rgba(255, 246, 229, 0.6);
+}
+
+.still-actions {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 26px;
+  margin-top: 18px;
+}
+
+@media (max-width: 820px), (max-height: 520px) {
+  .legal-links {
+    top: calc(env(safe-area-inset-top, 0px) + 10px);
+    right: calc(env(safe-area-inset-right, 0px) + 14px);
+    padding: 0 4px;
+  }
+
+  .legal-links a {
+    min-height: 34px;
+    font-size: 11px;
+  }
+
+  .still-body {
+    left: calc(env(safe-area-inset-left, 0px) + 18px);
+    right: calc(env(safe-area-inset-right, 0px) + 18px);
+    width: auto;
+    bottom: calc(env(safe-area-inset-bottom, 0px) + 20px);
+  }
+
+  .still-card {
+    margin-top: 16px;
+    padding: 14px 16px 16px;
+    font-size: 14px;
+  }
+
+  .still-k {
+    font-size: 17px;
+  }
+}
+
+/* ?debug STATS panel (hud/FrameGraph.tsx) */
+.dbg {
+  margin-top: 4px;
+  pointer-events: auto;
+}
+
+.dbg-fold {
+  font:
+    700 11px/1 var(--font-body),
+    sans-serif;
+  letter-spacing: 0.08em;
+  padding: 6px 10px;
+  border: 0;
+  cursor: pointer;
+  background: #3a3f52;
+  color: #fff;
+}
+
+.dbg-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(190px, 1fr));
+  gap: 6px 14px;
+  margin-top: 4px;
+  width: min(820px, 92vw);
+  max-height: 46vh;
+  overflow-y: auto;
+  text-align: left;
+}
+
+.dbg-sec h4 {
+  color: var(--saffron);
+  font-size: 11px;
+  letter-spacing: 0.1em;
+  margin-bottom: 2px;
+}
+
+.dbg-row {
+  display: flex;
+  justify-content: space-between;
+  gap: 10px;
+  font-size: 11px;
+  font-weight: 500;
+  color: rgba(255, 255, 255, 0.72);
+}
+
+.dbg-row b {
+  color: #fff;
+  font-weight: 700;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+/* short landscape phones: the card scrolls below the tag instead of growing up into it */
+@media (max-height: 520px) {
+  .still-body {
+    position: relative;
+    left: auto;
+    right: auto;
+    bottom: auto;
+    width: auto;
+    max-width: 640px;
+    margin: 58px calc(env(safe-area-inset-right, 0px) + 18px) 20px calc(env(safe-area-inset-left, 0px) + 18px);
+  }
+
+  .still-body .intro-title h1 {
+    font-size: 48px;
+  }
+
+  .still-body .intro-title p {
+    display: none;
+  }
 }

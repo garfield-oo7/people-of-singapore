@@ -83,6 +83,7 @@ const fail = (msg) => {
 
 async function shoot(browser, base, out, district, time, query) {
   const page = await browser.newPage({ viewport: VIEWPORT, deviceScaleFactor: 1 })
+  await page.addInitScript(() => localStorage.setItem('pos.slowOk', '1')) // SwiftShader: ENTER ANYWAY (hud/BootCheck.tsx)
   const errors = []
   page.on('pageerror', (e) => errors.push(String(e.message ?? e)))
   try {

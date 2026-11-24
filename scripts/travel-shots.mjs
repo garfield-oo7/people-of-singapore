@@ -45,6 +45,7 @@ const fail = (msg) => {
 
 async function open(browser, opts) {
   const page = await browser.newPage(opts)
+  await page.addInitScript(() => localStorage.setItem('pos.slowOk', '1')) // SwiftShader: ENTER ANYWAY (hud/BootCheck.tsx)
   page.setDefaultTimeout(WAIT_MS)
   await page.goto(`${base}/?time=12:00&q=low`, { waitUntil: 'load', timeout: 300_000 })
   await page.waitForSelector('.intro--ready', { timeout: 300_000 })

@@ -42,8 +42,20 @@ export const qualityPinned = pinned !== undefined
 /** Diagnostic URL switches, e.g. ?shadows=off|static, ?post=off|nobloom|nosmaa. */
 export const flag = (k: string) => params?.get(k) ?? null
 
-/** ?debug shows the live quality readout. */
+/** ?debug shows the live quality readout, the frame graph and the STATS panel. */
 export const showQualityDebug = !!params?.has('debug')
+
+const localhost = hasWindow && /^(localhost|127\.0\.0\.1|\[::1\])$/.test(window.location.hostname)
+/**
+ * window.__dob hooks for scripted captures (scene, gl, camera, position, teleport, camera override): always in
+ * `next dev`, and with ?perf on localhost in a production build, so the perf pass can measure `npm start`.
+ */
+export const perfHooks = process.env.NODE_ENV !== 'production' || (localhost && !!params?.has('perf'))
+/**
+ * Renderer counters on window.__renderStats and window.__budget: with ?debug, ?perf or ?budget. There is no frame
+ * cap, so __budget always reads uncapped and ?budget=off changes nothing.
+ */
+export const rendererCounters = showQualityDebug || !!params?.has('perf') || !!params?.has('budget')
 
 type QualityState = {
   level: Level

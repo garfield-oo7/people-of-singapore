@@ -112,6 +112,7 @@ const browser = await chromium.launch({
 const errors = []
 try {
   const page = await browser.newPage({ viewport: { width: 960, height: 600 } })
+  await page.addInitScript(() => localStorage.setItem('pos.slowOk', '1')) // SwiftShader: ENTER ANYWAY (hud/BootCheck.tsx)
   page.on('pageerror', (e) => errors.push(String(e.message ?? e)))
 
   // --- Raffles Place: the seat nearest the spawn (a granite seat wall round a lawn) -------------------
@@ -196,6 +197,7 @@ try {
     hasTouch: true,
     isMobile: true,
   })
+  await phone.addInitScript(() => localStorage.setItem('pos.slowOk', '1')) // SwiftShader: ENTER ANYWAY (hud/BootCheck.tsx)
   phone.on('pageerror', (e) => errors.push(String(e.message ?? e)))
   await enter(phone)
   await teleport(phone, fx, fz, yawFor(-fx0, -fz0), 0.3)
