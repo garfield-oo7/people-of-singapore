@@ -97,7 +97,7 @@ it('preloads the landing cast before district registration and the member look b
 })
 
 it('checks every part against every body at the decoded joint transforms and inverse binds', async () => {
-  const { COMPATIBLE_PARTS, PART_SLOTS, partFile } = await import('./look')
+  const { COMPATIBLE_PARTS, PART_SLOTS, feetForLegs, partFile } = await import('./look')
   const { compatibleBind, partMeshes } = await import('./Avatar')
   const loader = new GLTFLoader().setMeshoptDecoder(MeshoptDecoder)
   const ids = [...COMPATIBLE_PARTS.f, ...COMPATIBLE_PARTS.m]
@@ -107,7 +107,16 @@ it('checks every part against every body at the decoded joint transforms and inv
     const { scene } = await loader.parseAsync(Uint8Array.from(bytes).buffer, '')
     return { id, scene }
   }))
+  const verticalBounds = (scene: typeof scenes[number], slot: 'legs' | 'feet') => {
+    const bounds = new Box3()
+    for (const mesh of partMeshes(scene.scene, slot, scene.id)) bounds.expandByObject(mesh, true)
+    return bounds
+  }
   for (const body of scenes) {
+    const sameFamily = scenes.filter(({ id }) => COMPATIBLE_PARTS.f.some((f) => f === id) === COMPATIBLE_PARTS.f.some((f) => f === body.id))
+    const pants = verticalBounds(body, 'legs')
+    const connected = sameFamily.filter((shoe) => pants.min.y - verticalBounds(shoe, 'feet').max.y <= 0.02)
+    expect([...feetForLegs(body.id)].sort()).toEqual(connected.map(({ id }) => id).sort())
     const ref = partMeshes(body.scene, 'body', body.id)[0].skeleton
     expect(ref.bones).toHaveLength(62)
     for (const donor of scenes) {
@@ -126,7 +135,8 @@ it('checks every part against every body at the decoded joint transforms and inv
 
 it('builds one grounded, painted mesh from different GLBs and keeps helmet hair paint invisible', async () => {
   const { Color, SkinnedMesh } = await import('three')
-  const { buildTailoredCharacter } = await import('./Avatar')
+  const { buildTailoredCharacter, loadShadowSimplifier } = await import('./Avatar')
+  const simplify = await loadShadowSimplifier()
   const { CLOTHING_COLORS, HAIR_COLORS, SKIN_COLORS, avatarModelFiles, partFile } = await import('./look')
   const loader = new GLTFLoader().setMeshoptDecoder(MeshoptDecoder)
   const look = {
@@ -142,12 +152,17 @@ it('builds one grounded, painted mesh from different GLBs and keeps helmet hair 
     head: byFile.get(partFile(look.head))!, body: byFile.get(partFile(look.body))!,
     legs: byFile.get(partFile(look.legs))!, feet: byFile.get(partFile(look.feet))!,
   }
-  const built = buildTailoredCharacter(sources, look)
+  const built = buildTailoredCharacter(sources, look, simplify)
   const meshes: InstanceType<typeof SkinnedMesh>[] = []
   built.root.traverse((node) => { if (node instanceof SkinnedMesh) meshes.push(node) })
   expect(meshes).toHaveLength(1)
   const [mesh] = meshes
   expect(mesh.geometry.groups).toHaveLength(0)
+  const mainIndices = mesh.geometry.drawRange.count
+  expect(mainIndices / 3).toBe(6570)
+  const shadowIndices = (mesh.geometry.index?.count ?? 0) - mainIndices
+  expect(shadowIndices).toBeGreaterThan(0)
+  expect(shadowIndices).toBeLessThan(mainIndices * 0.23)
   const bounds = new Box3().setFromObject(built.root, true)
   expect(bounds.min.y * built.scale + built.offset).toBeCloseTo(0, 6)
   expect(bounds.max.y * built.scale + built.offset).toBeCloseTo(1.75, 6)
@@ -160,7 +175,7 @@ it('builds one grounded, painted mesh from different GLBs and keeps helmet hair 
   }
   for (const hex of [CLOTHING_COLORS.ochre, CLOTHING_COLORS.teal, CLOTHING_COLORS.flame, SKIN_COLORS.sand]) expect(hasColor(hex)).toBe(true)
   expect(hasColor(HAIR_COLORS.rose)).toBe(false)
-  const repaint = buildTailoredCharacter(sources, { ...look, hair: 'powder' })
+  const repaint = buildTailoredCharacter(sources, { ...look, hair: 'powder' }, simplify)
   const helmet = repaint.root.getObjectByName(mesh.name)
   expect(helmet).toBeInstanceOf(SkinnedMesh)
   if (helmet instanceof SkinnedMesh) expect(helmet.geometry.getAttribute('color').array).toEqual(colors.array)
@@ -168,19 +183,20 @@ it('builds one grounded, painted mesh from different GLBs and keeps helmet hair 
 
 it('keeps the whole tailored silhouette inside the cull sphere during the modular clips and seat pose', async () => {
   const { AnimationMixer, Group, Vector3 } = await import('three')
-  const { buildTailoredCharacter } = await import('./Avatar')
+  const { buildTailoredCharacter, loadShadowSimplifier } = await import('./Avatar')
+  const simplify = await loadShadowSimplifier()
   const { findLegs, seatLegs } = await import('../sit/pose')
   const loader = new GLTFLoader().setMeshoptDecoder(MeshoptDecoder)
   const load = async (file: string) => {
     const bytes = await readFile(new URL('characters/' + file + '.glb', models))
     return loader.parseAsync(Uint8Array.from(bytes).buffer, '')
   }
-  const [moonshot, maker, swat, developer] = await Promise.all(['moonshot', 'maker', 'swat_m', 'developer'].map(load))
+  const [moonshot, maker, swat, rockstar] = await Promise.all(['moonshot', 'maker', 'swat_m', 'rockstar'].map(load))
   const look = {
-    version: 1, kind: 'tailored', head: 'moonshot', body: 'maker', legs: 'swat_m', feet: 'developer',
+    version: 1, kind: 'tailored', head: 'moonshot', body: 'maker', legs: 'swat_m', feet: 'rockstar',
     hair: 'default', top: 'default', bottom: 'default', shoes: 'default', skin: 'default',
   } as const
-  const built = buildTailoredCharacter({ head: moonshot.scene, body: maker.scene, legs: swat.scene, feet: developer.scene }, look)
+  const built = buildTailoredCharacter({ head: moonshot.scene, body: maker.scene, legs: swat.scene, feet: rockstar.scene }, look, simplify)
   const feet = new Group()
   const rig = new Group()
   feet.add(rig)

@@ -1,5 +1,5 @@
 import { expect, it, vi } from 'vitest'
-import { avatarModelFiles, hasHairPaint, isLook, lookFromCharacter, type Look } from './look'
+import { avatarModelFiles, feetForLegs, hasHairPaint, isLook, lookFromCharacter, type Look } from './look'
 import { getCharacter, ROSTER } from './roster'
 
 vi.mock('@/lib/palette', () => import('../../lib/palette'))
@@ -18,6 +18,9 @@ it('round trips a tailored look and loads only its distinct part assets', () => 
   expect(hasHairPaint('hero')).toBe(true)
   expect(hasHairPaint('moonshot')).toBe(false)
   expect(hasHairPaint('swat_m')).toBe(false)
+  expect(feetForLegs('hero')).toEqual(['adventurer_f', 'designer', 'hero'])
+  expect(isLook({ ...look, legs: 'hero', feet: 'formal_f' })).toBe(false)
+  expect(isLook({ ...look, legs: 'hero', feet: 'designer' })).toBe(true)
 })
 
 it('rejects unrecognised data, paints, parts and rig combinations', () => {

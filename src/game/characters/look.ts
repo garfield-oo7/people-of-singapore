@@ -10,6 +10,28 @@ export const COMPATIBLE_PARTS = {
 type Body = keyof typeof COMPATIBLE_PARTS
 export type PartId<B extends Body = Body> = (typeof COMPATIBLE_PARTS)[B][number]
 
+// Short shoes leave an open shin on these trousers. The rest of the donors
+// are compatible with every shoe in their rig family.
+export const FEET_BY_LEGS = {
+  adventurer_f: ['adventurer_f', 'designer', 'hero'],
+  designer: ['adventurer_f', 'designer', 'hero'],
+  hero: ['adventurer_f', 'designer', 'hero'],
+  moonshot: ['maker', 'moonshot', 'pm', 'rockstar', 'swat_m'],
+  swat_m: ['maker', 'moonshot', 'pm', 'rockstar', 'swat_m'],
+} as const satisfies Partial<Record<PartId, readonly PartId[]>>
+
+type Footwear<Legs extends PartId, Family extends PartId> = Legs extends keyof typeof FEET_BY_LEGS
+  ? (typeof FEET_BY_LEGS)[Legs][number] & Family
+  : Family
+
+type LowerBody<P extends PartId> = { [Legs in P]: { readonly legs: Legs; readonly feet: Footwear<Legs, P> } }[P]
+
+const footwear: Partial<Record<PartId, readonly PartId[]>> = FEET_BY_LEGS
+
+export function feetForLegs(legs: PartId): readonly PartId[] {
+  return footwear[legs] ?? (hasPart(COMPATIBLE_PARTS.f, legs) ? COMPATIBLE_PARTS.f : COMPATIBLE_PARTS.m)
+}
+
 export const HAIR_COLORS = {
   ink: '#1F1A18', espresso: '#3B2A22', chestnut: '#6B4430', silver: '#A9A39A',
   flame: '#E8552E', rose: '#E59AA6', saffron: '#FFB020', powder: '#9EC3D9',
@@ -34,14 +56,12 @@ type TailoredBody<P extends PartId> = {
   readonly kind: 'tailored'
   readonly head: P
   readonly body: P
-  readonly legs: P
-  readonly feet: P
   readonly hair: Paint<typeof HAIR_COLORS>
   readonly top: Paint<typeof CLOTHING_COLORS>
   readonly bottom: Paint<typeof CLOTHING_COLORS>
   readonly shoes: Paint<typeof CLOTHING_COLORS>
   readonly skin: Paint<typeof SKIN_COLORS>
-}
+} & LowerBody<P>
 
 export type TailoredLook = TailoredBody<PartId<'f'>> | TailoredBody<PartId<'m'>>
 
@@ -68,6 +88,7 @@ export function avatarModelFiles(look: Look): string[] {
     : [...new Set([look.body, look.head, look.legs, look.feet].map(partFile))]
 }
 
+const ALL_PARTS = [...COMPATIBLE_PARTS.f, ...COMPATIBLE_PARTS.m]
 const TAILORED_KEYS = [...PART_SLOTS, 'hair', 'top', 'bottom', 'shoes', 'skin'] as const
 
 export function lookKey(look: Look) {
@@ -99,12 +120,14 @@ export function isLook(value: unknown): value is Look {
     const family: readonly PartId[] = ids
     return [head, body, legs, feet].every((part) => hasPart(family, part))
   })
-  return parts &&
+  if (!parts || !hasPart(ALL_PARTS, legs) || !hasPart(feetForLegs(legs), feet)) return false
+  return (
     'hair' in value && hasPaint(HAIR_COLORS, value.hair) &&
     'top' in value && hasPaint(CLOTHING_COLORS, value.top) &&
     'bottom' in value && hasPaint(CLOTHING_COLORS, value.bottom) &&
     'shoes' in value && hasPaint(CLOTHING_COLORS, value.shoes) &&
     'skin' in value && hasPaint(SKIN_COLORS, value.skin)
+  )
 }
 
 /** Materials in each asset that take the slot's paint. Empty head lists are helmets. */

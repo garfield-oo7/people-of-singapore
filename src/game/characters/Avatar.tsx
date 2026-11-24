@@ -1,12 +1,13 @@
 'use client'
 
 import * as THREE from 'three'
-import { useEffect, useMemo, useRef, useState, type MutableRefObject } from 'react'
+import { use, useEffect, useMemo, useRef, useState, type MutableRefObject } from 'react'
 import { useFrame } from '@react-three/fiber'
 import { useAnimations, useGLTF } from '@react-three/drei'
 import { clone as cloneSkinned } from 'three/examples/jsm/utils/SkeletonUtils.js'
 import { mergeGeometries, toCreasedNormals } from 'three/examples/jsm/utils/BufferGeometryUtils.js'
 import { useGame } from '../store'
+import { isTouch } from '../device'
 import { ALL_FILES, CLIPS, getCharacter, type CharacterDef, type Rig } from './roster'
 import { lights } from '../materials'
 import { findLegs, seatLegs } from '../sit/pose'
@@ -272,7 +273,42 @@ export function compatibleBind(ref: THREE.Skeleton, donor: THREE.Skeleton) {
 
 const paintKey = { head: 'hair', body: 'top', legs: 'bottom', feet: 'shoes' } as const
 
-export function buildTailoredCharacter(sources: Record<Slot, THREE.Object3D>, look: TailoredLook): BuiltAvatar {
+type Simplifier = typeof import('meshoptimizer/simplifier').MeshoptSimplifier
+let simplifier: Promise<Simplifier | null> | undefined
+
+export function loadShadowSimplifier() {
+  return simplifier ??= import('meshoptimizer/simplifier').then(async ({ MeshoptSimplifier }) => {
+    await MeshoptSimplifier.ready
+    return MeshoptSimplifier
+  }).catch(() => null)
+}
+
+/** Use an inexpensive silhouette for shadows while keeping the same mesh and skeleton. */
+function simplifyShadow(mesh: THREE.SkinnedMesh, simplify: Simplifier) {
+  if (!simplify.supported) return
+  const geometry = mesh.geometry
+  const position = geometry.getAttribute('position')
+  if (!(position.array instanceof Float32Array)) return
+  const main = geometry.index ? Uint32Array.from(geometry.index.array) : Uint32Array.from({ length: position.count }, (_, i) => i)
+  const remap = simplify.generatePositionRemap(position.array, 3)
+  const welded = main.map((i) => remap[i])
+  const target = Math.max(3, Math.floor(main.length * 0.12 / 3) * 3)
+  const [shadow] = simplify.simplify(welded, position.array, 3, target, 0.05, ['Permissive'])
+  if (!shadow.length || shadow.length >= main.length) return
+  const indices = position.count <= 65536 ? new Uint16Array(main.length + shadow.length) : new Uint32Array(main.length + shadow.length)
+  indices.set(main)
+  indices.set(shadow, main.length)
+  geometry.setIndex(new THREE.BufferAttribute(indices, 1))
+  geometry.setDrawRange(0, main.length)
+  mesh.onBeforeShadow = () => geometry.setDrawRange(main.length, shadow.length)
+  mesh.onAfterShadow = () => geometry.setDrawRange(0, main.length)
+}
+
+export function buildTailoredCharacter(
+  sources: Record<Slot, THREE.Object3D>,
+  look: TailoredLook,
+  shadowSimplifier: Simplifier | null,
+): BuiltAvatar {
   for (const scene of new Set(Object.values(sources))) prepareSource(scene)
   const root = cloneSkinned(sources.body)
   const body = partMeshes(root, 'body', look.body)[0]
@@ -320,7 +356,9 @@ export function buildTailoredCharacter(sources: Record<Slot, THREE.Object3D>, lo
   const remove: THREE.Mesh[] = []
   root.traverse((node) => { if (node instanceof THREE.Mesh) remove.push(node) })
   for (const node of remove) node.removeFromParent()
-  root.add(bindMesh(geometry, material, body.skeleton))
+  const mesh = bindMesh(geometry, material, body.skeleton)
+  if (shadowSimplifier) simplifyShadow(mesh, shadowSimplifier)
+  root.add(mesh)
   scaleBones(root)
   const bounds = measure(root)
   const placement = ground(bounds)
@@ -441,9 +479,10 @@ function TailoredAvatar({ look: appearance, ...motion }: AvatarMotion & { look: 
   const head = useGLTF(modelUrl(partFile(look.head)))
   const legs = useGLTF(modelUrl(partFile(look.legs)))
   const feet = useGLTF(modelUrl(partFile(look.feet)))
+  const shadowSimplifier = isTouch ? use(loadShadowSimplifier()) : null
   const built = useMemo(
-    () => buildTailoredCharacter({ body: body.scene, head: head.scene, legs: legs.scene, feet: feet.scene }, look),
-    [body, head, legs, feet, look],
+    () => buildTailoredCharacter({ body: body.scene, head: head.scene, legs: legs.scene, feet: feet.scene }, look, shadowSimplifier),
+    [body, head, legs, feet, look, shadowSimplifier],
   )
   return <AnimatedAvatar built={built} animations={body.animations} rig="modular" {...motion} />
 }
