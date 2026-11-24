@@ -250,13 +250,15 @@ export const useAccess = create<Access>((set, get) => ({
     } catch {}
     // a member has nothing to wait for; a pending profile may still have an application in review
     if (me && me.status !== 'pending') return
-    const { data } = await supabase
+    const { data, error } = await supabase
       .from('applications')
       .select('status, reason, created_at')
       .eq('user_id', userId)
       .order('created_at', { ascending: false })
       .limit(1)
       .maybeSingle()
+    // couldn't read it: keep what we know rather than take it for "no application"
+    if (error) return
     const row = data as { status: string; reason: string | null; created_at: string } | null
     const st = row?.status
     // no application on this account: the "applied here" hint was for another email
