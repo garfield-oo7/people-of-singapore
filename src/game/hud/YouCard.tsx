@@ -114,7 +114,7 @@ export function YouCard() {
   const state = elsewhere ? 'LIVE IN ANOTHER TAB' : live ? 'LIVE ON THE MAP' : me.status === 'hidden' ? 'HIDDEN' : 'PENDING APPROVAL'
   // one compact player tag; everything about you (profile, status, invites) lives in the YOU panel it opens
   return (
-    <button className={`you slant${live && !elsewhere ? '' : ' you--off'}`} onClick={() => openYou('profile')} aria-label={`You: ${state}. Open your profile, status and invites`}>
+    <button className={`you slant${live && !elsewhere ? '' : ' you--off'}`} onClick={() => openYou(canStatus ? 'status' : 'profile')} aria-label={`You: ${state}. Open your goal, invites and profile`}>
       <span className="unslant you-body">
         <span className="you-head">
           <span className="np-dot" />

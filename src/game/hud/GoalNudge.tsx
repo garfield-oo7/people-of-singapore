@@ -10,9 +10,10 @@ import { useNet } from '../net/useNet'
 import { isTouch } from '../device'
 import { openYou } from './YouPanel'
 
-// ADD YOUR GOAL: a member with no goal, or one that ran out, is asked for one, as on the live cities.
-// A card drops in a moment after you arrive, shrinks to a pill after a while (or on ✕ "Later") and stays as the
-// pill; setting a goal turns it into a short "You're on the map" and it goes. Only over the plain street.
+// ADD YOUR GOAL: a member with no goal, or one that ran out, is asked for one, with the live cities' timing and copy.
+// A callout rises over your own tag (bottom right, the tag that opens the You panel and then shows the goal) a moment
+// after you arrive, shrinks to a pill after a while (or on LATER) and stays as the pill; setting a goal turns it into
+// a short "You're on the map" and it goes. Only over the plain street.
 
 /** wait → full → pill (✕ or time) · goal set: full/pill → done → gone · goal gone again: gone/done → pill */
 type Mode = 'wait' | 'full' | 'pill' | 'done' | 'gone'
@@ -99,9 +100,9 @@ export function GoalNudge() {
 
   if (mode === 'done') {
     return (
-      <div className="gn gn--done slant" role="status">
-        <span className="unslant gn-done-in">
-          <span className="gn-token gn-token--done" aria-hidden>
+      <div className="ga ga--done slant" role="status">
+        <span className="unslant ga-pill-in">
+          <span className="ga-tick" aria-hidden>
             ✓
           </span>
           You’re on the map
@@ -112,11 +113,9 @@ export function GoalNudge() {
 
   if (mode === 'pill') {
     return (
-      <button className="gn gn--pill slant" onClick={open}>
-        <span className="unslant gn-pill-in">
-          <span className="gn-token gn-token--s" aria-hidden>
-            ?
-          </span>
+      <button className="ga ga--pill slant" onClick={open}>
+        <span className="unslant ga-pill-in">
+          <span className="ga-dot" aria-hidden />
           {need === 'expired' ? 'Your goal expired' : 'Add your goal'}
           {key}
         </span>
@@ -125,21 +124,23 @@ export function GoalNudge() {
   }
 
   return (
-    <div className="gn gn--full slant" role="status">
-      <div className="unslant gn-in">
-        <span className="gn-token" aria-hidden>
+    <div className="ga ga--card slant" role="status">
+      <div className="unslant ga-body">
+        <span className="ga-mark" aria-hidden>
           ?
         </span>
-        <div className="gn-text">
-          <b>{need === 'expired' ? 'Your goal expired.' : 'Nobody knows what you’re here for.'}</b>
-          <span>Tell the city what you’re looking for, so the right people walk over.</span>
+        <div className="ga-copy">
+          <b className="ga-title">{need === 'expired' ? 'Your goal expired.' : 'Nobody knows what you’re here for.'}</b>
+          <span className="ga-line">Tell the city what you’re looking for, so the right people walk over.</span>
+          <div className="ga-acts">
+            <button className="btn-primary slant ga-go" onClick={open}>
+              <span className="unslant">ADD YOUR GOAL {key}</span>
+            </button>
+            <button className="ga-later" onClick={() => setMode('pill')}>
+              LATER
+            </button>
+          </div>
         </div>
-        <button className="btn-primary slant gn-go" onClick={open}>
-          <span className="unslant">ADD YOUR GOAL {key}</span>
-        </button>
-        <button className="gn-x" onClick={() => setMode('pill')} aria-label="Later">
-          ✕
-        </button>
       </div>
     </div>
   )
