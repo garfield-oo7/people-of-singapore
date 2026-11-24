@@ -3,7 +3,7 @@ import { supabase, type ProfileRow } from '@/lib/supabase'
 import { PEOPLE as SAMPLES, type Profile } from './profiles'
 import type { Status } from '../status'
 import { getDistrict } from '../districts/active'
-import { homeDistrict } from '../districts/registry'
+import { sceneDistrict } from '../districts/registry'
 
 // Who lives in the district: real approved profiles from Supabase + the
 // sample cast (retired automatically once the real community is big enough).
@@ -47,8 +47,8 @@ export function rowStatus(r: ProfileRow): Status | undefined {
   return { text: r.note_text ?? '', emoji: r.note_emoji ?? '', expiresAt: r.note_expires_at ? Date.parse(r.note_expires_at) : null }
 }
 
-type Placed = { id: string; location: string; spot: string }
-const samplePlaces = (): Placed[] => SAMPLES.map((p) => ({ id: p.id, location: p.location, spot: p.hangout }))
+type Placed = { id: string; location: string; spot: string; visiting?: Profile['visiting'] }
+const samplePlaces = (): Placed[] => SAMPLES.map((p) => ({ id: p.id, location: p.location, visiting: p.visiting, spot: p.hangout }))
 
 /**
  * Deterministic placement: everyone at a spot gets the next free slot, the sample cast first, then members
@@ -58,9 +58,9 @@ function place(rows: ProfileRow[]) {
   const bySpot = new Map<string, Placed[]>()
   for (const r of [...samplePlaces(), ...[...rows].sort((a, b) => a.created_at.localeCompare(b.created_at))]) {
     // spots belong to the district the person appears in; unknown → that district's first spot
-    const spots = getDistrict(homeDistrict(r.location)).spots
+    const spots = getDistrict(sceneDistrict(r)).spots
     const id = r.spot in spots ? r.spot : Object.keys(spots)[0]
-    const key = `${homeDistrict(r.location)}|${id}`
+    const key = `${sceneDistrict(r)}|${id}`
     bySpot.set(key, [...(bySpot.get(key) ?? []), { id: r.id, location: r.location, spot: id }])
   }
   const out = new Map<string, [number, number, number]>()

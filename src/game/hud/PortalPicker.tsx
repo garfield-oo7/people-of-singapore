@@ -1,7 +1,7 @@
 'use client'
 
 import { useEffect, useState } from 'react'
-import { DISTRICTS, defaultDistrict, districtOfLocation } from '../districts/registry'
+import { DISTRICTS, defaultDistrict, sceneDistrict } from '../districts/registry'
 import { getPeople } from '../people/directory'
 import { requestLook } from '../player/input'
 import { useGame } from '../store'
@@ -9,7 +9,7 @@ import { useNet } from '../net/useNet'
 
 /** Living here vs. waiting for their district to be built. */
 function residents(id: string) {
-  return getPeople().filter((p) => districtOfLocation(p.location).id === id).length
+  return getPeople().filter((p) => sceneDistrict(p) === id).length
 }
 
 /** "WHERE TO?" — opens when you walk into a portal. */

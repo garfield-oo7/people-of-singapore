@@ -1,8 +1,9 @@
-import { existsSync, readdirSync, readFileSync } from 'node:fs'
+import { readdirSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
 import ts from 'typescript'
 import { expect, it, vi } from 'vitest'
 import { tenantSign } from './shopSigns'
+import { occupants as bay } from './marinabay/shopUnits'
 import { occupants as raffles } from './raffles/shopUnits'
 import { occupants as tp, marketOccupant } from './tanjongpagar/shopUnits'
 import { STOPS } from './tanjongpagar/layout'
@@ -43,9 +44,9 @@ it('allows literal sign text only for civic and transport plates', () => {
   for (const l of literals) expect(civicText.has(l.text), l.where + ' — ' + l.text).toBe(true)
 })
 
-it('fits the district tenants, market and civic plates in distinct atlas cells', async () => {
+it('fits the district tenants, market and civic plates in distinct atlas cells', () => {
   const specs: SgSign[] = []
-  for (const occupant of [...tp.values(), ...raffles.values(), marketOccupant]) {
+  for (const occupant of [...tp.values(), ...raffles.values(), ...bay.values(), marketOccupant]) {
     const sign = tenantSign(occupant)
     if (sign) specs.push(sign)
   }
@@ -54,13 +55,6 @@ it('fits the district tenants, market and civic plates in distinct atlas cells',
   const plate = (en: string): SgSign => ({ en, fg: '#fff', bg: '#000' })
   literalSignText().forEach((l, i) => specs.push(plate(i + ' ' + l.text)))
   for (const { ref } of STOPS) if (ref) specs.push(plate(ref))
-  // The district lands on a parallel branch. Include its actual shopfront inventory
-  // whenever it is present, including the merged checkout.
-  const bay = './marinabay/layout'
-  if (existsSync('src/game/sg/marinabay/layout.ts')) {
-    const { shopfronts } = await import(/* @vite-ignore */ bay) as { shopfronts: { name: string }[] }
-    shopfronts.forEach(s => specs.push(plate(s.name)))
-  }
   const unique = [...new Map(specs.map(s => [JSON.stringify(s), s])).values()]
   expect(new Set(unique.map(s => signCell(s).join(','))).size).toBe(unique.length)
 })

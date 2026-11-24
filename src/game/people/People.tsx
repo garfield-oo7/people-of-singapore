@@ -2,7 +2,7 @@
 
 import { useFrame, useThree } from '@react-three/fiber'
 import { usePeople } from './directory'
-import { homeDistrict } from '../districts/registry'
+import { sceneDistrict } from '../districts/registry'
 import { useGame } from '../store'
 import { Person } from './Person'
 import { declutter } from './plates'
@@ -17,7 +17,7 @@ export function People() {
   // the people who live in the loaded district (unless they're live somewhere else right now),
   // plus members from elsewhere who are live here
   const people = usePeople().filter((p) =>
-    homeDistrict(p.location) === district ? live.has(p.id) || !online[p.id] || online[p.id] === district : live.has(p.id),
+    sceneDistrict(p) === district ? live.has(p.id) || !online[p.id] || online[p.id] === district : live.has(p.id),
   )
   // Runs after every <Person/> has posted its plate request this frame.
   useFrame(() => {

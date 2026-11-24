@@ -1,5 +1,6 @@
 // Map data © OpenStreetMap contributors, ODbL. The projected map layer supplies the name
 // and position. Its source snapshot also holds name:zh, which the map projection omits.
+import baySnapshot from '../../../scripts/osm/data/marinabay.places.json'
 import rafflesSnapshot from '../../../scripts/osm/data/raffles.places.json'
 import tpSnapshot from '../../../scripts/osm/data/tanjongpagar.places.json'
 import { C, UI } from '../../lib/palette'
@@ -10,7 +11,8 @@ import { placesOf } from './places'
 import { insidePoly } from './field'
 import type { Pt } from './osm'
 
-export type ShopDistrict = 'raffles' | 'tanjongpagar'
+const snapshots = { raffles: rafflesSnapshot, tanjongpagar: tpSnapshot, marinabay: baySnapshot }
+export type ShopDistrict = keyof typeof snapshots
 export type ShopUnit = { key: string; poly: readonly Pt[]; a: Pt; b: Pt }
 export type Occupant = { place: MapPlace; zh?: string }
 
@@ -25,7 +27,7 @@ export function groundFloorShop(tags: Record<string, string | undefined>) {
 }
 
 export function joinShopUnits(district: ShopDistrict, units: ShopUnit[]) {
-  const snapshot = district === 'raffles' ? rafflesSnapshot : tpSnapshot
+  const snapshot = snapshots[district]
   const tags = new Map<string, Record<string, string | undefined>>(
     snapshot.elements.map(e => ['osm:' + e.type[0] + e.id, e.tags]),
   )

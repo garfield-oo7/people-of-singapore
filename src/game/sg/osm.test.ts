@@ -5,6 +5,7 @@ vi.mock('@shared/net/config', () => import('../../../shared/net/config'))
 import { placesOf } from './places'
 import type { ShopDistrict } from './shopSigns'
 import type { OsmDistrict } from './osm'
+import { MB_OSM } from './marinabay/osm.generated'
 import { RAFFLES_OSM } from './raffles/osm.generated'
 import { TP_OSM } from './tanjongpagar/osm.generated'
 
@@ -13,6 +14,7 @@ const BANNED = ['UOB', 'OCBC', 'HSBC', 'DBS', 'MAYBANK', 'CITIBANK', 'STANDARD C
 const districts: [ShopDistrict, OsmDistrict][] = [
   ['tanjongpagar', TP_OSM],
   ['raffles', RAFFLES_OSM],
+  ['marinabay', MB_OSM],
 ]
 
 describe.each(districts)('%s map data', (id, d) => {

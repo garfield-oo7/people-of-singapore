@@ -8,11 +8,12 @@ import { insidePoly } from './field'
 import { TP_OSM } from './tanjongpagar/osm.generated'
 import type { OsmPlaces } from './osm'
 import { pavilions } from './raffles/layout'
+import { MB_PLACES } from './marinabay/places.generated'
 import { RAFFLES_PLACES } from './raffles/places.generated'
 import { VOID_CORE, VOID_DECK } from './tanjongpagar/layout'
 import { TP_PLACES } from './tanjongpagar/places.generated'
 
-const OSM: Partial<Record<DistrictId, OsmPlaces>> = { raffles: RAFFLES_PLACES, tanjongpagar: TP_PLACES }
+const OSM: Partial<Record<DistrictId, OsmPlaces>> = { marinabay: MB_PLACES, raffles: RAFFLES_PLACES, tanjongpagar: TP_PLACES }
 
 type Class = readonly [kind: PlaceKind, rank: number]
 
@@ -93,6 +94,13 @@ const porch = (p: { x: number; z: number; yaw: number }) => ({ x: p.x + Math.sin
  * place of the same name nearby. Invented names (the kopitiams on signs) and the portal are not places.
  */
 function hand(district: DistrictId): HandPlace[] {
+  if (district === 'marinabay') {
+    const landmarks = ['w182819157', 'n6283080658', 'n4302905987', 'r14314416', 'w97582570', 'r18007977', 'w230082125']
+    return landmarks.map(key => {
+      const p = MB_PLACES.places.find(place => place.id === key)!
+      return { key, name: p.name, kind: 'landmark', rank: 100, x: p.x, z: p.z }
+    })
+  }
   if (district === 'raffles')
     return [
       ...pavilions.map((p) => ({ key: `raffles-mrt-${p.ref.toLowerCase()}`, name: `Raffles Place (EWL/NSL) Exit ${p.ref}`, kind: 'transit' as const, rank: 70, ...porch(p) })),

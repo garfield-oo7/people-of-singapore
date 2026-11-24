@@ -12,12 +12,14 @@ import { approach } from '../nav'
 import type { OsmDistrict } from './osm'
 import { classify, placesOf } from './places'
 import { pavilions } from './raffles/layout'
+import { MB_OSM } from './marinabay/osm.generated'
 import { RAFFLES_OSM } from './raffles/osm.generated'
+import { MB_PLACES } from './marinabay/places.generated'
 import { RAFFLES_PLACES } from './raffles/places.generated'
 import { TP_OSM } from './tanjongpagar/osm.generated'
 import { TP_PLACES } from './tanjongpagar/places.generated'
 
-const OSM_PLACES = { raffles: RAFFLES_PLACES, tanjongpagar: TP_PLACES }
+const OSM_PLACES = { marinabay: MB_PLACES, raffles: RAFFLES_PLACES, tanjongpagar: TP_PLACES }
 
 // The city map names every real place, businesses included (owner, 2026-11-24): what OpenStreetMap
 // names in the district's mapped extent, plus the places the district builds by hand.
@@ -65,8 +67,9 @@ describe('the places layer', () => {
   }, 60_000)
 })
 
-const districts: ['raffles' | 'tanjongpagar', OsmDistrict][] = [
+const districts: [keyof typeof OSM_PLACES, OsmDistrict][] = [
   ['raffles', RAFFLES_OSM],
+  ['marinabay', MB_OSM],
   ['tanjongpagar', TP_OSM],
 ]
 

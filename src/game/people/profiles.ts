@@ -1,3 +1,4 @@
+import type { RoomDistrict } from '../../../shared/net/config'
 import type { Status } from '../status'
 // SAMPLE PROFILES — fictional people and companies, for prototyping only.
 // Replace with real, consented designer profiles before sharing publicly.
@@ -9,6 +10,7 @@ export type Profile = {
   company: string
   /** Where in Singapore they say they're from (not where they stand in the scene). */
   location: string
+  visiting?: RoomDistrict
   building?: string
   previously?: string
   openToWork: boolean
@@ -55,7 +57,8 @@ export const PEOPLE: SampleProfile[] = [
     openToWork: false,
     links: {},
     character: 'founder',
-    hangout: 'tp-fivefoot',
+    visiting: 'marinabay',
+    hangout: 'mb-rail',
   },
   {
     id: 'marcus',
@@ -176,6 +179,7 @@ export const PEOPLE: SampleProfile[] = [
     openToWork: true,
     links: {},
     character: 'bot',
-    hangout: 'tp-kopitiam',
+    visiting: 'marinabay',
+    hangout: 'mb-kiosk',
   },
 ]
