@@ -4,7 +4,7 @@ import { DEFAULT_DISTRICT } from '@shared/net/config'
 // The districts of the city (CLAUDE.md Phase 6). Built one at a time —
 // unbuilt districts show as "coming soon" at the portal.
 
-export type DistrictId = 'tanjongpagar' | 'tiongbahru' | 'onenorth' | 'kampongglam' | 'raffles'
+export type DistrictId = 'tanjongpagar' | 'tiongbahru' | 'onenorth' | 'kampongglam' | 'raffles' | 'marinabay'
 
 export type DistrictInfo = {
   id: DistrictId
@@ -19,6 +19,7 @@ export type DistrictInfo = {
 }
 
 export const DISTRICTS: DistrictInfo[] = [
+  { id: 'marinabay', name: 'Marina Bay', title: 'MARINA BAY', zh: '滨海湾', identity: 'Merlion Park · Waterfront', accent: '#478B88', built: true },
   { id: 'tanjongpagar', name: 'Tanjong Pagar', title: 'TANJONG PAGAR', zh: '丹戎巴葛', identity: 'Startup · Design · Founder district', accent: C.FLAME, built: true },
   { id: 'tiongbahru', name: 'Tiong Bahru', title: 'TIONG BAHRU', zh: '中峇鲁', identity: 'Indie · Café · Builder district', accent: '#1F8A70', built: false },
   { id: 'onenorth', name: 'one-north', title: 'ONE-NORTH', zh: '纬壹', identity: 'Tech · Research district', accent: C.BMTC_BLUE, built: false },

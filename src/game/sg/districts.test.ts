@@ -131,7 +131,8 @@ it('connects the complete Raffles walkable floor to spawn and reaches each stree
   const r = walkRectOf(d)
   const start = Math.floor((d.spawn.z - r.minZ) / NAV_CELL) * g.cols + Math.floor((d.spawn.x - r.minX) / NAV_CELL)
   expect(g.cells[start]).toBe(0)
-  const floor = g.cells.reduce((n, occupied) => n + Number(!occupied), 0)
+  // Raffles has no closed pockets. Include isolated open floor in the expected flood count.
+  const floor = g.cells.reduce((n, occupied) => n + Number(occupied !== 1), 0)
   const queue = [start]
   g.cells[start] = 2
   const edges = new Set<string>()

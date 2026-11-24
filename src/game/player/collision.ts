@@ -7,7 +7,7 @@ const CELL_SIZE = 10
 const APRON = 6
 const buckets = new WeakMap<AABB[], Map<string, number[]>>()
 const empty: number[] = []
-function nearby(boxes: AABB[], x: number, z: number) {
+export function nearbyColliderIds(boxes: AABB[], x: number, z: number) {
   let grid = buckets.get(boxes)
   if (!grid) {
     grid = new Map()
@@ -31,7 +31,7 @@ export function resolveCircle(pos: THREE.Vector3, r: number) {
   for (let pass = 0; pass < 2; pass++) {
     const boxes = active.def.colliders
     const all = r > APRON ? Array.from(boxes.keys()) : null
-    let ids = all ?? nearby(boxes, pos.x, pos.z)
+    let ids = all ?? nearbyColliderIds(boxes, pos.x, pos.z)
     for (let i = 0; i < ids.length; i++) {
       const id = ids[i],
         b = boxes[id]
@@ -57,7 +57,7 @@ export function resolveCircle(pos: THREE.Vector3, r: number) {
         else if (m === n) pos.z = b.min[2] - r
         else pos.z = b.max[2] + r
       }
-      const next = all ?? nearby(boxes, pos.x, pos.z)
+      const next = all ?? nearbyColliderIds(boxes, pos.x, pos.z)
       if (next !== ids) {
         ids = next
         const resume = ids.findIndex((candidate) => candidate > id)
@@ -78,13 +78,13 @@ export function rayDistance(o: THREE.Vector3, d: THREE.Vector3, max: number) {
   // Subdivide longer sightlines and test each candidate only once.
   const steps = Math.max(1, Math.ceil(Math.max(Math.abs(dx), Math.abs(dz)) / (2 * APRON)))
   let ids: Iterable<number>
-  if (steps === 1) ids = nearby(boxes, o.x + dx / 2, o.z + dz / 2)
+  if (steps === 1) ids = nearbyColliderIds(boxes, o.x + dx / 2, o.z + dz / 2)
   else if (!Number.isFinite(steps) || steps >= boxes.length) ids = boxes.keys()
   else {
     const along = new Set<number>()
     for (let i = 0; i < steps; i++) {
       const t = (i + 0.5) / steps
-      for (const id of nearby(boxes, o.x + t * dx, o.z + t * dz)) along.add(id)
+      for (const id of nearbyColliderIds(boxes, o.x + t * dx, o.z + t * dz)) along.add(id)
     }
     ids = along
   }

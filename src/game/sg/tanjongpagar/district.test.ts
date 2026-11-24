@@ -5,12 +5,15 @@ vi.mock('@/lib/palette', () => import('../../../lib/palette'))
 vi.mock('@shared/net/config', () => import('../../../../shared/net/config'))
 import { active, getDistrict } from '../../districts/active'
 import { BODY_R, placesOn, standPoint } from '../../sit/places'
-import { findPath } from '../../nav'
-import { resolveCircle } from '../../player/collision'
+import { buildWalkGrid, findPath } from '../../nav'
+import { nearbyColliderIds, resolveCircle } from '../../player/collision'
+import { WALK_RECT } from '../../../../shared/net/config'
+import { TP_OSM } from './osm.generated'
 import { insidePoly } from '../field'
 import { TP_ID } from '.'
 import { BUS, HEROES, KOPI_COUNTERS, KOPI_OPEN, KOPITIAM, SHOPHOUSES, STOPS, TP_SEATS, behind, curb, inWindow, stopPose } from './layout'
 
+const parkBenches = TP_SEATS.filter(s => s.parkBench)
 const tp = getDistrict(TP_ID)
 active.def = tp
 
@@ -22,6 +25,13 @@ describe('Tanjong Pagar', () => {
     expect(HEROES.length).toBeGreaterThan(30)
   })
 
+  it('puts the narrow front of 101 on Tanjong Pagar Road and keeps the kopitiam open to Craig Road', () => {
+    const front = HEROES.find(f => f.b.street === 'Tanjong Pagar Road' && f.b.no === '101')!
+    expect(front.width).toBeLessThan(6)
+    expect(front.out[0]).toBeLessThan(-0.95)
+    expect(KOPITIAM.out[1]).toBeGreaterThan(0.95)
+  })
+
   it('places both stops on their own kerb and a bench only at the heritage shelter', () => {
     const [west,east] = STOPS.map(stopPose)
     for (const p of [west,east]) {
@@ -31,13 +41,14 @@ describe('Tanjong Pagar', () => {
     expect(west.x).toBeLessThan(east.x)
     expect(TP_SEATS.filter(s => s.w > 1)).toEqual([
       expect.objectContaining({ x: west.x, z: west.z, yaw: west.yaw }),
+      ...parkBenches,
     ])
   })
 
   it('leaves a standing position at every registered stool and bench place', () => {
     expect(tp.seats).toBe(TP_SEATS)
     const places = TP_SEATS.flatMap(placesOn)
-    expect(places).toHaveLength(31)
+    expect(places).toHaveLength(37)
     for (const place of places) expect(standPoint(place, tp.colliders)).not.toBeNull()
   })
 
@@ -89,12 +100,40 @@ describe('Tanjong Pagar', () => {
   })
 
   it('can walk from the spawn to every hangout spot', () => {
-    expect(Object.keys(tp.spots).length).toBeGreaterThanOrEqual(4)
+    expect(Object.keys(tp.spots).length).toBeGreaterThanOrEqual(12)
     for (const [id, spot] of Object.entries(tp.spots))
       for (const [x, z] of spot.slots) {
         expect(inWindow(x,z), id).toBe(true)
-        expect(findPath(tp.spawn.x, tp.spawn.z, x, z), `${id} ${x.toFixed(1)},${z.toFixed(1)}`).not.toBeNull()
+        const path = findPath(tp.spawn.x,tp.spawn.z,x,z)
+        expect(path,id).not.toBeNull()
+        const end = path!.at(-1)!
+        expect(Math.hypot(end[0]-x,end[1]-z), id).toBeLessThan(1.5)
       }
+  })
+
+  it('reaches every public edge, the portal approach and the two park benches', () => {
+    const rect = WALK_RECT.tanjongpagar
+    const approaches = [
+      [rect.minX+0.6,46.4], [rect.maxX-0.6,121.4], [44.6,rect.minZ+0.6], [28.1,rect.maxZ-0.6],
+      [tp.arrival.x,tp.arrival.z], ...parkBenches.map(b=>[b.x-1,b.z]),
+    ]
+    for (const [x,z] of approaches) {
+      const path=findPath(tp.spawn.x,tp.spawn.z,x,z)
+      expect(path).not.toBeNull()
+      const end=path!.at(-1)!
+      expect(Math.hypot(end[0]-x,end[1]-z)).toBeLessThan(1.3)
+    }
+    expect(findPath(tp.spawn.x,tp.spawn.z,-90,-140)).toBeNull()
+  })
+
+  it('keeps the whole title orbit above or outside the buildings', () => {
+    const [x,,z] = tp.orbit
+    for (let degree=0;degree<360;degree++) {
+      const a=degree*Math.PI/180, r=tp.orbitR ?? 42
+      const px=x+r*Math.sin(a), pz=z+2+r*Math.cos(a)
+      expect(inWindow(px,pz)).toBe(true)
+      expect(TP_OSM.buildings.some(b=>b.height>=21 && b.minHeight<=25 && insidePoly(px,pz,b.poly))).toBe(false)
+    }
   })
 
   it('pushes a walker out of a wall', () => {
@@ -107,6 +146,10 @@ describe('Tanjong Pagar', () => {
   })
 
   it('stays within a phone collider budget', () => {
-    expect(tp.colliders.length).toBeLessThan(900)
+    const grid = buildWalkGrid(tp)
+    let peak = 0
+    for (let x=grid.x; x<=grid.maxX; x+=6) for (let z=grid.z; z<=grid.maxZ; z+=6)
+      peak = Math.max(peak, nearbyColliderIds(tp.colliders,x,z).length)
+    expect(peak).toBeLessThan(900)
   })
 })

@@ -148,6 +148,7 @@ export type ShopFront = 'glass' | 'pintu' | 'shutter' | 'open'
 
 export type FacadeSpec = {
   late: boolean
+  squareCasements?: boolean
   canopy: boolean
   width: number
   levels: number
@@ -218,7 +219,7 @@ export function ShophouseFacade({ s }: { s: FacadeSpec }) {
     els.push(<Box key={k++} s={[W, 0.18, 0.06]} p={[W / 2, gf - 0.13, 1.03]} c={s.front === 'open' ? C.RAIL_GREEN : C.KERB_BLACK} />)
   }
   // upper floors
-  const arched = s.late || r() < 0.6
+  const arched = !s.squareCasements && (s.late || r() < 0.6)
   for (let f = 1; f < levels; f++) {
     const y0 = gf + (f - 1) * uf
     els.push(<Box key={k++} s={[W + 0.06, 0.24, 0.3]} p={[W / 2, y0 + 0.02, 0.1]} c={trim} />)
@@ -414,7 +415,7 @@ export function CityBus() {
 }
 
 /** Angsana: a broad, flat, drooping crown on a short buttressed trunk. */
-export function Angsana({ p, s = 1, seed }: { p: V3; s?: number; seed: number }) {
+export function Angsana({ p, s = 1, seed, detail = 4 }: { p: V3; s?: number; seed: number; detail?: number }) {
   const geo = useMemo(() => {
     const r = rng(seed)
     const b: number[][] = []
@@ -427,8 +428,8 @@ export function Angsana({ p, s = 1, seed }: { p: V3; s?: number; seed: number })
       const a = (i / 5) * Math.PI * 2 + r()
       b.push([Math.cos(a) * 1.8, 5.9 + r() * 0.3, Math.sin(a) * 1.8, 1.9])
     }
-    return canopyGeo(b, { seed, deep: C.LEAF_DEEP, mid: C.LEAF_MID, light: C.LEAF_LIGHT, flower: C.KERB_YELLOW, flowerAmt: 0.05, flat: 0.45 })
-  }, [seed])
+    return canopyGeo(b, { seed, deep: C.LEAF_DEEP, mid: C.LEAF_MID, light: C.LEAF_LIGHT, flower: C.KERB_YELLOW, flowerAmt: 0.05, flat: 0.45, detail })
+  }, [seed, detail])
   return (
     <group position={p} scale={s}>
       <Cyl rt={0.28} rb={0.5} h={4.8} p={[0, 2.4, 0]} c={C.TRUNK} rough={0.9} />

@@ -39,6 +39,8 @@ type District = {
   window: { x: number; z: number }
   /** the street the map turns so its run through the window points along +Z (or none: north stays -Z) */
   hero: { name: string; r: number } | null
+  /** with no hero street: the compass bearing (degrees) the map turns to point along -Z, where the first camera looks */
+  bearing?: number
   /** keep buildings, points and areas within this radius of the window (m), roads within `roadR`; further out is haze */
   keepR: number
   roadR: number
@@ -47,7 +49,13 @@ type District = {
    * where the lane count alone gives a street that is too narrow or too wide. Keyed by OSM way id.
    */
   widths: Record<number, number>
+  /** names to drop even on a street or stop: footways and stops named after a mall, hotel, bank or attraction */
+  brands?: RegExp
+  /** `water=*` kinds of `natural=water` relations to draw (default: rivers) */
+  water?: readonly string[]
 }
+
+const waterKinds = (d: District) => d.water ?? ['river']
 
 const DISTRICTS: District[] = [
   {
@@ -78,6 +86,26 @@ const DISTRICTS: District[] = [
     roadR: 530,
     widths: {},
   },
+  {
+    id: 'marinabay',
+    constName: 'MB_OSM',
+    // Merlion Park, the bay, the Esplanade across the river mouth and the hotel towers on the far shore
+    bbox: [1.28, 103.85, 1.292, 103.864],
+    // the Merlion statue (the centroid of its footprint, way 182819157)
+    origin: { lat: 1.2868, lon: 103.85445 },
+    // the promenade behind and south of the statue
+    window: { x: 0, z: 0 },
+    hero: null,
+    // Keep the skyline, fountain and spawn camera in east/south metres.
+    bearing: 0,
+    // far enough for the hotel towers (~780 m) and the CBD skyline behind the park
+    keepR: 1350,
+    roadR: 1350,
+    widths: {},
+    brands: /OCBC|CityLink|Sands|MBS|OUE|Ritz|Float|Marina Square|Flyer|Mall|Theatre|Financial Centre|One Raffles Quay|Bayside|Terminal|Drop Off/i,
+    // the bay is Marina Reservoir
+    water: ['river', 'reservoir', 'lake'],
+  },
 ]
 
 const query = (d: District) => `[out:json][timeout:120][bbox:${d.bbox.join(',')}];
@@ -92,7 +120,7 @@ const query = (d: District) => `[out:json][timeout:120][bbox:${d.bbox.join(',')}
   node["highway"~"^(crossing|street_lamp|traffic_signals)$"];
   way["leisure"="park"];
   way["landuse"="grass"];
-  relation["natural"="water"]["water"="river"];
+  relation["natural"="water"]["water"~"^(${waterKinds(d).join('|')})$"];
 );
 out body;
 >;
@@ -205,19 +233,25 @@ async function overpass(q: string, notBefore = ''): Promise<Raw | null> {
   return null
 }
 
-/** The OSM API's bbox call, plus each river relation in full (the bbox call cuts it off at the box). */
-async function osmApi(d: District): Promise<Raw> {
-  const get = async (path: string) => {
-    const res = await fetch(`${OSM_API}${path}`, { headers: UA, signal: AbortSignal.timeout(150_000) })
-    if (!res.ok) throw new Error(`${OSM_API}${path}: HTTP ${res.status}`)
-    return ((await res.json()) as { elements: El[] }).elements
-  }
-  const [s, w, n, e] = d.bbox
-  const elements = await get(`/map.json?bbox=${w},${s},${e},${n}`)
+async function osmGet(path: string) {
+  const res = await fetch(`${OSM_API}${path}`, { headers: UA, signal: AbortSignal.timeout(150_000) })
+  if (!res.ok) throw new Error(`${OSM_API}${path}: HTTP ${res.status}`)
+  return ((await res.json()) as { elements: El[] }).elements
+}
+
+/** Each water relation in full: a bbox (Overpass's global one, or the OSM API's) cuts its outline off at the box. */
+async function completeWater(d: District, raw: Raw): Promise<Raw> {
+  const elements = [...raw.elements]
   const seen = new Set(elements.map((el) => `${el.type}${el.id}`))
-  for (const r of elements.filter((el) => el.type === 'relation' && el.tags?.natural === 'water' && el.tags.water === 'river'))
-    for (const el of await get(`/relation/${r.id}/full.json`)) if (!seen.has(`${el.type}${el.id}`)) seen.add(`${el.type}${el.id}`), elements.push(el)
-  return { timestamp: new Date().toISOString().replace(/\.\d+Z$/, 'Z'), elements }
+  for (const r of raw.elements.filter((el) => el.type === 'relation' && el.tags?.natural === 'water' && waterKinds(d).includes(el.tags.water)))
+    for (const el of await osmGet(`/relation/${r.id}/full.json`)) if (!seen.has(`${el.type}${el.id}`)) seen.add(`${el.type}${el.id}`), elements.push(el)
+  return { ...raw, elements }
+}
+
+/** The OSM API's bbox call. */
+async function osmApi(d: District): Promise<Raw> {
+  const [s, w, n, e] = d.bbox
+  return { timestamp: new Date().toISOString().replace(/\.\d+Z$/, 'Z'), elements: await osmGet(`/map.json?bbox=${w},${s},${e},${n}`) }
 }
 
 /** Strip a response to the kept tags and save it as the district's snapshot. */
@@ -229,7 +263,7 @@ function saveSnapshot(d: District, raw: Raw) {
         e.type === 'node' ? { type: e.type, id: e.id, lat: e.lat, lon: e.lon } : e.type === 'way' ? { type: e.type, id: e.id, nodes: e.nodes } : { type: e.type, id: e.id, members: e.members }
       if (!e.tags) return base as El
       const tags: Tags = {}
-      for (const [k, v] of Object.entries(e.tags)) if (KEEP_TAGS.has(k) || (k === 'name' && keepsName(e.tags, streets))) tags[k] = v
+      for (const [k, v] of Object.entries(e.tags)) if (KEEP_TAGS.has(k) || (k === 'name' && keepsName(e.tags, streets) && !d.brands?.test(v))) tags[k] = v
       return { ...base, tags } as El
     })
     .sort((a, b) => (a.type === b.type ? a.id - b.id : a.type < b.type ? -1 : 1))
@@ -389,7 +423,7 @@ function build(d: District, snap: Snapshot, placesSnap: PlacesSnapshot): [OsmDis
     joinRings(r.members.filter((m) => m.type === 'way' && (m.role || 'outer') === role && ways.has(m.ref)).map((m) => ({ way: m.ref, nodes: ways.get(m.ref)!.nodes })))
 
   // the turn: principal axis of the hero street inside the window, pointing +Z
-  let rotation = 0
+  let rotation = ((d.bearing ?? 0) * Math.PI) / 180
   if (d.hero) {
     const heroPts: Pt[] = []
     for (const w of ways.values())
@@ -499,6 +533,7 @@ function build(d: District, snap: Snapshot, placesSnap: PlacesSnapshot): [OsmDis
 
   // --- roads
   const KINDS: Record<string, RoadKind> = {
+    ...(d.water?.includes('reservoir') ? { trunk: 'primary' as const } : {}),
     primary: 'primary', primary_link: 'primary', secondary: 'secondary', secondary_link: 'secondary', tertiary: 'tertiary',
     residential: 'residential', unclassified: 'residential', living_street: 'residential', service: 'service',
     pedestrian: 'pedestrian', footway: 'footway',
@@ -553,9 +588,9 @@ function build(d: District, snap: Snapshot, placesSnap: PlacesSnapshot): [OsmDis
     if (area2(poly) < 0) poly = [...poly].reverse()
     areas.push({ id: w.id, kind: t.leisure === 'park' ? 'park' : 'grass', poly: poly.map(pt) })
   }
-  // the river: its multipolygon joined into one outline, cut to the square the district can see
+  // the river (and the bay): each multipolygon joined into one outline, cut to the square the district can see
   for (const r of relations) {
-    if (r.tags?.natural !== 'water' || r.tags.water !== 'river') continue
+    if (r.tags?.natural !== 'water' || !waterKinds(d).includes(r.tags.water)) continue
     for (const outer of members(r, 'outer')) {
       let poly = simplifyRing(clipSquare(closedRing(outer.nodes), d.keepR), 0.4)
       if (poly.length < 3) continue
@@ -702,7 +737,7 @@ for (const d of chosen) {
     // an Overpass response, or a snapshot to strip again
     const raw = JSON.parse(readFileSync(rawFile, 'utf8')) as { osm3s?: { timestamp_osm_base: string }; timestamp?: string; elements: El[] }
     saveSnapshot(d, { timestamp: raw.osm3s?.timestamp_osm_base ?? raw.timestamp!, elements: raw.elements })
-  } else if (args.includes('--refresh')) saveSnapshot(d, (await overpass(query(d))) ?? (await osmApi(d)))
+  } else if (args.includes('--refresh')) saveSnapshot(d, await completeWater(d, (await overpass(query(d))) ?? (await osmApi(d))))
   const snap = JSON.parse(readFileSync(snapshotPath(d), 'utf8')) as Snapshot
   // no older than the 3D world's snapshot, so the map never shows places that have since closed
   if (args.includes('--places')) savePlaces(d, (await overpass(placesQuery(d), snap.timestamp)) ?? (await osmApi(d)))

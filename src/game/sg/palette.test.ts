@@ -7,10 +7,10 @@ import { describe, expect, it } from 'vitest'
 // colour anywhere else under src/game/sg fails here.
 
 const ROOT = 'src/game/sg'
-const TABLES = [join(ROOT, 'palette.ts'), join(ROOT, 'raffles', 'palette.ts')]
+const TABLES = [join(ROOT, 'palette.ts'), join(ROOT, 'raffles', 'palette.ts'), join(ROOT, 'marinabay', 'palette.ts')]
 
 const files = (p: string): string[] =>
-  p.endsWith('.ts') || p.endsWith('.tsx') ? [p] : readdirSync(p, { withFileTypes: true }).flatMap((e) => files(join(p, e.name)))
+  p.endsWith('.ts') || p.endsWith('.tsx') ? [p] : readdirSync(p, { withFileTypes: true }).flatMap((e) => e.isDirectory() || /\.tsx?$/.test(e.name) ? files(join(p, e.name)) : [])
 
 /** Code without its comments (a `//` after `:` is a URL, not a comment). */
 const code = (src: string) => src.replace(/\/\*[\s\S]*?\*\//g, '').replace(/(^|\s)\/\/.*$/gm, '$1')

@@ -1,4 +1,6 @@
-import { mat, roomGlassMat } from '../../materials'
+import { useMemo } from 'react'
+import { canopyGeo } from '../../geometry'
+import { leafMat, mat, roomGlassMat } from '../../materials'
 import { Geo } from '../build'
 import { C } from '@/lib/palette'
 import { Box, Cyl } from '../../world/kit'
@@ -133,16 +135,14 @@ const frond = palmFrond()
 export function StreetPalm() {
   return (
     <group>
-      <Box s={[0.85, 0.24, 2.2]} p={[0, 0.12, 0]} c={C.CONCRETE_WARM} />
-      <Box s={[0.72, 0.26, 2.02]} p={[0, 0.3, 0]} c={C.LEAF_DEEP} />
-      <Cyl rt={0.08} rb={0.15} h={4.25} p={[0, 2.4, 0]} c={C.CONCRETE_AGED} seg={8} />
-      <Cyl rt={0.1} h={0.8} p={[0, 4.85, 0]} c={C.LEAF_MID} seg={8} />
+      <Cyl rt={0.09} rb={0.2} h={8.0} p={[0, 4.3, 0]} c={C.CONCRETE_AGED} seg={8} />
+      <Cyl rt={0.11} h={0.95} p={[0, 8.75, 0]} c={C.LEAF_MID} seg={8} />
       {Array.from({ length: 9 }, (_, i) => (
         <mesh
           key={i}
           geometry={frond}
           material={mat(i % 3 ? C.LEAF_MID : C.LEAF_DEEP)}
-          position={[0, 5.2, 0]}
+          position={[0, 9.2, 0]}
           rotation={[0.18 * Math.sin(i), 2.4 * i, 0]}
           castShadow
           receiveShadow
@@ -202,4 +202,21 @@ export function ParkedCar({ color }: { color: string }) {
       ))}
     </group>
   )
+}
+
+/** Broad crowns along Tras Link and Craig Road share a low-detail canopy. */
+export function ParkTree({seed}: {seed:number}) {
+  const crown=useMemo(()=>{
+    const blobs:number[][]=[[0,6.9,0,2.6]]
+    for(let i=0;i<6;i++) {
+      const a=i*Math.PI/3+seed*0.7
+      blobs.push([Math.cos(a)*2.9,5.8+Math.sin(i+seed)*0.35,Math.sin(a)*2.9,2.4])
+    }
+    return canopyGeo(blobs,{seed:3070+seed,deep:C.LEAF_DEEP,mid:C.LEAF_MID,light:C.LEAF_LIGHT,detail:1})
+  },[seed])
+  return <>
+    <Cyl rt={0.2} rb={0.34} h={4.7} p={[0,2.35,0]} c={C.TRUNK} seg={9}/>
+    {[-1,1].map(s=><Cyl key={s} rt={0.1} rb={0.17} h={2.9} p={[s*.75,4.5,0]} r={[0,0,-s*.65]} c={C.TRUNK} seg={7}/>)}
+    <mesh geometry={crown} material={leafMat()} receiveShadow />
+  </>
 }

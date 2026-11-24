@@ -93,6 +93,7 @@ export function Player() {
     phase: '' as string,
     manual: false,
     repathT: 0,
+    pathCheck: new THREE.Vector3(),
     /** The walk's waypoints, world XZ; [0] follows you. Published to useRoute when they change. */
     path: [] as [number, number][],
     trip: null as Trip | null,
@@ -253,8 +254,15 @@ export function Player() {
         // from the seat itself the route would start inside the seat wall, on whichever side its nearest open cell is
         if (s.repathT <= 0 && !isSitting()) {
           s.repathT = REPATH
-          s.path = routeTo(s.pos.x, s.pos.z, tracking.x, tracking.z)
-          changed = true
+          const end = s.path.at(-1)
+          const moved = s.pos.distanceTo(s.pathCheck)
+          const targetMoved = !end || Math.hypot(tracking.x - end[0], tracking.z - end[1]) > 0.5
+          // An automatic walker keeps its path until the target moves or progress stops.
+          if (targetMoved || (s.manual ? moved > 0.5 : moved < 0.25)) {
+            s.path = routeTo(s.pos.x, s.pos.z, tracking.x, tracking.z)
+            changed = true
+          }
+          s.pathCheck.copy(s.pos)
         }
         // drop waypoints we've reached
         while (s.path.length > 1 && Math.hypot(s.path[1][0] - s.pos.x, s.path[1][1] - s.pos.z) < 0.7) {

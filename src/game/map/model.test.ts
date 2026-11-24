@@ -15,7 +15,7 @@ import {
   MAX_ZOOM,
   northOnMinimap,
   onMinimap,
-  pinsOf,
+  pinsOf as projectPins,
   regionBox,
   REACH,
   targetOf,
@@ -35,6 +35,9 @@ const place = (id: string, x: number, z: number, rank = 5, name = id.toUpperCase
 const PORTAL = { x: -20, z: 39 }
 const square = (h: number): WalkRect => ({ minX: -h, maxX: h, minZ: -h, maxZ: h })
 const SQ = square(46)
+// These fixtures have open ground everywhere inside their synthetic window.
+const pinsOf = (places: readonly MapPlace[], portal: typeof PORTAL, walk: WalkRect) =>
+  projectPins(places, portal, walk, p => inRect(walk, p.x, p.z))
 /** The shape the windows are growing to: off-centre and taller than wide. */
 const TALL: WalkRect = { minX: -60, maxX: 126, minZ: -220, maxZ: 76 }
 
