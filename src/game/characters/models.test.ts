@@ -53,6 +53,22 @@ describe('shipped avatars', () => {
   })
 })
 
+it('versions every model URL by the shipped bytes, so a changed GLB never comes from a stale cache', async () => {
+  const { createHash } = await import('node:crypto')
+  const manifest = JSON.parse(
+    await readFile(new URL('./modelHashes.generated.json', import.meta.url), 'utf8'),
+  ) as Record<string, string>
+  const shipped = [
+    ...(await readdir(new URL('characters/', models))).filter((f) => f.endsWith('.glb')).map((f) => `/models/characters/${f}`),
+    ...(await readdir(models)).filter((f) => f.endsWith('.glb')).map((f) => `/models/${f}`),
+  ].sort()
+  expect(Object.keys(manifest).sort()).toEqual(shipped)
+  for (const file of shipped) {
+    const bytes = await readFile(new URL(file.replace('/models/', ''), models))
+    expect(createHash('sha256').update(bytes).digest('hex'), `${file}: run node scripts/models/optimize.mjs`).toBe(manifest[file])
+  }
+})
+
 it('preloads the landing cast before district registration and the member look before Enter', () => {
   expect(getDistrict('raffles')).toBeUndefined()
   const preload = vi.spyOn(useGLTF, 'preload').mockImplementation(() => {})

@@ -1,4 +1,5 @@
-// Run against next start on localhost: node scripts/models/travel-check.mjs <base> <shots> [--recover]
+// Run against next start on localhost: [CHROME_PATH=<chromium binary>] node scripts/models/travel-check.mjs <base> <shots> [--recover]
+// Set CHROME_PATH when Playwright's bundled browser isn't installed.
 import assert from 'node:assert/strict'
 import { mkdir } from 'node:fs/promises'
 import { join } from 'node:path'
