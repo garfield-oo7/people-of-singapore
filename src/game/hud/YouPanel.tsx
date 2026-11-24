@@ -9,8 +9,8 @@ import { isTyping, requestLook } from '../player/input'
 import { useGame } from '../store'
 import { useCanSetStatus } from './StatusEditor'
 
-// THE YOU PANEL — one panel, three tabs: PROFILE (V) · STATUS (N) · INVITES (I).
-// Opened from your tag bottom-right, the keys, the pause menu or the missions. design.md §10.6: the same
+// THE YOU PANEL — one panel, three tabs: GOAL (N) · INVITES (I) · PROFILE (P). V opens it (on your goal when you
+// can set one), as on the live cities. Opened from your tag bottom-right, the keys, the pause menu or the missions. design.md §10.6: the same
 // right-hand panel as someone's profile (slanted edge, full height, your character's colour on top); the
 // street stays visible on the left. A bottom sheet on phones.
 
@@ -19,10 +19,10 @@ let switchedAt = 0
 
 export type YouTab = 'profile' | 'status' | 'invites'
 
-const KEY: Record<YouTab, string> = { profile: 'V', status: 'N', invites: 'I' }
+const KEY: Record<YouTab, string> = { profile: 'P', status: 'N', invites: 'I' }
 const LABEL: Record<YouTab, string> = {
   profile: 'PROFILE',
-  status: 'STATUS',
+  status: 'GOAL',
   invites: 'INVITES',
 }
 
@@ -64,12 +64,12 @@ export function YouShell({ children }: { children: ReactNode }) {
   )
 }
 
-/** The tabs a member has: invites only once you're live; status only where it can be seen. */
+/** The tabs a member has: invites only once you're live; a goal only where it can be seen. */
 function useTabs(): YouTab[] {
   const member = useDirectory((s) => s.me?.status === 'approved')
   const canStatus = useCanSetStatus()
   const has = useDirectory((s) => !!s.me)
-  return [...(has ? (['profile'] as const) : []), ...(canStatus ? (['status'] as const) : []), ...(member ? (['invites'] as const) : [])]
+  return [...(canStatus ? (['status'] as const) : []), ...(member ? (['invites'] as const) : []), ...(has ? (['profile'] as const) : [])]
 }
 
 /** The panel's header: the tabs on the left, ESC on the right. Replaces each tab's own tag. */
@@ -97,16 +97,27 @@ export function YouTabs({ active, onClose }: { active: YouTab; onClose?: () => v
   )
 }
 
-/** V / N / I from the street open that tab; inside the panel they switch tabs; the open tab's key closes it. */
+const TAB_KEY: Record<string, YouTab> = { KeyN: 'status', KeyI: 'invites', KeyP: 'profile' }
+
+/**
+ * N / I / P from the street open that tab; inside the panel they switch tabs; the open tab's key closes it.
+ * V opens the panel on your goal (your profile when you can't set one yet) and closes it again.
+ */
 export function useYouKeys() {
   const canStatus = useCanSetStatus()
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
-      const tab: YouTab | null = e.code === 'KeyV' ? 'profile' : e.code === 'KeyN' ? 'status' : e.code === 'KeyI' ? 'invites' : null
-      if (!tab || e.repeat || isTyping(e)) return
+      if ((e.code !== 'KeyV' && !TAB_KEY[e.code]) || e.repeat || isTyping(e)) return
       const g = useGame.getState()
       const me = useDirectory.getState().me
       if (g.phase !== 'play' || !me || g.openId || g.searchOpen || g.paused || g.portalOpen || g.travel || g.connectOpen) return
+      if (e.code === 'KeyV') {
+        e.preventDefault()
+        if (youTab(g)) closeYou()
+        else openYou(canStatus ? 'status' : 'profile')
+        return
+      }
+      const tab = TAB_KEY[e.code]
       if (tab === 'status' && !canStatus) return
       if (tab === 'invites' && me.status !== 'approved') return
       e.preventDefault()

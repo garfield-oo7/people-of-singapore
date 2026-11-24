@@ -137,7 +137,7 @@ export function Search() {
                 setSel(0)
               }}
               onKeyDown={onKeyDown}
-              placeholder="Name, role, company, skill, project, area…"
+              placeholder="Name, role, what they’re looking for, area…"
               spellCheck={false}
               aria-label="Search people"
             />

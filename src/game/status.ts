@@ -2,10 +2,10 @@ import { create } from 'zustand'
 import { supabase } from '@/lib/supabase'
 import { refreshDirectory, rowStatus, useDirectory } from './people/directory'
 
-// STATUS (CLAUDE.md Phase 5F): a short line + an emoji above your head, like a note —
-// who's open to being approached, and something to open with.
-// Members' statuses live on their profile (note_* columns, migrations/20261007000000_status.sql), so
-// everyone sees them. Without an account (?statuspreview) it stays in this browser.
+// YOUR GOAL (CLAUDE.md Phase 5F, called "status" there): what you're looking for, a short line + an emoji above
+// your head, so the right people walk over. Members' goals live on their profile (note_* columns,
+// migrations/20261007000000_status.sql), so everyone sees them; one chosen in signup is copied there on approval or
+// invite (migrations/20261125000100_goal.sql). Without an account (?statuspreview) it stays in this browser.
 
 export const STATUS_MAX = 100
 
@@ -19,23 +19,31 @@ export type Status = {
 export type ClearAfter = 'never' | '1h' | '4h' | 'today' | 'week' | 'custom'
 
 export const CLEAR_OPTIONS: { id: ClearAfter; label: string }[] = [
-  { id: 'never', label: 'DON’T CLEAR' },
-  { id: '1h', label: '1 HOUR' },
-  { id: '4h', label: '4 HOURS' },
-  { id: 'today', label: 'TODAY' },
+  { id: 'never', label: 'UNTIL I CHANGE IT' },
+  { id: '1h', label: 'FOR 1 HOUR' },
+  { id: '4h', label: 'FOR 4 HOURS' },
+  { id: 'today', label: 'UNTIL TONIGHT' },
   { id: 'week', label: 'THIS WEEK' },
-  { id: 'custom', label: 'CUSTOM' },
+  { id: 'custom', label: 'UNTIL A DATE…' },
 ]
 
-/** Tapping a suggestion fills both the emoji and the text. Nothing is ever picked for you. */
+/** The seven goals offered in signup and in the editor. A tap fills both the emoji and the text; nothing is picked for you. */
 export const SUGGESTIONS: { emoji: string; text: string }[] = [
-  { emoji: '☕', text: 'Up for a coffee chat' },
-  { emoji: '👀', text: 'Looking for collaborators' },
+  { emoji: '🤝', text: 'Looking for a co-founder' },
+  { emoji: '🚀', text: 'Looking for my next opportunity' },
   { emoji: '💼', text: 'Hiring — ask me about it' },
-  { emoji: '🎧', text: 'Heads down — catch me later' },
-  { emoji: '🙋', text: 'New here, say hi!' },
-  { emoji: '🧪', text: 'Looking for beta testers' },
+  { emoji: '🧪', text: 'Looking for early users' },
+  { emoji: '🛠️', text: 'Want feedback on what I’m building' },
+  { emoji: '🎨', text: 'Want to meet fellow designers' },
+  { emoji: '☕', text: 'Anyone up for kopi?' },
 ]
+
+/** The goal a signup answer becomes: the suggestion's emoji when the text is one of them, none otherwise. */
+export function goalFrom(text: string): { note_text: string; note_emoji: string | null } | null {
+  const t = text.trim().slice(0, STATUS_MAX)
+  if (!t) return null
+  return { note_text: t, note_emoji: SUGGESTIONS.find((s) => s.text === t)?.emoji ?? null }
+}
 
 /** Quick picks for desktop. Any emoji can also be typed or pasted into the slot. */
 export const EMOJI_GRID = [
@@ -69,7 +77,7 @@ export function expiryFor(c: ClearAfter, custom: string, now = new Date()): numb
   return null
 }
 
-/** A status worth showing: has something in it and hasn't run out. */
+/** A goal worth showing: has something in it and hasn't run out. */
 export function activeStatus(s: Status | null | undefined, now = Date.now()): Status | null {
   if (!s) return null
   if (!s.text.trim() && !s.emoji.trim()) return null
@@ -112,7 +120,7 @@ type MyStatus = {
   setDraft: (s: Status | null) => void
 }
 
-/** Signed in with a profile → the status is stored on it. */
+/** Signed in with a profile → the goal is stored on it. */
 const onProfile = () => !!(supabase && useDirectory.getState().me)
 
 async function store(status: Status | null): Promise<Result> {
@@ -134,7 +142,7 @@ async function store(status: Status | null): Promise<Result> {
     })
     .eq('id', useDirectory.getState().me!.id)
   if (error) {
-    const msg = error.code === 'PGRST204' || error.code === '42703' ? 'Status isn’t set up on the server yet.' : error.message
+    const msg = error.code === 'PGRST204' || error.code === '42703' ? 'Goals aren’t set up on the server yet.' : error.message
     return { ok: false, error: msg }
   }
   await refreshDirectory()
@@ -164,7 +172,7 @@ export const useMyStatus = create<MyStatus>((set, get) => ({
   setDraft: (draft) => set({ draft }),
 }))
 
-// Members: your status comes from your profile (any device). Follow it as it loads/refreshes.
+// Members: your goal comes from your profile (any device). Follow it as it loads/refreshes.
 useDirectory.subscribe((d, prev) => {
   if (!d.me || d.me === prev.me || useMyStatus.getState().saving) return
   useMyStatus.setState({ status: rowStatus(d.me) ?? null })

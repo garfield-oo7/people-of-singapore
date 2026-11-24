@@ -22,13 +22,13 @@ import {
 /** `?statuspreview` lets anyone try the editor before 5F-B (UI only). */
 const PREVIEW = typeof window !== 'undefined' && new URLSearchParams(window.location.search).has('statuspreview')
 
-/** Only people others can see can set a status — a ghost's would show to nobody. */
+/** Only people others can see can set a goal — a ghost's would show to nobody. */
 export function useCanSetStatus() {
   const live = useDirectory((s) => s.me?.status === 'approved')
   return live || PREVIEW
 }
 
-/** "SET STATUS" — what you're up for, above your head (CLAUDE.md Phase 5F). */
+/** YOUR GOAL (N) — what you're looking for, above your head (CLAUDE.md Phase 5F). */
 export function StatusEditor() {
   const open = useGame((s) => s.statusOpen)
   const setOpen = useGame((s) => s.setStatusOpen)
@@ -74,7 +74,7 @@ export function StatusEditor() {
     const r = setting ? await save({ text, emoji, expiresAt: expiryFor(after, custom) }) : await clear()
     useGame
       .getState()
-      .showToast(r.ok ? (setting ? 'STATUS SET' : 'STATUS CLEARED') : `COULDN’T SAVE YOUR STATUS — ${r.error?.toUpperCase()}`, r.ok ? 'good' : 'bad')
+      .showToast(r.ok ? (setting ? 'SAVED · IT’S ABOVE YOUR HEAD' : 'CLEARED') : `COULDN’T SAVE IT — ${r.error?.toUpperCase()}`, r.ok ? 'good' : 'bad')
   }
 
   useEffect(() => {
@@ -103,8 +103,8 @@ export function StatusEditor() {
   return (
     <YouShell>
       <YouTabs active="status" onClose={close} />
-      <h2 className="cr-title">WHAT’S YOUR STATUS?</h2>
-      <p className="cr-copy st-lede">Shows above your head. Tell people what you’re up for — and give them something to say.</p>
+      <h2 className="cr-title">WHAT ARE YOU LOOKING FOR?</h2>
+      <p className="cr-copy st-lede">Tell Singapore what you’re looking for. It shows above your head, so the right people walk over.</p>
 
       <div className="st-row">
         <button
@@ -120,10 +120,10 @@ export function StatusEditor() {
             ref={input}
             value={text}
             maxLength={STATUS_MAX}
-            placeholder="What are you up for?"
+            placeholder="Looking for a co-founder, a job, early users…"
             spellCheck={false}
             onChange={(e) => setText(e.target.value)}
-            aria-label="Status"
+            aria-label="What you’re looking for"
           />
           <span className={`st-count${text.length > STATUS_MAX - 15 ? ' st-count--near' : ''}`}>
             {text.length}/{STATUS_MAX}
@@ -168,7 +168,7 @@ export function StatusEditor() {
         </div>
       )}
 
-      <span className="cr-label st-label">SUGGESTIONS</span>
+      <span className="cr-label st-label">OR PICK ONE</span>
       <div className="st-sugs">
         {SUGGESTIONS.map((s) => (
           <button
@@ -184,7 +184,7 @@ export function StatusEditor() {
         ))}
       </div>
 
-      <span className="cr-label st-label">CLEAR AFTER</span>
+      <span className="cr-label st-label">KEEP IT</span>
       <div className="cr-chips cr-chips--tight st-after">
         {CLEAR_OPTIONS.map((o) => (
           <button key={o.id} className={`chip slant${after === o.id ? ' chip--on' : ''}`} onClick={() => setAfter(o.id)}>
@@ -208,10 +208,10 @@ export function StatusEditor() {
             onClick={async () => {
               close()
               const r = await clear()
-              useGame.getState().showToast(r.ok ? 'STATUS CLEARED' : `COULDN’T CLEAR YOUR STATUS — ${r.error?.toUpperCase()}`, r.ok ? 'info' : 'bad')
+              useGame.getState().showToast(r.ok ? 'CLEARED' : `COULDN’T CLEAR IT — ${r.error?.toUpperCase()}`, r.ok ? 'info' : 'bad')
             }}
           >
-            <span className="unslant">CLEAR STATUS</span>
+            <span className="unslant">CLEAR IT</span>
           </button>
         ) : (
           <span />
