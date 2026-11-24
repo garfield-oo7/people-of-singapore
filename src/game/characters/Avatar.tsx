@@ -11,6 +11,7 @@ import { ALL_FILES, CLIPS, getCharacter, type CharacterDef, type Rig } from './r
 import { lights } from '../materials'
 import { findLegs, seatLegs } from '../sit/pose'
 import { residentModelFiles } from '../people/directory'
+import { modelUrl } from './modelUrl'
 
 export type AvatarState = {
   mode: 'idle' | 'walk' | 'run'
@@ -288,7 +289,7 @@ type Foot = { bone: THREE.Object3D | null; lifted: boolean; last: number }
  */
 export function Avatar({ id, state, onStep }: { id: string; state: MutableRefObject<AvatarState>; onStep?: () => void }) {
   const def = getCharacter(id)
-  const gltf = useGLTF(def.file)
+  const gltf = useGLTF(modelUrl(def.file))
   const built = useMemo(() => buildCharacter(gltf.scene, def), [gltf, def])
   const group = useRef<THREE.Group>(null!)
   const { actions } = useAnimations(gltf.animations, group)
@@ -386,16 +387,16 @@ export function Avatar({ id, state, onStep }: { id: string; state: MutableRefObj
 
 if (typeof window !== 'undefined') {
   const preloadCast = (district: ReturnType<typeof useGame.getState>['district']) => {
-    for (const file of residentModelFiles(district)) useGLTF.preload(file)
+    for (const file of residentModelFiles(district)) useGLTF.preload(modelUrl(file))
   }
   const landing = useGame.getState().district
-  useGLTF.preload(getCharacter('invisible').file)
+  useGLTF.preload(modelUrl(getCharacter('invisible').file))
   preloadCast(landing)
   useGame.subscribe((state, previous) => {
     const district = state.travel?.to ?? state.district
     if (district !== (previous.travel?.to ?? previous.district)) preloadCast(district)
     if (state.phase === 'create' && previous.phase !== 'create') {
-      for (const file of ALL_FILES) useGLTF.preload(file)
+      for (const file of ALL_FILES) useGLTF.preload(modelUrl(file))
     }
   })
 }

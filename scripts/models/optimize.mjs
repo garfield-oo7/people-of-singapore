@@ -9,6 +9,7 @@ import { MeshoptDecoder, MeshoptEncoder } from 'meshoptimizer'
 
 const root = fileURLToPath(new URL('../..', import.meta.url))
 const models = join(root, 'public/models')
+const manifest = join(root, 'src/game/characters/modelHashes.generated.json')
 // See public/models/CREDITS.md for the character assets. Re-sculpt the Merlions with scripts/merlion/sculpt.py.
 const sources = join(root, 'assets/models-src')
 const check = process.argv.includes('--check')
@@ -32,6 +33,7 @@ const files = (await readdir(sources, { recursive: true, withFileTypes: true }))
   .map((entry) => relative(sources, join(entry.parentPath, entry.name)).split(sep).join('/'))
   .sort()
 
+const hashes = {}
 for (const file of files) {
   const source = await readFile(join(sources, file))
   const document = await io.readBinary(source)
@@ -64,8 +66,10 @@ for (const file of files) {
   }
   const output = join(models, file)
   const optimized = await io.writeBinary(document)
+  const hash = sha256(optimized)
+  hashes[`/models/${file}`] = hash
   if (check) {
-    if (sha256(await readFile(output)) !== sha256(optimized)) {
+    if (sha256(await readFile(output)) !== hash) {
       throw new Error(`${file} does not match the optimized GLB. Run node scripts/models/optimize.mjs.`)
     }
   } else {
@@ -73,4 +77,15 @@ for (const file of files) {
     await writeFile(output, optimized)
   }
 }
-console.log(`${check ? 'Verified SHA-256 for' : 'Optimized'} ${files.length} GLBs`)
+// The runtime uses each shipped GLB's SHA-256 as its cache version.
+const versions = JSON.stringify(hashes, null, 2) + '\n'
+if (check) {
+  if (await readFile(manifest, 'utf8') !== versions) {
+    throw new Error('Model hashes are stale. Run node scripts/models/optimize.mjs.')
+  }
+  console.log(`Verified SHA-256 for ${files.length} GLBs and their URL versions`)
+} else {
+  await mkdir(dirname(manifest), { recursive: true })
+  await writeFile(manifest, versions)
+  console.log(`Optimized ${files.length} GLBs and wrote their URL versions`)
+}

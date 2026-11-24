@@ -2,6 +2,7 @@
 
 import { Component, type ReactNode } from 'react'
 import { useGLTF } from '@react-three/drei'
+import { modelUrl } from './modelUrl'
 
 type Props = { file: string; children: ReactNode }
 
@@ -21,7 +22,7 @@ export class ModelBoundary extends Component<Props, { failed: boolean }> {
   componentDidCatch(error: Error) {
     this.retryTimer = setTimeout(() => {
       if (!cleared.has(error)) {
-        useGLTF.clear(this.props.file)
+        useGLTF.clear(modelUrl(this.props.file))
         cleared.add(error)
       }
       this.setState({ failed: false })

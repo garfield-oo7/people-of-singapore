@@ -4,6 +4,7 @@ import { ALL_EXTENSIONS } from '@gltf-transform/extensions'
 import { useGLTF } from '@react-three/drei'
 import { MeshoptDecoder } from 'meshoptimizer'
 import { expect, it, vi } from 'vitest'
+import { modelUrl } from '../../characters/modelUrl'
 import { cubFile, preloadMerlionModels, statueFile, useMerlionModel } from './merlionModels'
 
 vi.mock('@react-three/drei', () => ({
@@ -14,10 +15,10 @@ it('enables meshopt for Merlion renders and preloads', () => {
   useMerlionModel(false)
   useMerlionModel(true)
   preloadMerlionModels()
-  expect(useGLTF).toHaveBeenCalledWith(statueFile, false, true)
-  expect(useGLTF).toHaveBeenCalledWith(cubFile, false, true)
-  expect(useGLTF.preload).toHaveBeenCalledWith(statueFile, false, true)
-  expect(useGLTF.preload).toHaveBeenCalledWith(cubFile, false, true)
+  expect(useGLTF).toHaveBeenCalledWith(modelUrl(statueFile), false, true)
+  expect(useGLTF).toHaveBeenCalledWith(modelUrl(cubFile), false, true)
+  expect(useGLTF.preload).toHaveBeenCalledWith(modelUrl(statueFile), false, true)
+  expect(useGLTF.preload).toHaveBeenCalledWith(modelUrl(cubFile), false, true)
 })
 
 it.each([
