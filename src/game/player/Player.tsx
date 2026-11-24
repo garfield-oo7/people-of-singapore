@@ -21,7 +21,7 @@ import { DraftPlate } from '../hud/DraftPlate'
 import { MyStatusBubble } from '../hud/MyStatusBubble'
 import { footstep } from '../audio/footsteps'
 import { isMapOpen } from '../map/state'
-import { isSeated, leaveSeat, sitStep, useSit, type SitFrame } from '../sit/me'
+import { isSeated, isSitting, leaveSeat, sitStep, useSit, type SitFrame } from '../sit/me'
 
 const RADIUS = 0.38
 const spawnOf = () => new THREE.Vector3(active.def.spawn.x, 0, active.def.spawn.z)
@@ -250,7 +250,8 @@ export function Player() {
       s.repathT -= dt
       if (stage === 'walk' && next === 'walk') {
         let changed = false
-        if (s.repathT <= 0) {
+        // from the seat itself the route would start inside the seat wall, on whichever side its nearest open cell is
+        if (s.repathT <= 0 && !isSitting()) {
           s.repathT = REPATH
           s.path = routeTo(s.pos.x, s.pos.z, tracking.x, tracking.z)
           changed = true
