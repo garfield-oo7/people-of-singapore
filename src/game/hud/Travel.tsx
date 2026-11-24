@@ -25,17 +25,19 @@ export function Travel() {
     if (!travel) return
     const g = useGame.getState()
     let id: ReturnType<typeof setTimeout>
-    if (travel.stage === 'cover')
+    if (travel.stage === 'cover') {
+      let raf = 0
       id = setTimeout(() => {
-        // two frames so the closed panels are painted before the (heavy) world swap
-        requestAnimationFrame(() =>
-          requestAnimationFrame(() => {
-            g.setDistrict(travel.to) // swap the world while the screen is covered
-            setTravelStage('card')
-          }),
-        )
+        // Paint the closed panels before the swap. SceneLoop advances to the card after the first draw.
+        raf = requestAnimationFrame(() => {
+          raf = requestAnimationFrame(() => g.setDistrict(travel.to))
+        })
       }, COVER)
-    else if (travel.stage === 'card') {
+      return () => {
+        clearTimeout(id)
+        cancelAnimationFrame(raf)
+      }
+    } else if (travel.stage === 'card') {
       // the swap just committed (that's the heavy frame); count the card's time from the next painted frame
       let raf = requestAnimationFrame(() => {
         raf = requestAnimationFrame(() => {

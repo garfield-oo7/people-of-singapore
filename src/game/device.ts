@@ -52,8 +52,7 @@ const localhost = hasWindow && /^(localhost|127\.0\.0\.1|\[::1\])$/.test(window.
  */
 export const perfHooks = process.env.NODE_ENV !== 'production' || (localhost && !!params?.has('perf'))
 /**
- * Renderer counters on window.__renderStats and window.__budget: with ?debug, ?perf or ?budget. There is no frame
- * cap, so __budget always reads uncapped and ?budget=off changes nothing.
+ * Renderer counters on window.__renderStats and window.__budget with ?debug, ?perf or ?budget.
  */
 export const rendererCounters = showQualityDebug || !!params?.has('perf') || !!params?.has('budget')
 
@@ -93,7 +92,7 @@ export function profile(level: Level) {
 
 /** Fixed per device (changing these at runtime would rebuild every shadow / pass). */
 export const quality = {
-  shadowMap: isTouch ? 2048 : 4096,
+  shadowMap: isTouch ? 1024 : 4096,
 }
 
 if (hasWindow && isTouch) document.documentElement.classList.add('touch')

@@ -6,6 +6,7 @@ import { useFrame, useThree } from '@react-three/fiber'
 import { Html } from '@react-three/drei'
 import { Avatar, type AvatarState } from '../characters/Avatar'
 import { ModelBoundary } from '../characters/ModelBoundary'
+import { isTouch } from '../device'
 import { getCharacter } from '../characters/roster'
 import { active } from '../districts/active'
 import { useGame } from '../store'
@@ -22,6 +23,7 @@ import { poseOf } from '../net/remotes'
 import { placeAt } from '../sit/occupancy'
 import { useNet } from '../net/useNet'
 
+const SHADOW_DISTANCE_SQ = 12 ** 2
 const PLATE_Y = 2.2
 
 // Nameplate detail by distance (design.md §10.5)
@@ -71,6 +73,7 @@ function Nameplate({ p, plate }: { p: Profile; plate: React.RefObject<HTMLDivEle
  */
 export function Person({ p }: { p: Profile }) {
   const root = useRef<THREE.Group>(null!)
+  const rig = useRef<THREE.Group>(null!)
   const plate = useRef<HTMLDivElement>(null)
   const avatar = useRef<AvatarState>({ mode: 'idle', speed: 0, waveUntil: 0, sit: 0, seat: 0 })
   const camera = useThree((s) => s.camera)
@@ -183,6 +186,12 @@ export function Person({ p }: { p: Profile }) {
     s.pos.y = THREE.MathUtils.damp(s.pos.y, active.def.ground(s.pos.x, s.pos.z), 20, dt)
     root.current.position.copy(s.pos)
     root.current.rotation.y = s.facing
+    if (isTouch) {
+      const cast = !player.pos || player.pos.distanceToSquared(s.pos) <= SHADOW_DISTANCE_SQ
+      rig.current.traverseVisible((object) => {
+        if (object instanceof THREE.Mesh) object.castShadow = cast
+      })
+    }
     avatar.current.speed = speed
     avatar.current.mode = mode
     avatar.current.sit = sit?.k ?? 0
@@ -237,18 +246,20 @@ export function Person({ p }: { p: Profile }) {
 
   return (
     <group ref={root}>
-      <Suspense fallback={null}>
-        <ModelBoundary key={p.character} file={getCharacter(p.character).file}>
-          <Avatar
-            id={p.character}
-            state={avatar}
-            onStep={() => {
-              const q = st.current.pos
-              if (camera.position.distanceToSquared(q) < 196) footstep(p.character, q.x, q.y, q.z, false, false)
-            }}
-          />
-        </ModelBoundary>
-      </Suspense>
+      <group ref={rig}>
+        <Suspense fallback={null}>
+          <ModelBoundary key={p.character} file={getCharacter(p.character).file}>
+            <Avatar
+              id={p.character}
+              state={avatar}
+              onStep={() => {
+                const q = st.current.pos
+                if (camera.position.distanceToSquared(q) < 196) footstep(p.character, q.x, q.y, q.z, false, false)
+              }}
+            />
+          </ModelBoundary>
+        </Suspense>
+      </group>
       <mesh ref={ring} material={ringMat} rotation={[-Math.PI / 2, 0, 0]} position={[0, 0.03, 0]} renderOrder={2} visible={false}>
         <ringGeometry args={[0.55, 0.68, 40, 1, 0, Math.PI * 1.7]} />
       </mesh>

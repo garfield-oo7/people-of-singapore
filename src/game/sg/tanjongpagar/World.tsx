@@ -3,6 +3,7 @@
 import * as THREE from 'three'
 import { useLayoutEffect, useMemo, useRef, type ReactNode } from 'react'
 import { useFrame } from '@react-three/fiber'
+import { isTouch } from '../../device'
 import { C, UI } from '@/lib/palette'
 import { BASE } from '../../layout'
 import { applyGroundGrade, lights } from '../../materials'
@@ -354,7 +355,7 @@ export function TanjongPagarWorld() {
           {ZEBRAS.map(c => <Crossing key={c.id} crossing={c} />)}
           {lamps.map((l, i) => (
             <group key={i} position={[l.x, BASE, l.z]} rotation={[0, l.yaw, 0]}>
-              <StreetLamp />
+              <StreetLamp shadow={!isTouch} />
             </group>
           ))}
           <group position={[corner[0] - 1.2, BASE, 12.5]} rotation={[0, Math.PI / 2, 0]}>
