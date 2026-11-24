@@ -1,4 +1,5 @@
 import { describe, expect, it, vi } from 'vitest'
+import { Vector3 } from 'three'
 
 // this repo's vitest has no path aliases; point them at the real modules
 vi.mock('@/lib/palette', () => import('../../../lib/palette'))
@@ -7,12 +8,15 @@ import { active, getDistrict } from '../../districts/active'
 import { BODY_R, placesOn, standPoint } from '../../sit/places'
 import { buildWalkGrid, findPath } from '../../nav'
 import { nearbyColliderIds, resolveCircle } from '../../player/collision'
+import { lanePose, projectToLane } from '../../traffic/lanes'
+import { spawnTraffic, STEP, stepTraffic, VEHICLES } from '../../traffic/simulation'
+import { tpTraffic } from './traffic'
 import { WALK_RECT } from '../../../../shared/net/config'
 import { TP_OSM } from './osm.generated'
 import { insidePoly } from '../field'
 import { occupants, marketOccupant } from './shopUnits'
 import { TP_ID } from '.'
-import { BUS, HEROES, BANQUETTES, DINING_DEPTH, BBQ_CORNER, SHOPHOUSES, STOPS, TP_SEATS, behind, curb, inWindow, stopPose } from './layout'
+import { HEROES, PARKED, TERRACE_CARS, BANQUETTES, DINING_DEPTH, BBQ_CORNER, SHOPHOUSES, STOPS, TP_SEATS, behind, curb, inWindow, stopPose } from './layout'
 
 const parkBenches = TP_SEATS.filter(s => s.parkBench)
 const tp = getDistrict(TP_ID)
@@ -73,8 +77,88 @@ describe('Tanjong Pagar', () => {
     }
   })
 
-  it('faces the northbound kerb lane and blocks each fin at number 120', () => {
-    expect(Math.cos(BUS.yaw)).toBeLessThan(0)
+  it('keeps moving traffic off while its lane ends are visible and preserves the Craig zebra', () => {
+    expect(tpTraffic.movingEnabled).toBe(false)
+    const lane = tpTraffic.routes[1].lane
+    const entry = lanePose(lane, 0), exit = lanePose(lane, lane.length)
+    expect(entry.x).toBeCloseTo(WALK_RECT.tanjongpagar.minX)
+    expect(exit.z).toBeCloseTo(WALK_RECT.tanjongpagar.minZ)
+    expect(Math.cos(exit.yaw)).toBeLessThan(0)
+    expect(lane.crossings.map(({ id }) => id)).toEqual([2601329608])
+  })
+
+  it.each([false, true])('yields to the standing pedestrian at the Craig bus corner (phone: %s)', (phone) => {
+    const route = tpTraffic.routes[1]
+    const person = new Vector3(-6.97924, 0, 17.53946)
+    const original = person.clone()
+    resolveCircle(person, 0.38)
+    expect(person.distanceTo(original)).toBeLessThan(0.01)
+    const fleet = spawnTraffic(route, phone)
+    const bus = fleet.find((v) => v.kind === 'bus')!
+    const crossing = projectToLane(route.lane, person).at
+    // Place the pedestrian as the bus approaches with the turn ahead clear.
+    for (let tick = 0; tick < 60 / STEP; tick++) {
+      if (!bus.waiting && bus.at > crossing - 24 && bus.at < crossing - 23) break
+      stepTraffic(route, fleet, [])
+    }
+    expect(bus.at).toBeGreaterThan(crossing - 24)
+    expect(bus.at).toBeLessThan(crossing - 23)
+    let yielded = false
+    for (let tick = 0; tick < 12 / STEP; tick++) {
+      stepTraffic(route, fleet, [person])
+      if (bus.waiting) continue
+      const pose = lanePose(route.lane, bus.at)
+      const dx = person.x - pose.x, dz = person.z - pose.z
+      const side = Math.abs(dx * Math.cos(pose.yaw) - dz * Math.sin(pose.yaw))
+      const along = Math.abs(dx * Math.sin(pose.yaw) + dz * Math.cos(pose.yaw))
+      const clearance = Math.hypot(Math.max(0, side - VEHICLES.bus.width / 2), Math.max(0, along - VEHICLES.bus.length / 2))
+      expect(clearance).toBeGreaterThanOrEqual(0.38 - 1e-6)
+      if (bus.speed === 0 && bus.at < crossing && crossing - bus.at < 8) {
+        yielded = true
+        break
+      }
+    }
+    expect(yielded).toBe(true)
+    for (let tick = 0; tick < 5 / STEP; tick++) stepTraffic(route, fleet, [])
+    expect(bus.at).toBeGreaterThan(crossing)
+  })
+
+  it('keeps both oriented bodies on their side of the Tanjong Pagar Road divider', () => {
+    const paired = TP_OSM.roads.filter((r) => r.name === 'Tanjong Pagar Road' && r.oneway && r.lanes === 1)
+    const divider = (z: number) => {
+      const xs = paired.flatMap(({ pts }) => pts.slice(1).flatMap(([bx, bz], i) => {
+        const [ax, az] = pts[i]
+        return z >= Math.min(az, bz) && z < Math.max(az, bz) ? [ax + (bx - ax) * (z - az) / (bz - az)] : []
+      }))
+      return xs.length === 2 && Math.abs(xs[0] - xs[1]) < 9 ? (xs[0] + xs[1]) / 2 : undefined
+    }
+    for (const [index, { lane, fleet }] of tpTraffic.routes.entries()) {
+      const { width, length } = fleet.includes('bus') ? VEHICLES.bus : VEHICLES.car
+      let tested = 0
+      for (let at = 0; at < lane.length; at += 0.15) {
+        const pose = lanePose(lane, at)
+        if (divider(pose.z) === undefined || Math.abs(Math.cos(pose.yaw)) < 0.8) continue
+        const side = index === 0 ? 1 : -1
+        // Sample both longitudinal edges of the footprint across the kink in the marked divider.
+        for (let f = -length / 2; f <= length / 2 + 0.001; f += length / 20) for (const r of [-width / 2, width / 2]) {
+          const x = pose.x + f * Math.sin(pose.yaw) + r * Math.cos(pose.yaw)
+          const z = pose.z + f * Math.cos(pose.yaw) - r * Math.sin(pose.yaw)
+          const mid = divider(z)
+          if (mid === undefined) continue
+          expect(side * (x - mid), `${lane.id} at ${x.toFixed(2)}, ${z.toFixed(2)}`).toBeGreaterThan(0.07)
+          tested++
+        }
+      }
+      expect(tested).toBeGreaterThan(1000)
+    }
+  })
+
+  it('keeps the existing parking bays collidable with the moving bus in the through lane', () => {
+    for (const { x, z } of [...PARKED, ...TERRACE_CARS]) expect(blocked(x, z)).toBe(true)
+    expect(tpTraffic.routes[1].fleet).toContain('bus')
+  })
+
+  it('blocks each fin at number 120', () => {
     const f = HEROES.find(front => front.b.no === '120' && front.b.street === 'Tanjong Pagar Road')!
     for (const u of [0.12, f.width / 3, 2 * f.width / 3, f.width - 0.12]) {
       expect(blocked(f.o[0] + f.ux[0] * u, f.o[1] + f.ux[1] * u)).toBe(true)

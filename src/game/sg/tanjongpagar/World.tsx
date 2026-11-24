@@ -14,7 +14,7 @@ import { RainTree } from '../../world/Trees'
 import { StaticMerge } from '../../world/StaticMerge'
 import { intersectsMeshBins, intersectsMeshBox, triangleBinBounds } from '../../world/culling'
 import { insidePoly } from '../field'
-import { Angsana, Beacon, Bollard, CityBus, GrillTable, LampPools, Linkway, NightLights, ShutterWindow, ShophouseFacade, SignBoard, SignGlow, StoneTable, StreetLamp, StreetName, WaySign, type FacadeSpec, type ShopFront } from '../kit'
+import { Angsana, Beacon, Bollard, GrillTable, LampPools, Linkway, NightLights, ShutterWindow, ShophouseFacade, SignBoard, SignGlow, StoneTable, StreetLamp, StreetName, WaySign, type FacadeSpec, type ShopFront } from '../kit'
 import type { Pt } from '../osm'
 import { facadeTex, grateTex, towerTex, type SgSign } from '../textures'
 import { trellisTexture } from './Oasia'
@@ -25,7 +25,7 @@ import { occupants, marketOccupant } from './shopUnits'
 import { tenantSign } from '../shopSigns'
 import { Mural } from './Mural'
 import { TP_OSM } from './osm.generated'
-import { ARC, BUS, TP_SEATS, PARK_TREES, streetRect, GF, HEROES, BANQUETTES, CORNER_GABLE, DINING_DEPTH, BBQ_TABLES, BBQ_CORNER, MRT_SIGN, PALMS, PARKED, TERRACE_CARS, PODIUM_PIERS, STONE_TABLES, STOPS, stopPose, inWindow, TP_PORTAL, UF, VOID_COLUMNS, VOID_CORE, VOID_H, ZEBRAS, curb, kerbsAt, type Frontage } from './layout'
+import { ARC, TP_SEATS, PARK_TREES, streetRect, GF, HEROES, BANQUETTES, CORNER_GABLE, DINING_DEPTH, BBQ_TABLES, BBQ_CORNER, MRT_SIGN, PALMS, PARKED, TERRACE_CARS, PODIUM_PIERS, STONE_TABLES, STOPS, stopPose, inWindow, TP_PORTAL, UF, VOID_COLUMNS, VOID_CORE, VOID_H, ZEBRAS, curb, kerbsAt, type Frontage } from './layout'
 import { HeritageShelter, ModernistFront, ParkedCar, ParkTree, StopPole, StreetPalm } from './Street'
 import { CRAIG_CORNER, MODERNIST, SPAWN_SHOP } from './overrides'
 import { DebugCam } from '../DebugCam'
@@ -337,9 +337,6 @@ export function TanjongPagarWorld() {
           {BBQ_TABLES.map(([x, z], i) => (
             <GrillTable key={i} p={[x, BASE, z]} />
           ))}
-          <group position={[BUS.x, 0, BUS.z]} rotation={[0, BUS.yaw, 0]}>
-            <CityBus />
-          </group>
           <group position={[CORNER_GABLE.x,GF,CORNER_GABLE.z]} rotation={[0,CORNER_GABLE.yaw,0]}>
             <Box s={[CORNER_GABLE.w,0.15,1.1]} p={[0,0.05,0.48]} r={[0.22,0,0]} c={C.RAIL_GREEN} />
           </group>

@@ -4,6 +4,7 @@ import { C } from '@/lib/palette'
 import { Geo, cap, ribbon, walls } from '../build'
 import type { Pt, OsmBuilding } from '../osm'
 import { MB_OSM } from './osm.generated'
+import { ACCESS_WAYS, BRIDGE_WAYS, DECK_DEPTH, DRIVE_WAYS, driveDeckSections, driveHeight, ROAD_Y, roadGradePoints, SIGNAL_CROSSINGS } from './roadGrade'
 import { Sculpture, type V } from './sculpt'
 
 const towers = [116801004, 172307472, 172307471]
@@ -267,15 +268,57 @@ export function buildSkyline() {
     glow.color(r.name === 'The Helix' ? MB.helixLight : MB.walkwayLight)
     ribbon(glow, r.pts, 0.72, 5.4, 3.1)
   }
-  const driveBridge = new Set([35037536, 35037538, 763010995, 1313321640])
   for (const r of MB_OSM.roads) {
     if (r.name === 'Jubilee Bridge') continue
-    const bridge = driveBridge.has(r.id) || r.name === 'The Helix' || r.name?.endsWith(' Bridge')
+    const bridge = BRIDGE_WAYS.has(r.id) || r.name === 'The Helix' || r.name?.endsWith(' Bridge')
     if (!bridge && ['footway', 'pedestrian'].includes(r.kind)) continue
-    const h = bridge ? (r.name === 'The Helix' ? 4.85 : 4) : -0.075
-    plain.color(bridge ? MB.bridge : C.ASPHALT)
-    ribbon(plain, r.pts, bridge ? Math.max(6, r.width) : r.width, h)
-    if (bridge) for (const side of [-1, 1]) ribbon(plain, r.pts, 0.52, h + 0.6, side * (Math.max(6, r.width) / 2 - 0.2))
+    const h = bridge ? (r.name === 'The Helix' ? 4.85 : 4) : ACCESS_WAYS.has(r.id) ? ROAD_Y : -0.075
+    const graded = DRIVE_WAYS.has(r.id)
+    plain.color(bridge && !graded ? MB.bridge : C.ASPHALT)
+    const pts = graded ? roadGradePoints(r.pts) : r.pts
+    const width = bridge ? Math.max(6, r.width) : r.width
+    ribbon(plain, pts, width, graded ? driveHeight : h)
+    if (graded) {
+      plain.color(MB.bridge)
+      for (const { ring, heights, solid } of driveDeckSections(r.pts, width)) {
+        const bottom = (i: number) => solid ? -0.1 : heights[i] - DECK_DEPTH
+        const vert = (i: number, y: number): [number, number, number] => [ring[i][0], y, ring[i][1]]
+        if (!solid) {
+          plain.quad(vert(0, bottom(0)), vert(1, bottom(1)), vert(2, bottom(2)), vert(3, bottom(3)), [0, -1, 0])
+        }
+        for (const [a, b] of [[0, 1], [2, 3]]) {
+          const dx = ring[b][0] - ring[a][0], dz = ring[b][1] - ring[a][1]
+          plain.quad(vert(a, bottom(a)), vert(b, bottom(b)), vert(b, heights[b]), vert(a, heights[a]), [-dz, 0, dx])
+        }
+        if (solid) {
+          const highAtEnd = heights[1] > heights[0]
+          const [a, b] = highAtEnd ? [1, 2] : [3, 0]
+          const dx = ring[b][0] - ring[a][0], dz = ring[b][1] - ring[a][1]
+          plain.quad(vert(a, bottom(a)), vert(b, bottom(b)), vert(b, heights[b]), vert(a, heights[a]), [-dz, 0, dx])
+        }
+      }
+    }
+    if (bridge) {
+      plain.color(MB.bridge)
+      for (const side of [-1, 1]) {
+        ribbon(plain, pts, 0.52, graded ? (z) => driveHeight(z) + 0.6 : h + 0.6, side * (Math.max(6, r.width) / 2 - 0.2))
+      }
+    }
+    const crossingId = SIGNAL_CROSSINGS.get(r.id)
+    const crossing = crossingId && MB_OSM.crossings.find((c) => c.id === crossingId)
+    if (crossing) {
+      const [a, b] = r.pts
+      const length = Math.hypot(b[0] - a[0], b[1] - a[1])
+      const ux = (b[0] - a[0]) / length, uz = (b[1] - a[1]) / length
+      plain.color(C.ROAD_PAINT)
+      for (const lip of [-1.45, 1.45]) {
+        const x = crossing.x + ux * lip, z = crossing.z + uz * lip
+        const line: Pt[] = [[x - ux * 0.14, z - uz * 0.14], [x + ux * 0.14, z + uz * 0.14]]
+        for (const across of [-6, -4, -2, 0, 2, 4, 6]) {
+          ribbon(plain, line, 1.15, driveHeight(z) + 0.008, across)
+        }
+      }
+    }
   }
   return {
     petals: petals.build(),

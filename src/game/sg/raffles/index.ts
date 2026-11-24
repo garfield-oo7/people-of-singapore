@@ -1,5 +1,7 @@
 import { BOUNDS } from '@shared/net/config'
 import { registerDistrict } from '../../districts/active'
+import { parkedColliders } from '../../traffic/simulation'
+import { rafflesTraffic } from './traffic'
 import { seatBlocks } from '../../sit/places'
 import { colliders, ground, inPark, pavilions, plantedTrees, portal, RAFFLES_SEATS, surface } from './layout'
 
@@ -16,7 +18,7 @@ registerDistrict({
   id: 'raffles',
   bounds: BOUNDS.raffles,
   area: 'RAFFLES PLACE',
-  colliders: [...colliders, ...seatBlocks(RAFFLES_SEATS, ground)],
+  colliders: [...colliders, ...seatBlocks(RAFFLES_SEATS, ground), ...parkedColliders(rafflesTraffic.parked)],
   surface,
   ground,
   seats: RAFFLES_SEATS,

@@ -498,19 +498,6 @@ for (const [name, z, side] of [
   }
 }
 
-/** Northbound along the west carriageway beyond the shelter (OSM way 481596966). */
-export const BUS = (() => {
-  const z = -61
-  const west = (at: number) => kerbsAt(at, 7)[0]
-  const x = west(z) + 1.55
-  return { x, z, yaw: Math.atan2(west(z - 1) - west(z + 1), -2) }
-})()
-// Short cross-sections follow the rotated bus and preserve the pavement beside 104.
-for (let along=-4.75;along<5;along+=0.5) {
-  const sin=Math.sin(BUS.yaw), cos=Math.cos(BUS.yaw)
-  box(BUS.x+along*sin,BUS.z+along*cos,Math.abs(sin)*0.25+Math.abs(cos)*1.2,
-    Math.abs(cos)*0.25+Math.abs(sin)*1.2,3.2)
-}
 {
   const { x, z, yaw } = MRT_SIGN
   box(x - Math.cos(yaw) * 1.04, z + Math.sin(yaw) * 1.04, 0.12, 0.12, 3.1)
