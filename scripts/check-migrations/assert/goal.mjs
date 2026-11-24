@@ -77,6 +77,37 @@ export default async function goal(t) {
   t.eq([lg?.note_text?.length, lg?.note_emoji], [100, null], 'an oversize goal is cut, an oversize emoji dropped, and the join goes through');
   const blank = await applyAndApprove(profile('Bea Blank', { note_text: '   ', note_emoji: '🤝' }));
   t.eq(await goalOf('postgres', blank), { note_text: null, note_emoji: null, note_expires_at: null }, 'a blank goal is no goal');
+  // blank is any whitespace the clients' trim() drops: tabs, newlines, a no-break space, an ideographic space
+  const tabs = await applyAndApprove(profile('Tia Tabs', { note_text: '\n\t  　﻿', note_emoji: '☕' }));
+  t.eq(await goalOf('postgres', tabs), { note_text: null, note_emoji: null, note_expires_at: null }, 'a goal of only tabs, newlines and other spaces is no goal');
+  const padded = await applyAndApprove(profile('Pia Padded', { note_text: ' \t Anyone up for kopi?\n　', note_emoji: ' ☕\t' }));
+  t.eq(
+    [(await goalOf('postgres', padded))?.note_text, (await goalOf('postgres', padded))?.note_emoji],
+    ['Anyone up for kopi?', '☕'],
+    'whitespace of any kind is trimmed off both ends of the goal and its emoji',
+  );
+  const odd = await applyAndApprove(profile('Oda Object', { note_text: { a: 1 }, note_emoji: ['🤝'] }));
+  t.eq(await goalOf('postgres', odd), { note_text: null, note_emoji: null, note_expires_at: null }, 'a goal that is not a string is no goal');
+
+  // applied, then joined by invite while the application waited, then set a new goal: accepting the old application
+  // later keeps the goal they have now (and its end date), even one they cleared
+  const lateApproval = async (name, live) => {
+    const who = await t.user({ status: null });
+    const sent = await t.rpc(who, 'submit_application', JSON.stringify(answers), JSON.stringify(profile(name, { note_text: 'Old signup goal', note_emoji: '🤝' })));
+    await t.sql(`update public.applications set status = 'under_review' where id = $1`, [sent.id]);
+    const [{ code: inv }] = await t.sql(`select public.issue_invites($1, 1) as code`, [ben.id]);
+    t.eq((await t.rpc(who, 'redeem_invite', inv, JSON.stringify(profile(name, { note_text: 'Invite goal', note_emoji: '💼' })))).ok, true, `${name}: joins by invite while the application waits`);
+    await t.as(who, `update public.profiles set ${live} where id = $1`, [who.id]);
+    const before = await goalOf('postgres', who.id);
+    t.eq((await t.rpc(admin, 'approve_application', sent.id, null)).ok, true, `${name}: an admin accepts the older application`);
+    return { before, after: await goalOf('postgres', who.id) };
+  };
+  const set = await lateApproval('Zed Live', `note_text = 'Set after joining', note_emoji = '🧪', note_expires_at = now() + interval '1 hour'`);
+  t.eq(set.before?.note_text, 'Set after joining', 'the member set a goal after joining');
+  t.eq(set.before?.note_expires_at != null, true, 'with an end date');
+  t.eq(set.after, set.before, 'accepting the older application keeps the goal set after joining, its emoji and its end date');
+  const cleared = await lateApproval('Cy Cleared', `note_text = null, note_emoji = null, note_expires_at = null`);
+  t.eq(cleared.after, { note_text: null, note_emoji: null, note_expires_at: null }, 'accepting the older application keeps a goal the member cleared cleared');
 
   // re-joining without a goal keeps the one you have; with one, it replaces it and clears its end date
   await t.as(ivy, `update public.profiles set note_text = 'Mine', note_emoji = '🧪', note_expires_at = now() + interval '1 hour' where id = $1`, [ivy.id]);

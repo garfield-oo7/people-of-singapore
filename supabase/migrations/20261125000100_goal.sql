@@ -5,7 +5,12 @@
 -- the profile with the rest of it. A goal from signup has no end date (note_expires_at null).
 -- The snapshot is untrusted JSON (the apply route takes it without a sign-in), so both functions trim it,
 -- cut it to 100 characters, drop it when blank and drop an emoji longer than the column allows: a bad goal
--- never blocks an ACCEPT or an invite. With no goal in the snapshot an existing profile keeps its own.
+-- never blocks an ACCEPT or an invite. With no goal in the snapshot an existing profile keeps its own. "Blank" is
+-- any whitespace the clients' String.trim() drops (tabs, newlines, no-break and ideographic spaces), and a goal
+-- that is not a JSON string is no goal.
+-- ACCEPT never touches the goal of a profile that is already approved: someone who applied, then joined by invite
+-- while the application waited, and then set (or cleared) a goal keeps that goal and its end date when the older
+-- application is accepted later.
 -- Both functions are otherwise unchanged from 20261006181812_payments_review.sql and 20261003193100_access.sql;
 -- create or replace keeps their grants.
 --
@@ -16,6 +21,8 @@ language plpgsql volatile security definer set search_path = public as $$
 declare
   a public.applications;
   p jsonb;
+  -- the whitespace String.trim() removes
+  ws constant text := E' \t\n\r\f\u000b\u00a0\u1680\u2000\u2001\u2002\u2003\u2004\u2005\u2006\u2007\u2008\u2009\u200a\u2028\u2029\u202f\u205f\u3000\ufeff';
   g_text text;
   g_emoji text;
 begin
@@ -32,8 +39,10 @@ begin
   end if;
 
   p := a.profile;
-  g_text := nullif(left(btrim(coalesce(p ->> 'note_text', '')), 100), '');
-  g_emoji := nullif(btrim(coalesce(p ->> 'note_emoji', '')), '');
+  g_text := case when jsonb_typeof(p -> 'note_text') = 'string' then p ->> 'note_text' end;
+  g_text := nullif(btrim(left(btrim(coalesce(g_text, ''), ws), 100), ws), '');
+  g_emoji := case when jsonb_typeof(p -> 'note_emoji') = 'string' then p ->> 'note_emoji' end;
+  g_emoji := nullif(btrim(coalesce(g_emoji, ''), ws), '');
   if g_text is null or char_length(g_emoji) > 16 then
     g_emoji := null;
   end if;
@@ -66,9 +75,10 @@ begin
     open_to_work = excluded.open_to_work, skills = excluded.skills, portfolio = excluded.portfolio,
     linkedin = excluded.linkedin, x = excluded.x, character = excluded.character, spot = excluded.spot,
     status = 'approved',
-    note_text = case when excluded.note_text is null then pr.note_text else excluded.note_text end,
-    note_emoji = case when excluded.note_text is null then pr.note_emoji else excluded.note_emoji end,
-    note_expires_at = case when excluded.note_text is null then pr.note_expires_at end;
+    -- an approved member's goal is theirs (they may have joined by invite and set one since applying)
+    note_text = case when pr.status = 'approved' or excluded.note_text is null then pr.note_text else excluded.note_text end,
+    note_emoji = case when pr.status = 'approved' or excluded.note_text is null then pr.note_emoji else excluded.note_emoji end,
+    note_expires_at = case when pr.status = 'approved' or excluded.note_text is null then pr.note_expires_at end;
 
   if not exists (select 1 from public.invites where owner = a.user_id) then
     perform public.issue_invites(a.user_id, public.setting_int('invites_per_member', 2));
@@ -87,8 +97,10 @@ declare
   uid uuid := auth.uid();
   r public.invites;
   st text;
-  g_text text := nullif(left(btrim(coalesce(p_profile ->> 'note_text', '')), 100), '');
-  g_emoji text := nullif(btrim(coalesce(p_profile ->> 'note_emoji', '')), '');
+  -- the whitespace String.trim() removes
+  ws constant text := E' \t\n\r\f\u000b\u00a0\u1680\u2000\u2001\u2002\u2003\u2004\u2005\u2006\u2007\u2008\u2009\u200a\u2028\u2029\u202f\u205f\u3000\ufeff';
+  g_text text;
+  g_emoji text;
 begin
   if uid is null then
     return jsonb_build_object('ok', false, 'state', 'signed_out');
@@ -100,6 +112,10 @@ begin
     return jsonb_build_object('ok', false, 'state', st);
   end if;
 
+  g_text := case when jsonb_typeof(p_profile -> 'note_text') = 'string' then p_profile ->> 'note_text' end;
+  g_text := nullif(btrim(left(btrim(coalesce(g_text, ''), ws), 100), ws), '');
+  g_emoji := case when jsonb_typeof(p_profile -> 'note_emoji') = 'string' then p_profile ->> 'note_emoji' end;
+  g_emoji := nullif(btrim(coalesce(g_emoji, ''), ws), '');
   if g_text is null or char_length(g_emoji) > 16 then
     g_emoji := null;
   end if;
