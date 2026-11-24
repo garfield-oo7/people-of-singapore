@@ -50,7 +50,7 @@ describe('shipped avatars', () => {
         expect(precise.max.y * second.scale + second.offset, style.id).toBeCloseTo(1.75, 6)
       }
     }
-  })
+  }, 30_000) // decodes all 14 GLBs; past 5 s on a loaded machine (P1a Gemini review)
 })
 
 it('versions every model URL by the shipped bytes, so a changed GLB never comes from a stale cache', async () => {
