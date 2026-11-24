@@ -95,19 +95,37 @@ function helix(s: Sculpture) {
   const ids = [395120470, 395120469, 164881537, 687965213, 687965212, 687965211]
   const pts = ids.flatMap((id, i) => MB_OSM.roads.find((r) => r.id === id)!.pts.slice(i ? 1 : 0))
   const curve = new T.CatmullRomCurve3(pts.map(([x, z]) => new T.Vector3(x, 5, z)))
-  const n = 190
-  for (let strand = 0; strand < 2; strand++) {
-    let prev: V | undefined
-    for (let i = 0; i <= n; i++) {
-      const u = i / n,
-        p = curve.getPointAt(u),
-        d = curve.getTangentAt(u)
-      const th = (strand ? -1 : 1) * u * Math.PI * 28 + strand * Math.PI,
-        a = 4.7 * Math.cos(th)
-      const q: V = [p.x + d.z * a, 7.5 + 3.9 * Math.sin(th), p.z - d.x * a]
-      if (prev) s.rod(prev, q, 0.56, strand ? MB.helixWarm : MB.helixCool)
-      if (i % 7 === 0) s.rod([p.x, 4.8, p.z], q, 0.28, stoneTrim)
-      prev = q
+  const segments = 196
+  const previous: (V | undefined)[] = []
+  for (let i = 0; i <= segments; i++) {
+    const u = i / segments
+    const p = curve.getPointAt(u), d = curve.getTangentAt(u)
+    const point = (side: number, height: number): V => [p.x + d.z * side, height, p.z - d.x * side]
+    const angle = u * Math.PI * 28
+    for (let strand = 0; strand < 2; strand++) {
+      const radius = strand ? 3.85 : 4.95
+      const theta = strand ? -angle : angle
+      const q = point(radius * Math.cos(theta), 7.1 + radius * Math.sin(theta))
+      const last = previous[strand]
+      if (last) s.rod(last, q, strand ? 0.20 : 0.27, strand ? MB.helixCool : MB.helixWarm)
+      previous[strand] = q
+    }
+    if (i % 7 === 0) {
+      for (let k = 0; k < 12; k++) {
+        const ring = (n: number) => point(4.4 * Math.cos(n * Math.PI / 6), 7.1 + 4.4 * Math.sin(n * Math.PI / 6))
+        s.rod(ring(k), ring(k + 1), 0.105, MB.helixCool)
+      }
+      s.rod(previous[0]!, previous[1]!, 0.12, stoneTrim)
+    }
+    if ([28, 70, 112, 154].includes(i)) {
+      s.rod(point(-4, -1.8), point(4, -1.8), 0.95, MB.riser)
+      for (const side of [-1, 1]) {
+        const foot = point(3 * side, -1.3)
+        for (const offset of [-3, 3]) {
+          const top = point(3.7 * side, 4.7)
+          s.rod(foot, [top[0] + offset * d.x, top[1], top[2] + offset * d.z], 0.36, MB.helixCool)
+        }
+      }
     }
   }
 }
