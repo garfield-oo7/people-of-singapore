@@ -8,6 +8,7 @@ import { isTouch } from '../device'
 import { player } from '../people/bodies'
 import { useGame } from '../store'
 import { applySurfaceKind, surfaceKind } from '../materials'
+import { intersectsMeshBox } from './culling'
 
 /**
  * The city is authored as thousands of small kit pieces. Once mounted, this
@@ -54,7 +55,7 @@ const debugPieces: Piece[] | null =
     ? (((window as unknown as { __dobPieces?: Piece[] }).__dobPieces = []) as Piece[])
     : null
 
-export function StaticMerge({ children, chunkSize = CHUNK, chunkOffset = 0, castShadow = true }: { children: ReactNode; chunkSize?: number; chunkOffset?: number; castShadow?: boolean }) {
+export function StaticMerge({ children, chunkSize = CHUNK, chunkOffset = 0, castShadow = true, boxCulling = false }: { children: ReactNode; chunkSize?: number; chunkOffset?: number; castShadow?: boolean; boxCulling?: boolean }) {
   const ref = useRef<THREE.Group>(null!)
   const shadowChunks = useRef<{ mesh: THREE.Mesh; x: number; z: number }[]>([])
   const [merged, setMerged] = useState<THREE.Mesh[]>([])
@@ -138,6 +139,7 @@ export function StaticMerge({ children, chunkSize = CHUNK, chunkOffset = 0, cast
       geo.computeBoundingSphere()
       const mesh = new THREE.Mesh(geo, g.mat)
       mesh.castShadow = g.cast
+      if (isTouch && boxCulling && !g.cast) mesh.intersectsFrustum = intersectsMeshBox
       if (isTouch && g.cast && g.cell) shadowChunks.current.push({ mesh, ...g.cell })
       mesh.receiveShadow = true
       mesh.matrixAutoUpdate = false
@@ -175,7 +177,7 @@ export function StaticMerge({ children, chunkSize = CHUNK, chunkOffset = 0, cast
       }
       out.forEach((m) => m.geometry.dispose())
     }
-  }, [chunkSize, chunkOffset, castShadow])
+  }, [chunkSize, chunkOffset, castShadow, boxCulling])
 
   useFrame(() => {
     const pos = player.pos

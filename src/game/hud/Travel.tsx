@@ -9,6 +9,7 @@ import { goTo } from '../travel/goTo'
 
 // panels: 0.6s each, staggered 0.05s → fully closed at ~0.8s. Swap only once they all are.
 const COVER = 900
+const DRAW_TIMEOUT = 4000
 const CARD = 1200 // on-screen time AFTER the new district has finished loading
 const REVEAL = 900
 
@@ -27,14 +28,21 @@ export function Travel() {
     let id: ReturnType<typeof setTimeout>
     if (travel.stage === 'cover') {
       let raf = 0
+      let deadline: ReturnType<typeof setTimeout> | undefined
       id = setTimeout(() => {
         // Paint the closed panels before the swap. SceneLoop advances to the card after the first draw.
         raf = requestAnimationFrame(() => {
-          raf = requestAnimationFrame(() => g.setDistrict(travel.to))
+          raf = requestAnimationFrame(() => {
+            deadline = setTimeout(() => {
+              if (useGame.getState().travel === travel) setTravelStage('card')
+            }, DRAW_TIMEOUT)
+            g.setDistrict(travel.to)
+          })
         })
       }, COVER)
       return () => {
         clearTimeout(id)
+        clearTimeout(deadline)
         cancelAnimationFrame(raf)
       }
     } else if (travel.stage === 'card') {

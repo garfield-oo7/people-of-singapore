@@ -73,7 +73,6 @@ function Nameplate({ p, plate }: { p: Profile; plate: React.RefObject<HTMLDivEle
  */
 export function Person({ p }: { p: Profile }) {
   const root = useRef<THREE.Group>(null!)
-  const rig = useRef<THREE.Group>(null!)
   const plate = useRef<HTMLDivElement>(null)
   const avatar = useRef<AvatarState>({ mode: 'idle', speed: 0, waveUntil: 0, sit: 0, seat: 0 })
   const camera = useThree((s) => s.camera)
@@ -188,9 +187,12 @@ export function Person({ p }: { p: Profile }) {
     root.current.rotation.y = s.facing
     if (isTouch) {
       const cast = !player.pos || player.pos.distanceToSquared(s.pos) <= SHADOW_DISTANCE_SQ
-      rig.current.traverseVisible((object) => {
-        if (object instanceof THREE.Mesh) object.castShadow = cast
-      })
+      for (const child of root.current.children) {
+        if (child === ring.current || child === marker.current) continue
+        child.traverseVisible((object) => {
+          if (object instanceof THREE.Mesh) object.castShadow = cast
+        })
+      }
     }
     avatar.current.speed = speed
     avatar.current.mode = mode
@@ -246,20 +248,18 @@ export function Person({ p }: { p: Profile }) {
 
   return (
     <group ref={root}>
-      <group ref={rig}>
-        <Suspense fallback={null}>
-          <ModelBoundary key={p.character} file={getCharacter(p.character).file}>
-            <Avatar
-              id={p.character}
-              state={avatar}
-              onStep={() => {
-                const q = st.current.pos
-                if (camera.position.distanceToSquared(q) < 196) footstep(p.character, q.x, q.y, q.z, false, false)
-              }}
-            />
-          </ModelBoundary>
-        </Suspense>
-      </group>
+      <Suspense fallback={null}>
+        <ModelBoundary key={p.character} file={getCharacter(p.character).file}>
+          <Avatar
+            id={p.character}
+            state={avatar}
+            onStep={() => {
+              const q = st.current.pos
+              if (camera.position.distanceToSquared(q) < 196) footstep(p.character, q.x, q.y, q.z, false, false)
+            }}
+          />
+        </ModelBoundary>
+      </Suspense>
       <mesh ref={ring} material={ringMat} rotation={[-Math.PI / 2, 0, 0]} position={[0, 0.03, 0]} renderOrder={2} visible={false}>
         <ringGeometry args={[0.55, 0.68, 40, 1, 0, Math.PI * 1.7]} />
       </mesh>

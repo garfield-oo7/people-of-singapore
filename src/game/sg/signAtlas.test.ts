@@ -68,3 +68,36 @@ it('reports the first sign that cannot be packed and keeps existing cells usable
   expect(() => reserve(sign(SIGN_ATLAS_CAPACITY))).toThrow('Sign atlas is full')
   expect(reserve(sign(0))).toEqual(first)
 })
+
+it('grows in whole rows and keeps an existing sign at the same atlas pixels', async () => {
+  vi.resetModules()
+  const { signCell: reserve, signAtlas } = await import('./textures')
+  const noop = () => {}
+  const context = {
+    setTransform: noop, save: noop, restore: noop, translate: noop, fillRect: noop, strokeRect: noop,
+    createLinearGradient: () => ({ addColorStop: noop }),
+    measureText: () => ({ width: 100 }), fillText: noop,
+  }
+  const canvas = { width: 0, height: 0, getContext: () => context }
+  vi.stubGlobal('document', { createElement: () => canvas, documentElement: {} })
+  vi.stubGlobal('getComputedStyle', () => ({ getPropertyValue: () => '' }))
+  try {
+    const sign = (i: number) => ({ en: 'test ' + i, bg: 'white', fg: 'black' })
+    for (let i = 0; i < 8; i++) reserve(sign(i))
+    const [u, , , v] = reserve(sign(8))
+    const map = signAtlas()
+    const pixel = () => [(u * map.repeat.x + map.offset.x) * canvas.width,
+      Math.round((1 - (v * map.repeat.y + map.offset.y)) * canvas.height)]
+    await Promise.resolve()
+    expect(canvas.height).toBe(320)
+    expect(pixel()).toEqual([4, 164])
+
+    for (let i = 9; i < 18; i++) reserve(sign(i))
+    expect(signAtlas()).toBe(map)
+    await Promise.resolve()
+    expect(canvas.height).toBe(480)
+    expect(pixel()).toEqual([4, 164])
+  } finally {
+    vi.unstubAllGlobals()
+  }
+})
