@@ -1503,6 +1503,9 @@ a.pp-btn:active {
   border-bottom: 4px solid var(--saffron);
   box-shadow: 0 5px 0 rgba(12, 14, 22, 0.5);
   animation: prompt-in 0.3s cubic-bezier(0.2, 1.5, 0.4, 1);
+  /* a fixed box at left: 50% would shrink to the right half of the screen and wrap */
+  width: max-content;
+  max-width: calc(100vw - 48px);
 }
 
 .tracker--found {
@@ -1522,6 +1525,8 @@ a.pp-btn:active {
   font-weight: 800;
   letter-spacing: 0.16em;
   color: var(--saffron);
+  /* "TO THE PORTAL → TANJONG PAGAR" takes two lines rather than pushing into the corner badges */
+  max-width: 15em;
 }
 
 .tracker--found .tracker-tag {
@@ -1532,6 +1537,10 @@ a.pp-btn:active {
   font-size: 24px;
   font-weight: 800;
   font-style: italic;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  min-width: 0;
 }
 
 .tracker-dist {
@@ -1540,6 +1549,7 @@ a.pp-btn:active {
   font-style: italic;
   color: var(--saffron);
   min-width: 48px;
+  white-space: nowrap;
 }
 
 .tracker-hint {
@@ -1550,6 +1560,7 @@ a.pp-btn:active {
   font-weight: 800;
   letter-spacing: 0.1em;
   color: rgba(255, 246, 229, 0.7);
+  white-space: nowrap;
 }
 
 .tracker-stop {

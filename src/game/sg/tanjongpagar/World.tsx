@@ -7,18 +7,20 @@ import { C, UI } from '@/lib/palette'
 import { BASE } from '../../layout'
 import { applyGroundGrade, lights } from '../../materials'
 import { asphaltTex, grassTex, paverTex, repeated, roofTileTex } from '../../textures'
-import { Box } from '../../world/kit'
+import { Box, LiteKit } from '../../world/kit'
 import { Portal } from '../../world/Portal'
 import { RainTree } from '../../world/Trees'
 import { StaticMerge } from '../../world/StaticMerge'
 import { insidePoly } from '../field'
-import { Angsana, Beacon, Bollard, BusShelter, CityBus, KopiTable, LampPools, Linkway, NightLights, ShophouseFacade, SignBoard, SignGlow, StoneTable, StreetLamp, StreetName, WaySign, type FacadeSpec, type ShopFront } from '../kit'
+import { Angsana, Beacon, Bollard, CityBus, KopiTable, LampPools, Linkway, NightLights, ShophouseFacade, SignBoard, SignGlow, StoneTable, StreetLamp, StreetName, WaySign, type FacadeSpec, type ShopFront } from '../kit'
 import type { Pt } from '../osm'
 import { facadeTex, grateTex, towerTex, type SgSign } from '../textures'
 import { buildCity } from './city'
 import { Mural } from './Mural'
 import { TP_OSM } from './osm.generated'
-import { ARC, BUS, FIELD_HALF, GF, HEROES, KOPI_OPEN, KOPI_TABLES, KOPITIAM, MRT_SIGN, STOPS, stopPose, TP_BOUNDS, TP_PORTAL, UF, VOID_COLUMNS, VOID_CORE, VOID_H, ZEBRA, curb, kerbsAt, type Frontage } from './layout'
+import { ARC, BUS, FIELD_HALF, GF, HEROES, KOPI_COUNTERS, KOPI_GABLE, KOPI_OPEN, KOPI_TABLES, KOPITIAM, MRT_SIGN, PALMS, PARKED, PODIUM_PIERS, STONE_TABLES, STOPS, stopPose, inWindow, TP_PORTAL, UF, VOID_COLUMNS, VOID_CORE, VOID_H, ZEBRA, curb, kerbsAt, type Frontage } from './layout'
+import { HeritageShelter, ModernistFront, ParkedCar, StopPole, StreetPalm } from './Street'
+import { MODERNIST } from './overrides'
 import { DebugCam } from '../DebugCam'
 import { SG } from '../palette'
 
@@ -64,6 +66,8 @@ function facadeSpecs(): Map<Frontage, FacadeSpec> {
     const sign = kopi ? KOPI_SIGN : i % 3 === 2 ? null : SHOP_SIGNS[n++ % SHOP_SIGNS.length]
     out.set(f, {
       width: f.width,
+      late: f.b.street === 'Tanjong Pagar Road' && f.out[0] < -0.5,
+      canopy: kopi || (f.b.street === 'Tanjong Pagar Road' && [112,114,116,118].includes(Number(f.b.no))),
       levels: f.b.levels,
       gf: GF,
       uf: UF,
@@ -107,9 +111,10 @@ function TowerNight({ m }: { m: THREE.MeshStandardMaterial }) {
 /** Lamps every ~24 m along the kerbs inside the window, set back on the pavement, arms over the road. */
 function lampPoses(loops: Pt[][]) {
   const poses: { x: number; z: number; yaw: number }[] = []
+  const stops = STOPS.map(stopPose)
   const blocked = (x: number, z: number) =>
     TP_OSM.buildings.some((b) => insidePoly(x, z, b.poly)) ||
-    STOPS.some((s) => Math.hypot(s.x - x, s.z - z) < 6) ||
+    stops.some((s) => Math.hypot(s.x - x, s.z - z) < 6) ||
     Math.hypot(ZEBRA.x - x, ZEBRA.z - z) < 6 ||
     Math.hypot(MRT_SIGN.x - x, MRT_SIGN.z - z) < 3
   for (const l of loops) {
@@ -126,7 +131,7 @@ function lampPoses(loops: Pt[][]) {
         if (acc < 24) continue
         const x = a[0] + ((b[0] - a[0]) * t) / len - nx * 0.7
         const z = a[1] + ((b[1] - a[1]) * t) / len - nz * 0.7
-        if (Math.abs(x) > TP_BOUNDS - 1 || Math.abs(z) > TP_BOUNDS - 1 || blocked(x, z) || curb(x, z) < 0.4) continue
+        if (!inWindow(x, z, -1) || blocked(x, z) || curb(x, z) < 0.4) continue
         poses.push({ x, z, yaw: Math.atan2(nx, nz) })
         acc = 0
       }
@@ -139,23 +144,19 @@ function Kopitiam() {
   const f = KOPITIAM
   const W = f.width
   // stalls along the back of the open floor, facing the street
-  const n = Math.min(STALLS.length, Math.max(2, Math.floor(W / 2.4)))
   return (
     <group position={[f.o[0], 0, f.o[1]]} rotation={[0, f.yaw, 0]}>
-      {Array.from({ length: n }, (_, i) => {
-        const x = (W * (i + 0.5)) / n
-        return (
-          <group key={i} position={[x, 0, -KOPI_OPEN - 0.2]}>
-            <Box s={[W / n - 0.2, 1.05, 0.9]} p={[0, 0.68, 0.45]} c={SG.STALL_COUNTER} rough={0.4} grade={false} />
-            <Box s={[W / n - 0.2, 0.06, 1.0]} p={[0, 1.22, 0.5]} c={C.STEEL} metal={0.5} rough={0.35} grade={false} />
-            <SignBoard spec={STALLS[i % STALLS.length]} w={W / n - 0.4} h={0.55} p={[0, 2.85, 0.12]} frame={C.STEEL} depth={0.06} />
-          </group>
-        )
-      })}
+      {KOPI_COUNTERS.map(({ along, width, depth }, i) => (
+        <group key={i} position={[along, 0, -KOPI_OPEN]}>
+          <Box s={[width, 1.05, 0.9]} p={[0, 0.68, 0.45]} c={SG.STALL_COUNTER} rough={0.4} grade={false} />
+          <Box s={[width, 0.06, depth]} p={[0, 1.22, depth / 2]} c={C.STEEL} metal={0.5} rough={0.35} grade={false} />
+          <SignBoard spec={STALLS[i]} w={width - 0.2} h={0.55} p={[0, 2.85, 0.12]} frame={C.STEEL} depth={0.06} />
+        </group>
+      ))}
       <Box s={[W - 0.4, 0.04, KOPI_OPEN - ARC]} p={[W / 2, 0.165, -(ARC + KOPI_OPEN) / 2]} c={C.KOTA} rough={0.5} grade={false} shadow={false} />
       {/* ceiling fans */}
       {[0.3, 0.7].map((u) => (
-        <group key={u} position={[W * u, GF - 0.5, -5.5]}>
+        <group key={u} position={[W * u, GF - 0.5, -KOPI_OPEN / 2]}>
           <Box s={[1.3, 0.04, 0.16]} c={C.WOOD} grade={false} shadow={false} />
           <Box s={[0.16, 0.04, 1.3]} c={C.WOOD} grade={false} shadow={false} />
           <Box s={[0.06, 0.5, 0.06]} p={[0, 0.25, 0]} c={C.GRILLE} grade={false} shadow={false} />
@@ -175,10 +176,9 @@ function VoidDeck() {
       {/* lift lobby core with the letterbox wall and notice board */}
       <Box s={[5.2, VOID_H, 4.4]} p={[cx, VOID_H / 2, cz]} c={C.WALL_BUTTER} />
       <Box s={[3.4, 1.4, 0.12]} p={[cx, 1.25, cz - 2.24]} c={C.STEEL} metal={0.4} rough={0.45} grade={false} />
-      <SignBoard spec={{ en: 'BLK 2 · LIFT LOBBY', zh: '第二座 电梯', bg: SG.SIGN_NAVY, fg: C.WALL_WHITE, style: 'plate' }} w={2.2} h={0.5} p={[cx, 2.6, cz - 2.26]} frame={null} depth={0.02} />
+      <SignBoard spec={{ en: 'BLK 7 · LIFT LOBBY', zh: '第七座 电梯', bg: SG.SIGN_NAVY, fg: C.WALL_WHITE, style: 'plate' }} w={2.2} h={0.5} p={[cx, 2.6, cz - 2.26]} frame={null} depth={0.02} />
       <SignBoard spec={{ en: 'NOTICE BOARD', zh: '布告栏', sub: 'RESIDENTS’ COMMITTEE', bg: C.RAIL_GREEN, fg: UI.CREAM }} w={1.4} h={0.6} p={[cx + 2.64, 1.6, cz]} r={[0, Math.PI / 2, 0]} frame={C.WOOD} depth={0.04} />
-      <StoneTable p={[cx - 4, 0.15, cz - 4]} />
-      <StoneTable p={[cx + 4, 0.15, cz - 4.5]} />
+      {STONE_TABLES.map(([x,z]) => <StoneTable key={x} p={[x, BASE, z]} />)}
     </>
   )
 }
@@ -247,42 +247,50 @@ export function TanjongPagarWorld() {
       <mesh geometry={city.towers} material={m.towers} castShadow receiveShadow />
       <mesh geometry={city.flats} material={m.flats} castShadow receiveShadow />
       <StaticMerge>
-        {HEROES.map((f) => (
-          <group key={f.b.id} position={[f.o[0], 0, f.o[1]]} rotation={[0, f.yaw, 0]}>
-            <ShophouseFacade s={specs.get(f)!} />
-          </group>
-        ))}
-        <Kopitiam />
-        {KOPI_TABLES.map(([x, z], i) => (
-          <KopiTable key={i} p={[x, BASE, z]} />
-        ))}
-        <group position={[BUS.x, 0, BUS.z]} rotation={[0, BUS.yaw, 0]}>
-          <CityBus />
-        </group>
-        <Mural sign={KOPI_SIGN} />
-        {STOPS.map((s) => {
-          const p = stopPose(s)
-          return (
-            <group key={s.id} position={[p.x, BASE, p.z]} rotation={[0, p.yaw, 0]}>
-              <BusShelter code={s.ref ?? ''} name={(s.name ?? '').toUpperCase().replace('ROAD', 'RD')} />
+        <LiteKit.Provider value>
+          {HEROES.map((f) => (
+            <group key={f.b.id} position={[f.o[0], 0, f.o[1]]} rotation={[0, f.yaw, 0]}>
+              {f.b.id === MODERNIST ? <ModernistFront f={f} /> : <ShophouseFacade s={specs.get(f)!} />}
             </group>
-          )
-        })}
-        <VoidDeck />
-        <Plaza />
-        <Crossing />
-        {lamps.map((l, i) => (
-          <group key={i} position={[l.x, BASE, l.z]} rotation={[0, l.yaw, 0]}>
-            <StreetLamp />
+          ))}
+          <Kopitiam />
+          {KOPI_TABLES.map(([x, z], i) => (
+            <KopiTable key={i} p={[x, BASE, z]} />
+          ))}
+          <group position={[BUS.x, 0, BUS.z]} rotation={[0, BUS.yaw, 0]}>
+            <CityBus />
           </group>
-        ))}
-        <group position={[corner[0] - 1.2, BASE, 12.5]} rotation={[0, Math.PI / 2, 0]}>
-          <StreetName en="Tanjong Pagar Rd" zh="丹戎巴葛路" />
-        </group>
-        <group position={[corner[0] - 3.4, BASE, 13.2]}>
-          <StreetName en="Craig Rd" zh="克力路" />
-        </group>
-        <Drains loops={city.kerbLoops} />
+          <group position={[KOPI_GABLE.x,GF,KOPI_GABLE.z]} rotation={[0,KOPI_GABLE.yaw,0]}>
+            <Box s={[KOPI_GABLE.w,0.15,1.1]} p={[0,0.05,0.48]} r={[0.22,0,0]} c={C.RAIL_GREEN} />
+          </group>
+          <Mural sign={KOPI_SIGN} />
+          {STOPS.map((s) => {
+            const p = stopPose(s)
+            return (
+              <group key={s.id} position={[p.x, BASE, p.z]} rotation={[0, p.yaw, 0]}>
+                {s.ref === '05421' ? <HeritageShelter /> : <StopPole code="05429" />}
+              </group>
+            )
+          })}
+          {PALMS.map(([x,z]) => <group key={z} position={[x,BASE,z]}><StreetPalm /></group>)}
+          {PARKED.map(({x,z,yaw},i) => <group key={z} position={[x,0,z]} rotation={[0,yaw,0]}><ParkedCar color={[C.WALL_WHITE,C.STEEL,C.SIGN_RED][i]} /></group>)}
+          {PODIUM_PIERS.map(([x,z]) => <Box key={x} s={[0.76,5.3,0.76]} p={[x,2.65,z]} c={C.CONCRETE_WARM} />)}
+          <VoidDeck />
+          <Plaza />
+          <Crossing />
+          {lamps.map((l, i) => (
+            <group key={i} position={[l.x, BASE, l.z]} rotation={[0, l.yaw, 0]}>
+              <StreetLamp />
+            </group>
+          ))}
+          <group position={[corner[0] - 1.2, BASE, 12.5]} rotation={[0, Math.PI / 2, 0]}>
+            <StreetName en="Tanjong Pagar Rd" zh="丹戎巴葛路" />
+          </group>
+          <group position={[corner[0] - 3.4, BASE, 13.2]}>
+            <StreetName en="Craig Rd" zh="克力路" />
+          </group>
+          <Drains loops={city.kerbLoops} />
+        </LiteKit.Provider>
       </StaticMerge>
       <LampPools at={pools} r={4.6} />
       <NightLights />

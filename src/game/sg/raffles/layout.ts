@@ -50,7 +50,8 @@ export const RAFFLES_SEATS: Seat[] = lawnBeds.map(({ u, v, width, length }) => {
   // End the southwest wall before the travel gate and its stone pillars.
   const w = u < 0 && v > 20 ? 13.5 : length
   const [x, z] = inPark(u + (facing * width) / 2, v - (length - w) / 2)
-  return { x, z, h: 0.51, yaw: parkYaw + (facing * Math.PI) / 2, w }
+  // the cap's top is 0.51 m up, on 0.1 m paving (Seat.h is above the ground)
+  return { x, z, h: 0.41, yaw: parkYaw + (facing * Math.PI) / 2, w }
 })
 export const portal = { x: -20, z: 39, face: 1.6 }
 export const foot = (k: string) => ['path', 'steps', 'footway', 'pedestrian', 'cycleway', 'corridor', 'crossing'].includes(k)
@@ -118,7 +119,7 @@ for (const seat of RAFFLES_SEATS) {
     const z = seat.z + Math.cos(parkYaw) * along
     const dx = Math.cos(parkYaw) * 0.25 + (Math.abs(Math.sin(parkYaw)) * step) / 2
     const dz = Math.abs(Math.sin(parkYaw)) * 0.25 + (Math.cos(parkYaw) * step) / 2
-    colliders.push({ min: [x - dx, 0, z - dz], max: [x + dx, seat.h, z + dz] })
+    colliders.push({ min: [x - dx, 0, z - dz], max: [x + dx, 0.1 + seat.h, z + dz] })
   }
 }
 for (const [x, z] of streetSignals) colliders.push({ min: [x-.14,0,z-.14], max: [x+.14,3.9,z+.14] })

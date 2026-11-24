@@ -1,19 +1,23 @@
 import { C } from '@/lib/palette'
-import { BOUNDS } from '@shared/net/config'
+import { WALK_RECT, inWalk } from '@shared/net/config'
 import { BASE, type AABB } from '../../layout'
 import { fillSlivers, insidePoly, isCarriageway, roadField, sample } from '../field'
 import type { OsmBuilding, OsmRoad, Pt } from '../osm'
 import { TP_OSM } from './osm.generated'
+import { KOPI_STOOLS, STONE_STOOLS, stoolsAround, tableBlock } from '../furniture'
+import type { Seat } from '../../sit/seat'
+import { eastShutters, MODERNIST, MODERNIST_HEIGHT, PLAZA_DECK, TWO_STOREY, westFinishes } from './overrides'
 import { SG } from '../palette'
 
 // Tanjong Pagar Road between bus stops 05421 and 05429, from the Duxton Road back lane to the
 // Tanjong Pagar Plaza void deck. Every footprint, kerb and stop position comes from OpenStreetMap
 // (osm.generated.ts); this file reads that data into what the game needs.
 
-/** Half-size of the walkable square. */
-export const TP_BOUNDS = BOUNDS.tanjongpagar
+/** Enclosing radius on the coordinate axes for the legacy district API and square road field. */
+const rect = WALK_RECT.tanjongpagar
+export const TP_BOUNDS = Math.max(-rect.minX, rect.maxX, -rect.minZ, rect.maxZ)
 /** The street field covers this half-size; beyond it the city is skyline. */
-export const FIELD_HALF = 100
+export const FIELD_HALF = TP_BOUNDS + 44
 
 // Pavement islands up to 80 m² go back to road. That covers the two thin islands left between Tanjong Pagar Road's
 // one-way ways: OSM maps no divider there and the crossing south of them has no refuge island
@@ -93,12 +97,12 @@ const hash = (n: number) => {
   return (h ^ (h >>> 16)) >>> 0
 }
 
-export const inWindow = (x: number, z: number, pad = 0) => Math.abs(x) < TP_BOUNDS + pad && Math.abs(z) < TP_BOUNDS + pad
+export const inWindow = (x: number, z: number, pad = 0) => inWalk('tanjongpagar', x, z, pad)
 
 function frontage(b: OsmBuilding): Frontage {
   const p = b.poly
   const named = b.street ? roadsByName.get(b.street) ?? [] : []
-  let best = -1
+  let best = -Infinity
   let bi = 0
   for (let i = 0; i < p.length; i++) {
     const [ax, az] = p[i]
@@ -111,7 +115,9 @@ function frontage(b: OsmBuilding): Frontage {
     const mz = (az + bz) / 2 + oz * 3
     const onStreet = curb(mx, mz) < 3 ? 1 : 0.15
     const own = named.some((r) => distToRoad(mx, mz, r) < r.width / 2 + 9) ? 2.5 : 1
-    const score = len * onStreet * own
+    const score = b.street === 'Craig Road' && named.length
+      ? -Math.min(...named.map((r) => distToRoad(mx, mz, r)))
+      : len * onStreet * own
     if (score > best) (best = score), (bi = i)
   }
   const a = p[bi]
@@ -124,6 +130,8 @@ function frontage(b: OsmBuilding): Frontage {
   for (const q of p) depth = Math.max(depth, -((q[0] - e[0]) * out[0] + (q[1] - e[1]) * out[1]))
   const mid: Pt = [(a[0] + e[0]) / 2, (a[1] + e[1]) / 2]
   const h = hash(b.id)
+  const finish = westFinishes.get(b.id)
+  const east = b.street === 'Tanjong Pagar Road' && out[0] < -0.5
   return {
     b,
     o: e,
@@ -132,16 +140,16 @@ function frontage(b: OsmBuilding): Frontage {
     out,
     width,
     depth,
-    hero: inWindow(mid[0], mid[1], 6) && curb(mid[0] + out[0] * 3, mid[1] + out[1] * 3) < 3,
-    eave: GF + (b.levels - 1) * UF,
-    wall: WALLS[h % WALLS.length],
-    trim: (h >>> 8) % 3 === 0 ? C.CONCRETE_WARM : C.WALL_WHITE,
-    shutter: SHUTTERS[(h >>> 12) % SHUTTERS.length],
+    hero: inWindow(mid[0], mid[1], 6) && (b.street === 'Craig Road' || curb(mid[0] + out[0] * 3, mid[1] + out[1] * 3) < 3),
+    eave: b.id === MODERNIST ? MODERNIST_HEIGHT : GF + (b.levels - 1) * UF,
+    wall: finish?.[0] ?? (east ? C.WALL_WHITE : WALLS[h % WALLS.length]),
+    trim: east ? C.WALL_WHITE : (h >>> 8) % 3 === 0 ? C.CONCRETE_WARM : C.WALL_WHITE,
+    shutter: finish?.[1] ?? (east && eastShutters.get(Number(b.no)) || SHUTTERS[(h >>> 12) % SHUTTERS.length]),
     seed: h % 100000,
   }
 }
 
-export const SHOPHOUSES = TP_OSM.buildings.filter((b) => b.kind === 'shophouse').map(frontage)
+export const SHOPHOUSES = TP_OSM.buildings.filter((b) => b.kind === 'shophouse').map((b) => frontage(b.id === TWO_STOREY ? { ...b, levels: 2 } : b))
 export const HEROES = SHOPHOUSES.filter((f) => f.hero)
 
 /** Depth of a point behind a frontage's front line (negative = out on the street). */
@@ -189,7 +197,15 @@ export const VOID_DECK = TP_OSM.buildings
   .filter((p) => p.c[0] < JUNCTION[0] && p.c[1] > JUNCTION[1])
   .sort((p, q) => Math.hypot(p.c[0] - JUNCTION[0], p.c[1] - JUNCTION[1]) - Math.hypot(q.c[0] - JUNCTION[0], q.c[1] - JUNCTION[1]))[0].b
 /** How deep the kopitiam is open to walk in before its stalls. */
-export const KOPI_OPEN = 9.5
+// The narrow end of the irregular footprint is 5.3 m deep.
+export const KOPI_OPEN = 5.15
+const stallCount = Math.min(4, Math.max(2, Math.floor(KOPITIAM.width / 2.4)))
+const stallBay = KOPITIAM.width / stallCount
+export const KOPI_COUNTERS = Array.from({ length: stallCount }, (_, i) => ({
+  along: (i + 0.5) * stallBay,
+  width: stallBay - 0.2,
+  depth: 1,
+}))
 
 export const VOID_H = 4.6
 /** The lift lobby core, at the slab's centre. */
@@ -233,16 +249,15 @@ export const ZEBRA = (() => {
 
 /** A bus stop's shelter pose: pulled onto the pavement behind the kerb, facing the road. */
 export function stopPose(s: { x: number; z: number }) {
-  const e = 0.3
-  const gx = curb(s.x + e, s.z) - curb(s.x - e, s.z)
-  const gz = curb(s.x, s.z + e) - curb(s.x, s.z - e)
-  const l = Math.hypot(gx, gz) || 1
-  const nx = gx / l
-  const nz = gz / l
-  const k = curb(s.x, s.z)
-  const kx = s.x - nx * k
-  const kz = s.z - nz * k
-  return { x: kx + nx * 1.55, z: kz + nz * 1.55, yaw: Math.atan2(-nx, -nz), nx, nz }
+  const west = s.x < 0
+  // The west stop pole is north of the shelter. The roof faces 120 TPR.
+  const z = west ? -25.9 : s.z
+  const kerb = (v: number) => kerbsAt(v)[west ? 0 : 1]
+  const slope = (kerb(z + 0.5) - kerb(z - 0.5))
+  const nx = (west ? -1 : 1) / Math.hypot(1, slope)
+  const nz = -nx * slope
+  const depth = west ? 1.55 : 0.55
+  return { x: kerb(z) + nx * depth, z: z + nz * depth, yaw: Math.atan2(-nx, -nz), nx, nz }
 }
 /**
  * No mapped Tanjong Pagar MRT exit lies inside the window, so the plaza gets a direction sign at the end of the
@@ -264,9 +279,11 @@ export const MRT_SIGN = (() => {
 // --- colliders ---------------------------------------------------------------------------------
 
 const CELL = 0.5
-const GRID = Math.ceil(((TP_BOUNDS + 8) * 2) / CELL)
-const G0 = -(TP_BOUNDS + 8)
-const cellOf = (v: number) => Math.floor((v - G0) / CELL)
+const X0 = rect.minX - 8
+const Z0 = rect.minZ - 8
+const NX = Math.ceil((rect.maxX + 8 - X0) / CELL)
+const NZ = Math.ceil((rect.maxZ + 8 - Z0) / CELL)
+const cellOf = (v: number, origin: number) => Math.floor((v - origin) / CELL)
 
 /** Rasterise a polygon onto the grid (cell centres inside), optionally keeping only cells `keep` accepts. */
 function raster(grid: Uint8Array, poly: readonly Pt[], keep?: (x: number, z: number) => boolean) {
@@ -275,11 +292,11 @@ function raster(grid: Uint8Array, poly: readonly Pt[], keep?: (x: number, z: num
   let z0 = Infinity
   let z1 = -Infinity
   for (const [x, z] of poly) (x0 = Math.min(x0, x)), (x1 = Math.max(x1, x)), (z0 = Math.min(z0, z)), (z1 = Math.max(z1, z))
-  for (let j = Math.max(0, cellOf(z0)); j <= Math.min(GRID - 1, cellOf(z1)); j++)
-    for (let i = Math.max(0, cellOf(x0)); i <= Math.min(GRID - 1, cellOf(x1)); i++) {
-      const x = G0 + (i + 0.5) * CELL
-      const z = G0 + (j + 0.5) * CELL
-      if (insidePoly(x, z, poly) && (!keep || keep(x, z))) grid[j * GRID + i] = 1
+  for (let j = Math.max(0, cellOf(z0, Z0)); j <= Math.min(NZ - 1, cellOf(z1, Z0)); j++)
+    for (let i = Math.max(0, cellOf(x0, X0)); i <= Math.min(NX - 1, cellOf(x1, X0)); i++) {
+      const x = X0 + (i + 0.5) * CELL
+      const z = Z0 + (j + 0.5) * CELL
+      if (insidePoly(x, z, poly) && (!keep || keep(x, z))) grid[j * NX + i] = 1
     }
 }
 
@@ -287,20 +304,20 @@ function raster(grid: Uint8Array, poly: readonly Pt[], keep?: (x: number, z: num
 function boxes(grid: Uint8Array, y0: number, y1: number): AABB[] {
   const out: AABB[] = []
   const open = new Map<string, AABB>()
-  for (let j = 0; j < GRID; j++) {
+  for (let j = 0; j < NZ; j++) {
     const runs: [number, number][] = []
-    for (let i = 0; i < GRID; i++) {
-      if (!grid[j * GRID + i]) continue
+    for (let i = 0; i < NX; i++) {
+      if (!grid[j * NX + i]) continue
       const s = i
-      while (i < GRID && grid[j * GRID + i]) i++
+      while (i < NX && grid[j * NX + i]) i++
       runs.push([s, i])
     }
     const keep = new Map<string, AABB>()
     for (const [s, e] of runs) {
       const k = `${s},${e}`
       const prev = open.get(k)
-      if (prev) prev.max[2] = G0 + (j + 1) * CELL
-      const b = prev ?? { min: [G0 + s * CELL, y0, G0 + j * CELL], max: [G0 + e * CELL, y1, G0 + (j + 1) * CELL] }
+      if (prev) prev.max[2] = Z0 + (j + 1) * CELL
+      const b = prev ?? { min: [X0 + s * CELL, y0, Z0 + j * CELL], max: [X0 + e * CELL, y1, Z0 + (j + 1) * CELL] }
       if (!prev) out.push(b)
       keep.set(k, b)
     }
@@ -310,8 +327,8 @@ function boxes(grid: Uint8Array, y0: number, y1: number): AABB[] {
   return out
 }
 
-const solid = new Uint8Array(GRID * GRID)
-const arcade = new Uint8Array(GRID * GRID)
+const solid = new Uint8Array(NX * NZ)
+const arcade = new Uint8Array(NX * NZ)
 const heroById = new Map(HEROES.map((f) => [f.b.id, f]))
 for (const b of TP_OSM.buildings) {
   if (b.minHeight > 2.5) continue
@@ -325,21 +342,33 @@ for (const b of TP_OSM.buildings) {
 }
 /** Arcade cells, for footstep surfaces (the five-foot way is tiled). */
 export const onArcade = (x: number, z: number) => {
-  const i = cellOf(x)
-  const j = cellOf(z)
-  return i >= 0 && j >= 0 && i < GRID && j < GRID && arcade[j * GRID + i] === 1
+  const i = cellOf(x, X0)
+  const j = cellOf(z, Z0)
+  return i >= 0 && j >= 0 && i < NX && j < NZ && arcade[j * NX + i] === 1
 }
 
 export const tpColliders: AABB[] = [...boxes(solid, 0, 30), ...boxes(arcade, GF - 0.2, 30)]
 const box = (x: number, z: number, hx: number, hz: number, y1 = 4) => tpColliders.push({ min: [x - hx, 0, z - hz], max: [x + hx, y1, z + hz] })
 
+for (const counter of KOPI_COUNTERS) {
+  const { o, ux, out } = KOPITIAM
+  const back = KOPI_OPEN - counter.depth / 2
+  const cx = o[0] + ux[0] * counter.along - out[0] * back
+  const cz = o[1] + ux[1] * counter.along - out[1] * back
+  const hx = (Math.abs(ux[0]) * counter.width + Math.abs(out[0]) * counter.depth) / 2
+  const hz = (Math.abs(ux[1]) * counter.width + Math.abs(out[1]) * counter.depth) / 2
+  box(cx, cz, hx, hz, 1.25)
+}
+
 /** Five-foot way columns on the front line, between and at the ends of each hero unit. */
 export const COLUMNS: Pt[] = []
 for (const f of HEROES) {
-  for (const t of [0.25, f.width - 0.25]) {
-    const x = f.o[0] + f.ux[0] * t - f.out[0] * 0.25
-    const z = f.o[1] + f.ux[1] * t - f.out[1] * 0.25
-    if (COLUMNS.some(([cx, cz]) => Math.hypot(cx - x, cz - z) < 0.6)) continue
+  const supports = f.b.id === MODERNIST ? [0.12, f.width/3, 2*f.width/3, f.width-0.12] : [0.25, f.width - 0.25]
+  const inset = f.b.id === MODERNIST ? 0 : 0.25
+  for (const t of supports) {
+    const x = f.o[0] + f.ux[0] * t - f.out[0] * inset
+    const z = f.o[1] + f.ux[1] * t - f.out[1] * inset
+    if (f.b.id !== MODERNIST && COLUMNS.some(([cx, cz]) => Math.hypot(cx - x, cz - z) < 0.6)) continue
     COLUMNS.push([x, z])
     box(x, z, 0.28, 0.28, GF)
   }
@@ -362,36 +391,80 @@ export const VOID_COLUMNS: Pt[] = []
     }
   }
   for (const [x, z] of VOID_COLUMNS) box(x, z, 0.4, 0.4, VOID_H)
-  const deck = new Uint8Array(GRID * GRID)
+  const deck = new Uint8Array(NX * NZ)
   raster(deck, p)
   tpColliders.push(...boxes(deck, VOID_H, 30))
   const [cx, cz] = VOID_CORE
   box(cx, cz, 2.6, 2.2, VOID_H)
 }
 
-// bus shelters (back panel and bench), the MRT direction sign's post, kopitiam tables
-for (const st of STOPS) {
-  const p = stopPose(st)
-  const hx = Math.abs(Math.cos(p.yaw)) * 4.2 + Math.abs(Math.sin(p.yaw)) * 0.3
-  const hz = Math.abs(Math.sin(p.yaw)) * 4.2 + Math.abs(Math.cos(p.yaw)) * 0.3
-  box(p.x + p.nx * 0.85, p.z + p.nz * 0.85, hx, hz, 2.9)
+const podium = new Uint8Array(NX * NZ)
+raster(podium, PLAZA_DECK)
+tpColliders.push(...boxes(podium, 5.3, 6.2))
+export const PODIUM_PIERS: Pt[] = [[-42,29],[-35,37],[-28,44],[-51,27],[-61,26],[-69,39]]
+for (const [x,z] of PODIUM_PIERS) box(x,z,0.38,0.38,5.3)
+
+const shelter = stopPose(STOPS[0])
+function shelterBox(u: number, v: number, half: number, h: number) {
+  const c = Math.cos(shelter.yaw)
+  const s = Math.sin(shelter.yaw)
+  box(shelter.x + u*c + v*s, shelter.z - u*s + v*c, half, half, BASE+h)
 }
-/** A city bus pulled in at the first stop, in the kerb lane, long axis along the kerb. */
+for (const u of [-2.9,2.9]) for (const v of [-0.94,0.94]) shelterBox(u,v,0.18,2.65)
+for (let u = -2.9; u <= 3; u += 0.25) shelterBox(u,-0.94,0.15,2.55)
+shelterBox(3.6,1,0.07,3.2)
+for (const u of [-2.3,0,2.3]) shelterBox(u,1.5,0.09,0.7)
+const eastPole = stopPose(STOPS[1])
+box(eastPole.x, eastPole.z, 0.07, 0.07, 3.2)
+
+export const PALMS: Pt[] = [-51,-37,-18,-11,-4,4].map(z => [kerbsAt(z)[0]-0.65,z])
+for (const [x,z] of PALMS) box(x,z,0.42,1.1,BASE+0.43)
+
+// Parallel parking on the east kerb. Leave the bus stop and the junction clear.
+export const PARKED = [-48,-41,-33].map(z => {
+  const east = (v: number) => kerbsAt(v)[1]
+  const yaw = Math.atan2(east(z+1)-east(z-1),2)
+  const x = east(z)-1.08
+  const hx = Math.abs(Math.sin(yaw))*2.05 + Math.abs(Math.cos(yaw))*0.84
+  const hz = Math.abs(Math.cos(yaw))*2.05 + Math.abs(Math.sin(yaw))*0.84
+  box(x,z,hx,hz,1.5)
+  return { x,z,yaw }
+})
+
+/** Northbound along the west carriageway beyond the shelter (OSM way 481596966). */
 export const BUS = (() => {
-  const p = stopPose(STOPS[0])
-  return { x: p.x - p.nx * 3.5, z: p.z - p.nz * 3.5, yaw: Math.atan2(-p.nz, p.nx) }
+  const z = -61
+  const west = (at: number) => kerbsAt(at, 7)[0]
+  const x = west(z) + 1.55
+  return { x, z, yaw: Math.atan2(west(z - 1) - west(z + 1), -2) }
 })()
 box(BUS.x, BUS.z, Math.abs(Math.sin(BUS.yaw)) * 5 + Math.abs(Math.cos(BUS.yaw)) * 1.2, Math.abs(Math.cos(BUS.yaw)) * 5 + Math.abs(Math.sin(BUS.yaw)) * 1.2, 3.2)
 {
   const { x, z, yaw } = MRT_SIGN
   box(x - Math.cos(yaw) * 1.04, z + Math.sin(yaw) * 1.04, 0.12, 0.12, 3.1)
 }
+/** The void deck's two stone tables, either side in front of the lift lobby, with room to get round every stool. */
+export const STONE_TABLES: Pt[] = [
+  [VOID_CORE[0] - 5, VOID_CORE[1] - 5.4],
+  [VOID_CORE[0] + 4, VOID_CORE[1] - 5.4],
+]
 export const KOPI_TABLES: Pt[] = []
 {
   const f = KOPITIAM
   const at = (u: number, d: number): Pt => [f.o[0] + f.ux[0] * u - f.out[0] * d, f.o[1] + f.ux[1] * u - f.out[1] * d]
-  for (const d of [1.1, 4.0, 6.6]) for (const u of [f.width * 0.28, f.width * 0.72]) KOPI_TABLES.push(at(u, d))
+  // two rows: OSM maps the shop 5.7 m deep, so a third row (6.6 m in) stood in the back wall
+  for (const [u, d] of [[0.28, 0.85], [0.72, 0.85], [0.43, 2.05], [0.87, 2.05]]) KOPI_TABLES.push(at(f.width * u, d))
 }
+
+export const TP_SEATS: Seat[] = [
+  ...KOPI_TABLES.flatMap(([x, z]) => stoolsAround(x, z, KOPI_STOOLS)),
+  ...STONE_TABLES.flatMap(([x, z]) => stoolsAround(x, z, STONE_STOOLS)),
+  { x: shelter.x, z: shelter.z, h: 0.48, yaw: shelter.yaw, w: 4.2 },
+]
+export const TP_TABLES = [
+  ...KOPI_TABLES.map(([x, z]) => tableBlock(x, z, 0.45, 0.94)),
+  ...STONE_TABLES.map(([x, z]) => tableBlock(x, z, 0.62, 0.95)),
+]
 
 // --- ground and surfaces -----------------------------------------------------------------------
 

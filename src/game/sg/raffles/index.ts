@@ -1,6 +1,7 @@
 import { BOUNDS } from '@shared/net/config'
 import { registerDistrict } from '../../districts/active'
-import { colliders, ground, inPark, pavilions, plantedTrees, portal, surface } from './layout'
+import { seatBlocks } from '../../sit/places'
+import { colliders, ground, inPark, pavilions, plantedTrees, portal, RAFFLES_SEATS, surface } from './layout'
 
 // Raffles Place: the park between MRT exits A and B, ringed by towers, with Boat Quay on the river.
 
@@ -15,9 +16,10 @@ registerDistrict({
   id: 'raffles',
   bounds: BOUNDS.raffles,
   area: 'RAFFLES PLACE',
-  colliders,
+  colliders: [...colliders, ...seatBlocks(RAFFLES_SEATS, ground)],
   surface,
   ground,
+  seats: RAFFLES_SEATS,
   spawn,
   portal,
   arrival: { x: -14, z: 38, face: 1.6 },

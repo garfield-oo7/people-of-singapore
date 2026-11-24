@@ -5,27 +5,27 @@ import { Suspense, useEffect, useMemo, useRef } from 'react'
 import { useFrame, useThree } from '@react-three/fiber'
 import { Html } from '@react-three/drei'
 import { RUN, WALK } from '@shared/net/config'
-import { walkRectOf, active } from '../districts/active'
+import { active, walkRectOf } from '../districts/active'
 import { useGame } from '../store'
 import { Avatar, type AvatarState } from '../characters/Avatar'
 import { camRef, installInput, keys, look, stick } from './input'
 import { rayDistance, resolveCircle } from './collision'
 import { bodies, player, resolveBodies } from '../people/bodies'
-import { findPath } from '../nav'
-import { route } from '../tracking'
+import { routeTo } from '../nav'
+import { FLY, HOLD, REPATH, legEnd, nextStage, type Trip } from '../travel/trip'
+import { useRoute } from '../travel/route'
 import { useDirectory } from '../people/directory'
 import { stepsFor, useOnboarding } from '../onboarding'
 import { useAccess } from '../access'
 import { DraftPlate } from '../hud/DraftPlate'
 import { MyStatusBubble } from '../hud/MyStatusBubble'
 import { footstep } from '../audio/footsteps'
+import { isMapOpen } from '../map/state'
+import { isSeated, leaveSeat, sitStep, useSit, type SitFrame } from '../sit/me'
 
 const RADIUS = 0.38
 const spawnOf = () => new THREE.Vector3(active.def.spawn.x, 0, active.def.spawn.z)
 const TALK_RANGE = 2.7
-const ARRIVE = 2.3
-const FLY = 2.4 // seconds: camera arcs over the city to them
-const HOLD = 1.6 // seconds: camera holds on them
 const ease = (t: number) => (t < 0.5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2)
 
 const damp = (a: number, b: number, rate: number, dt: number) => THREE.MathUtils.lerp(a, b, 1 - Math.exp(-rate * dt))
@@ -34,6 +34,27 @@ function dampAngle(a: number, b: number, rate: number, dt: number) {
   while (d > Math.PI) d -= Math.PI * 2
   while (d < -Math.PI) d += Math.PI * 2
   return a + d * (1 - Math.exp(-rate * dt))
+}
+
+/** The person you'd talk to: the closest one roughly in front of you, within TALK_RANGE. */
+function talkTo(pos: THREE.Vector3, facing: number) {
+  let best: { id: string; d: number } | null = null
+  let bestScore = Infinity
+  const fx = Math.sin(facing)
+  const fz = Math.cos(facing)
+  for (const [id, b] of bodies) {
+    if (id === 'portal') continue
+    const dx = b.x - pos.x
+    const dz = b.z - pos.z
+    const d = Math.hypot(dx, dz)
+    if (d > TALK_RANGE) continue
+    const score = d - ((dx * fx + dz * fz) / Math.max(d, 0.001)) * 0.9
+    if (score < bestScore) {
+      bestScore = score
+      best = { id, d }
+    }
+  }
+  return best
 }
 
 export function Player() {
@@ -56,7 +77,7 @@ export function Player() {
   const characterId = phase === 'create' && shaping ? draftCharacter : me ? me.character : 'invisible'
   const charRef = useRef(characterId)
   charRef.current = characterId
-  const avatar = useRef<AvatarState>({ mode: 'idle', speed: 0, waveUntil: 0 })
+  const avatar = useRef<AvatarState>({ mode: 'idle', speed: 0, waveUntil: 0, sit: 0, seat: 0 })
 
   const st = useRef({
     pos: spawnOf(),
@@ -70,12 +91,26 @@ export function Player() {
     phase: '' as string,
     manual: false,
     repathT: 0,
+    /** The walk's waypoints, world XZ; [0] follows you. Published to useRoute when they change. */
+    path: [] as [number, number][],
+    trip: null as Trip | null,
     lookAt: new THREE.Vector3(6, 3, -4),
     landmarkT: 0,
     initialised: false,
+    /** a move key or the stick was held last frame (a fresh press stands you up) */
+    moveHeld: false,
   })
 
   useEffect(() => installInput(), [])
+
+  // a trip that ends (X, FOUND, travel, a new trip) leaves no route behind, even before the next frame
+  useEffect(
+    () =>
+      useGame.subscribe((g, prev) => {
+        if (prev.trip && g.trip !== prev.trip) useRoute.getState().set({ target: null, points: [], at: null })
+      }),
+    [],
+  )
 
   useEffect(() => {
     player.pos = st.current.pos
@@ -92,7 +127,12 @@ export function Player() {
       gl: () => gl,
       pos: () => st.current.pos.toArray().map((n) => +n.toFixed(2)),
       teleport: (x: number, z: number, yaw: number, pitch = 0.22) => {
+        leaveSeat()
         st.current.pos.set(x, 0, z)
+        look.yaw = yaw
+        look.pitch = pitch
+      },
+      view: (yaw: number, pitch = 0.22) => {
         look.yaw = yaw
         look.pitch = pitch
       },
@@ -120,10 +160,10 @@ export function Player() {
     const s = st.current
     const game = useGame.getState()
     const talking = game.openId ? bodies.get(game.openId) : undefined
-    const tracking = game.trackId ? bodies.get(game.trackId) : undefined
+    const tracking = game.trip ? legEnd(game.trip) : undefined
     const stage = tracking ? game.trackStage : null
     const cinematic = stage === 'fly' || stage === 'hold'
-    const play = game.phase === 'play' && !talking && !game.searchOpen && !game.paused && !cinematic && !game.portalOpen && !game.travel
+    const play = game.phase === 'play' && !talking && !game.searchOpen && !game.paused && !cinematic && !game.portalOpen && !game.travel && !isMapOpen()
     const select = game.phase === 'create'
     if (game.district !== s.district) {
       // arrived in a district: step out of its portal (or start at its spawn)
@@ -138,12 +178,14 @@ export function Player() {
         s.camPos.set(p.x - Math.sin(p.face) * 4.2, 2.2, p.z - Math.cos(p.face) * 4.2)
         s.lookAt.set(p.x, 1.5, p.z)
       }
-      route.path = []
+      s.path = []
       s.district = game.district
+      leaveSeat()
     }
     if (game.phase !== s.phase) {
       // character creation always happens on the home street, facing the camera
       if (select) {
+        leaveSeat()
         s.pos.copy(spawnOf())
         s.vel.set(0, 0, 0)
       }
@@ -159,7 +201,14 @@ export function Player() {
         s.flyLook.copy(s.lookAt)
       }
     }
-    if (!tracking && game.trackId) game.stopTracking()
+    if (!tracking && game.trip) game.stopTracking() // they left the district
+    // the trip's route for the map and minimap: set on a new trip, cleared however the trip ends
+    if (game.trip !== s.trip) {
+      s.trip = game.trip
+      s.path = []
+      s.repathT = 0
+      useRoute.getState().set({ target: game.trip?.target ?? null, points: [], at: tracking ? [tracking.x, tracking.z] : null })
+    }
 
     // --- movement --------------------------------------------------------
     let ix = 0
@@ -181,31 +230,53 @@ export function Player() {
     v.wish.set(0, 0, 0).addScaledVector(v.fwd, iz).addScaledVector(v.right, ix)
     if (ix || iz) s.manual = true // WASD takes over from auto-travel
 
-    // --- auto-travel to the tracked person --------------------------------
-    if (tracking && stage === 'walk') {
+    // --- the trip: fly → hold → walk → found ------------------------------
+    if (tracking && stage) {
       const dTarget = Math.hypot(tracking.x - s.pos.x, tracking.z - s.pos.z)
-      if (dTarget < ARRIVE) {
-        game.setTrackStage('found')
-        route.path = []
-      } else {
-        s.repathT -= dt
-        if (s.repathT <= 0 || !route.path.length) {
-          s.repathT = 1.2
-          route.path = findPath(s.pos.x, s.pos.z, tracking.x, tracking.z) ?? []
+      const next = nextStage(stage, stageT, dTarget)
+      if (next === null) game.stopTracking()
+      else if (next !== stage) game.setTrackStage(next)
+      s.repathT -= dt
+      if (stage === 'walk' && next === 'walk') {
+        let changed = false
+        if (s.repathT <= 0) {
+          s.repathT = REPATH
+          s.path = routeTo(s.pos.x, s.pos.z, tracking.x, tracking.z)
+          changed = true
         }
         // drop waypoints we've reached
-        while (route.path.length > 1 && Math.hypot(route.path[1][0] - s.pos.x, route.path[1][1] - s.pos.z) < 0.7) route.path.shift()
-        route.path[0] = [s.pos.x, s.pos.z]
-        if (play && !s.manual && route.path.length > 1) {
-          const [nx, nz] = route.path[1]
+        while (s.path.length > 1 && Math.hypot(s.path[1][0] - s.pos.x, s.path[1][1] - s.pos.z) < 0.7) {
+          s.path.shift()
+          changed = true
+        }
+        s.path[0] = [s.pos.x, s.pos.z]
+        if (changed) useRoute.getState().set({ points: s.path.slice(), at: [tracking.x, tracking.z] })
+        if (play && !s.manual && s.path.length > 1) {
+          const [nx, nz] = s.path[1]
           v.wish.set(nx - s.pos.x, 0, nz - s.pos.z)
           running = true
           // ease the camera round behind the direction of travel
           look.yaw = dampAngle(look.yaw, Math.atan2(-v.wish.x, -v.wish.z), 2.2, dt)
         }
+      } else {
+        if (s.path.length) {
+          s.path = []
+          useRoute.getState().set({ points: [] })
+        }
+        // keep the target ring on someone who's moving
+        if (s.repathT <= 0) {
+          s.repathT = REPATH
+          useRoute.getState().set({ at: [tracking.x, tracking.z] })
+        }
       }
-    } else if (stage !== 'walk' && route.path.length) route.path = []
-    if (stage === 'found' && stageT > 2.2) game.stopTracking()
+    }
+
+    // --- sitting: E near a free seat, up again on E or a fresh move -----
+    const held = !!(ix || iz) || stage === 'walk'
+    const person = play ? talkTo(s.pos, s.facing) : null
+    const seat: SitFrame | null = sitStep(s.pos.x, s.pos.z, s.facing, dt, play, held && !s.moveHeld, person?.d)
+    s.moveHeld = held
+    if (seat) v.wish.set(0, 0, 0)
 
     const moving = v.wish.lengthSq() > 0
     // analog stick: a gentle push walks slowly (keyboard is always full speed)
@@ -213,17 +284,24 @@ export function Player() {
     if (moving) v.wish.normalize()
     v.target.copy(v.wish).multiplyScalar((running ? RUN : WALK) * analog)
     s.vel.lerp(v.target, 1 - Math.exp(-(moving ? 9 : 12) * dt))
-    s.pos.addScaledVector(s.vel, dt)
-    resolveBodies(s.pos, RADIUS)
-    resolveCircle(s.pos, RADIUS)
-    const b = walkRectOf(active.def)
-    s.pos.x = THREE.MathUtils.clamp(s.pos.x, b.minX, b.maxX)
-    s.pos.z = THREE.MathUtils.clamp(s.pos.z, b.minZ, b.maxZ)
+    if (seat) {
+      s.vel.set(0, 0, 0)
+      s.pos.x = seat.x
+      s.pos.z = seat.z
+    } else {
+      s.pos.addScaledVector(s.vel, dt)
+      resolveBodies(s.pos, RADIUS)
+      resolveCircle(s.pos, RADIUS)
+    }
+    const w = walkRectOf(active.def)
+    s.pos.x = THREE.MathUtils.clamp(s.pos.x, w.minX, w.maxX)
+    s.pos.z = THREE.MathUtils.clamp(s.pos.z, w.minZ, w.maxZ)
     s.pos.y = damp(s.pos.y, active.def.ground(s.pos.x, s.pos.z), 20, dt)
 
     const speed = Math.hypot(s.vel.x, s.vel.z)
     const since = (performance.now() - game.enteredAt) / 1000
-    if (speed > 0.15) s.facing = dampAngle(s.facing, Math.atan2(s.vel.x, s.vel.z), 12, dt)
+    if (seat) s.facing = seat.face
+    else if (speed > 0.15) s.facing = dampAngle(s.facing, Math.atan2(s.vel.x, s.vel.z), 12, dt)
     else if (talking) s.facing = dampAngle(s.facing, Math.atan2(talking.x - s.pos.x, talking.z - s.pos.z), 8, dt)
     else if (select) s.facing = dampAngle(s.facing, 0, 5, dt) // face the camera on the select screen
     else if (play && since < 1.6) s.facing = dampAngle(s.facing, Math.PI + yaw, 5, dt) // turn to face the street
@@ -233,8 +311,11 @@ export function Player() {
     // --- animation -------------------------------------------------------
     avatar.current.speed = speed
     avatar.current.mode = speed < 0.35 ? 'idle' : speed < 4.6 ? 'walk' : 'run'
+    avatar.current.sit = seat?.k ?? 0
+    avatar.current.seat = seat?.h ?? 0
     player.facing = s.facing
     player.anim = avatar.current.mode
+    player.sit = isSeated()
 
     // --- camera ----------------------------------------------------------
     const t = state.clock.elapsedTime
@@ -245,6 +326,19 @@ export function Player() {
       v.face.normalize()
       v.goal.set(tracking.x - v.face.x * 6.5, tracking.y + 3.6, tracking.z - v.face.z * 6.5)
       v.head.set(tracking.x, tracking.y + 1.3, tracking.z)
+      const t = game.trip?.target
+      const inside = t?.kind === 'place' && !game.trip?.via && Math.hypot(t.place.x - tracking.x, t.place.z - tracking.z) > 0.5 ? t.place : null
+      if (inside) {
+        // a place inside a building: you stop on the pavement outside it. Back out from the place through
+        // that spot, up over the street furniture, and look at the building (from where you are, the
+        // line can cross a tower); a wall behind the street stops the camera short of it.
+        v.dir.set(tracking.x - inside.x, 0, tracking.z - inside.z).normalize()
+        v.dir.y = 0.75
+        v.dir.normalize()
+        v.goal.set(tracking.x, tracking.y + 1.6, tracking.z)
+        v.goal.addScaledVector(v.dir, THREE.MathUtils.clamp(rayDistance(v.goal, v.dir, 11.9) - 0.4, 2, 11.5))
+        v.head.set(inside.x, tracking.y + 3, inside.z)
+      }
       if (stage === 'fly') {
         const k = ease(Math.min(1, stageT / FLY))
         v.mid.addVectors(s.flyFrom, v.goal).multiplyScalar(0.5)
@@ -253,13 +347,11 @@ export function Player() {
         v.p.copy(s.flyFrom).multiplyScalar((1 - k) * (1 - k)).addScaledVector(v.mid, 2 * (1 - k) * k).addScaledVector(v.goal, k * k)
         s.camPos.copy(v.p)
         s.lookAt.lerpVectors(s.flyLook, v.head, ease(Math.min(1, stageT / (FLY * 0.6))))
-        if (stageT > FLY) game.setTrackStage('hold')
       } else {
-        const a = stageT * 0.25
+        const a = THREE.MathUtils.clamp(stageT, 0, HOLD) * 0.25 // a stalled frame doesn't spin it round
         v.p.set(v.goal.x - tracking.x, 0, v.goal.z - tracking.z).applyAxisAngle(THREE.Object3D.DEFAULT_UP, a)
         s.camPos.set(tracking.x + v.p.x, v.goal.y, tracking.z + v.p.z)
         s.lookAt.copy(v.head)
-        if (stageT > HOLD) game.setTrackStage('walk')
       }
       camera.fov = damp(camera.fov, 50, 3, dt)
       camera.updateProjectionMatrix()
@@ -316,7 +408,9 @@ export function Player() {
       // Looking up past -0.2 the ground would stop the orbit: keep the camera there and tilt the aim
       // from shoulder height instead, so the towers stay in view without clipping the avatar.
       const pitch = Math.max(-0.2, look.pitch)
-      v.head.set(s.pos.x, s.pos.y + 1.5, s.pos.z).addScaledVector(v.right, 0.55)
+      // seated, the camera settles down to your head on the seat
+      const headY = seat ? THREE.MathUtils.lerp(1.5, seat.h + 0.85, seat.k) : 1.5
+      v.head.set(s.pos.x, s.pos.y + headY, s.pos.z).addScaledVector(v.right, 0.55)
       v.dir.set(Math.sin(yaw) * Math.cos(pitch), Math.sin(pitch), Math.cos(yaw) * Math.cos(pitch))
       const want = running && speed > 4 ? 4.6 : 3.9
       // Walking stops at WALK_RECT. The camera can orbit a shoulder beyond it until a wall intervenes.
@@ -333,24 +427,9 @@ export function Player() {
     camera.position.copy(s.camPos)
     camera.lookAt(s.lookAt)
 
-    // --- who can I talk to? (closest person roughly in front of you) -----
+    // --- who can I talk to? (closest person roughly in front of you; a seat nearer than them wins E) ---
     if (play) {
-      let best: string | null = null
-      let bestScore = Infinity
-      const fx = Math.sin(s.facing)
-      const fz = Math.cos(s.facing)
-      for (const [id, b] of bodies) {
-        if (id === 'portal') continue
-        const dx = b.x - s.pos.x
-        const dz = b.z - s.pos.z
-        const d = Math.hypot(dx, dz)
-        if (d > TALK_RANGE) continue
-        const score = d - ((dx * fx + dz * fz) / Math.max(d, 0.001)) * 0.9
-        if (score < bestScore) {
-          bestScore = score
-          best = id
-        }
-      }
+      const best = seat || useSit.getState().near ? null : (person?.id ?? null)
       if (best !== game.focusId) game.setFocus(best)
     }
 

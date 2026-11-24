@@ -1,6 +1,7 @@
 import { WALK_RECT, type RoomDistrict } from '../../../shared/net/config'
 import type { AABB } from '../layout'
 import type { DistrictId } from './registry'
+import type { Seat } from '../sit/seat'
 
 // The currently loaded district. Collision, routing, footsteps, landmarks and
 // people all read from here, so only one district exists at a time.
@@ -28,6 +29,8 @@ export type DistrictDef = {
   spots: Record<string, Spot>
   /** Café-break spots for wandering residents. */
   breaks: Pose[]
+  /** Benches, seat walls, stools and steps people sit on (each district adds their blocks to `colliders`). */
+  seats?: Seat[]
   /** Positions birds sing from. */
   trees: { x: number; z: number }[]
   /** The radio the music leaks from while exploring (or none). */

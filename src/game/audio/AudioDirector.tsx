@@ -13,6 +13,7 @@ import { rayDistance } from '../player/collision'
 import { bodies, player } from '../people/bodies'
 import { isTyping } from '../player/input'
 import { useGame } from '../store'
+import { legEnd } from '../travel/trip'
 import { useConnect } from '../connect'
 import { useInvites } from '../invites'
 import { useMissions } from '../missionsStore'
@@ -66,7 +67,7 @@ export function AudioDirector() {
         sfx.scanOpen()
         prevFindCount = -1
       }
-      if (!s.searchOpen && p.searchOpen && !s.trackId) sfx.scanClose()
+      if (!s.searchOpen && p.searchOpen && !s.trip) sfx.scanClose()
       if (s.connectOpen && !p.connectOpen) sfx.profileOpen()
       if (!s.connectOpen && !s.invitesOpen && !s.profileOpen && p.connectOpen) sfx.profileClose()
       if (s.paused && !p.paused) sfx.pauseOpen()
@@ -140,7 +141,8 @@ export function AudioDirector() {
         if (e.key.length === 1 || e.key === 'Backspace') sfx.typing()
         return
       }
-      if (e.code === 'KeyM') useAudio.getState().set({ muted: !useAudio.getState().muted })
+      // M opens the map; Shift+M mutes
+      if (e.code === 'KeyM' && e.shiftKey) useAudio.getState().set({ muted: !useAudio.getState().muted })
     }
     const errorWatch = new MutationObserver((muts) => {
       for (const m of muts) for (const n of m.addedNodes) if ((n as Element).classList?.contains('cr-error')) sfx.error()
@@ -179,9 +181,9 @@ export function AudioDirector() {
       }
     }
 
-    // "hear where they are": a pulse from the person you're heading to, faster as you close in
+    // "hear where they are": a pulse from where you're heading, faster as you close in
     const g = useGame.getState()
-    const target = g.trackId && g.trackStage === 'walk' ? bodies.get(g.trackId) : undefined
+    const target = g.trip && g.trackStage === 'walk' ? legEnd(g.trip) : undefined
     if (target && player.pos && !g.paused) {
       const d = Math.hypot(target.x - player.pos.x, target.z - player.pos.z)
       pulseT.current -= dt

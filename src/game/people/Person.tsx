@@ -17,6 +17,7 @@ import { StatusBubble } from '../hud/StatusBubble'
 import { Wanderer } from './wander'
 import { rayDistance, resolveCircle } from '../player/collision'
 import { poseOf } from '../net/remotes'
+import { placeAt } from '../sit/occupancy'
 import { useNet } from '../net/useNet'
 
 const PLATE_Y = 2.2
@@ -69,7 +70,7 @@ function Nameplate({ p, plate }: { p: Profile; plate: React.RefObject<HTMLDivEle
 export function Person({ p }: { p: Profile }) {
   const root = useRef<THREE.Group>(null!)
   const plate = useRef<HTMLDivElement>(null)
-  const avatar = useRef<AvatarState>({ mode: 'idle', speed: 0, waveUntil: 0 })
+  const avatar = useRef<AvatarState>({ mode: 'idle', speed: 0, waveUntil: 0, sit: 0, seat: 0 })
   const camera = useThree((s) => s.camera)
   const start = [p.spot.x, p.spot.z]
   const st = useRef({
@@ -108,6 +109,7 @@ export function Person({ p }: { p: Profile }) {
     return () => {
       bodies.delete(p.id)
       plates.delete(p.id)
+      walkerRef.current?.unclaim()
     }
   }, [p.id])
 
@@ -116,16 +118,19 @@ export function Person({ p }: { p: Profile }) {
     const s = st.current
 
     const g = useGame.getState()
-    const tracked = g.trackId === p.id
+    const tracked = g.trip?.target.kind === 'person' && g.trip.target.id === p.id && !g.trip.via
     const engaged = g.focusId === p.id || g.openId === p.id || (tracked && g.trackStage === 'found')
     const pose = poseOf(p.id)
     let speed = 0
     let mode: AvatarState['mode'] = 'idle'
+    /** seated: how far down (0–1) and the seat's height */
+    let sit: { k: number; h: number } | null = null
 
     if (pose) {
       // --- live: a real person, where they really are -------------------
       if (!s.live) {
         s.live = true
+        walkerRef.current?.leaveSeat()
         s.from.copy(s.pos)
         const far = Math.hypot(pose.x - s.pos.x, pose.z - s.pos.z) > SNAP_M
         s.blend = far || s.occluded || s.want === 'off' ? 1 : 0
@@ -142,6 +147,9 @@ export function Person({ p }: { p: Profile }) {
       mode = pose.parked ? 'idle' : pose.mode
       speed = mode === 'idle' ? 0 : Math.max(0.6, s.liveSpeed)
       s.engaged = engaged
+      // on a seat this game knows (a game with other seats sends a place we can't find: they stand)
+      const place = pose.sit ? placeAt(pose.x, pose.z) : null
+      sit = { k: THREE.MathUtils.damp(avatar.current.sit ?? 0, place ? 1 : 0, 6, dt), h: place?.h ?? avatar.current.seat ?? 0 }
     } else {
       if (s.live) {
         // they went offline (or the connection dropped): back to wandering from right here
@@ -153,13 +161,14 @@ export function Person({ p }: { p: Profile }) {
       s.engaged = engaged
       const walker = walkerRef.current!
       if (engaged && player.pos) {
-        s.facing = dampAngle(s.facing, Math.atan2(player.pos.x - s.pos.x, player.pos.z - s.pos.z), 7, dt)
+        // on a seat they stay facing its way
+        if (!walker.onSeat) s.facing = dampAngle(s.facing, Math.atan2(player.pos.x - s.pos.x, player.pos.z - s.pos.z), 7, dt)
         walker.speed = 0
       } else {
         walker.update(dt)
         s.pos.x = walker.x
         s.pos.z = walker.z
-        resolveCircle(s.pos, 0.3) // never clip into buildings or props
+        if (!walker.onSeat) resolveCircle(s.pos, 0.3) // never clip into buildings or props
         walker.x = s.pos.x
         walker.z = s.pos.z
         s.facing = walker.facing
@@ -167,12 +176,15 @@ export function Person({ p }: { p: Profile }) {
       }
       walker.facing = s.facing
       mode = speed > 0.1 ? 'walk' : 'idle'
+      sit = walker.sit
     }
     s.pos.y = THREE.MathUtils.damp(s.pos.y, active.def.ground(s.pos.x, s.pos.z), 20, dt)
     root.current.position.copy(s.pos)
     root.current.rotation.y = s.facing
     avatar.current.speed = speed
     avatar.current.mode = mode
+    avatar.current.sit = sit?.k ?? 0
+    avatar.current.seat = sit?.h ?? 0
 
     // highlight ring
     const t = performance.now() / 1000

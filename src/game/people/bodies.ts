@@ -6,13 +6,12 @@ import type * as THREE from 'three'
 export const bodies = new Map<string, THREE.Vector3>()
 
 /** The player's live position (so people can turn to face you) and pose (sent to the live city). */
-export const player = { pos: null as THREE.Vector3 | null, facing: 0, anim: 'idle' as 'idle' | 'walk' | 'run' }
+export const player = { pos: null as THREE.Vector3 | null, facing: 0, anim: 'idle' as 'idle' | 'walk' | 'run', sit: false }
 
 const BODY_R = 0.35
 
 export function resolveBodies(pos: THREE.Vector3, r: number) {
   for (const [id, b] of bodies) {
-    if (id === 'portal') continue // a travel target, not a person
     const dx = pos.x - b.x
     const dz = pos.z - b.z
     const min = r + BODY_R

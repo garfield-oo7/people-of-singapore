@@ -1,31 +1,75 @@
-import { active, walkRectOf, type DistrictDef } from './districts/active'
+import { WALK_RECT, inWalk, type RoomDistrict } from '@shared/net/config'
+import { active, getDistrict, type DistrictDef } from './districts/active'
+import type { DistrictId } from './districts/registry'
 
-// Walkability grid + A* over the district, for "take me to them".
+// Walkability grid + A* over the district, for "take me there".
 
-export const NAV_CELL = 0.75
+const CELL = 0.75
+export { CELL as NAV_CELL }
 const INFLATE = 0.45
+/** How far from a place (m) its approach point may be: a shop deep inside a tower still has a door on the street. */
+const REACH = 30
 
-type Grid = { cells: Uint8Array; x: number; z: number; cols: number; rows: number; maxX: number; maxZ: number }
-const grids = new Map<string, Grid>()
-const cellX = (g: Grid, x: number) => Math.floor((x - g.x) / NAV_CELL)
-const cellZ = (g: Grid, z: number) => Math.floor((z - g.z) / NAV_CELL)
+/**
+ * One district's grid: `nx` × `nz` cells from (`x0`, `z0`) over its walkable window (WALK_RECT).
+ * `cells` is 1 where a collider blocks; `reach` is 1 on the free cells you can walk to from the spawn.
+ */
+type Grid = { cells: Uint8Array; reach: Uint8Array; x0: number; z0: number; nx: number; nz: number }
+const grids = new Map<DistrictId, Grid>()
 
-export function buildWalkGrid(district: DistrictDef): Grid {
-  const { minX, minZ, maxX, maxZ } = walkRectOf(district)
-  const cols = Math.ceil((maxX - minX) / NAV_CELL),
-    rows = Math.ceil((maxZ - minZ) / NAV_CELL)
-  const g = { cells: new Uint8Array(rows * cols), x: minX, z: minZ, cols, rows, maxX, maxZ }
-  for (const b of district.colliders) {
+function build(def: DistrictDef): Grid {
+  const r = WALK_RECT[def.id as RoomDistrict]
+  const nx = Math.ceil((r.maxX - r.minX) / CELL)
+  const nz = Math.ceil((r.maxZ - r.minZ) / CELL)
+  const g: Grid = { cells: new Uint8Array(nx * nz), reach: new Uint8Array(nx * nz), x0: r.minX, z0: r.minZ, nx, nz }
+  for (const b of def.colliders) {
     if (b.min[1] > 1.6 || b.max[1] < 0.3) continue
     const i0 = Math.max(0, cellX(g, b.min[0] - INFLATE))
-    const i1 = Math.min(cols - 1, cellX(g, b.max[0] + INFLATE))
+    const i1 = Math.min(nx - 1, cellX(g, b.max[0] + INFLATE))
     const j0 = Math.max(0, cellZ(g, b.min[2] - INFLATE))
-    const j1 = Math.min(rows - 1, cellZ(g, b.max[2] + INFLATE))
-    for (let j = j0; j <= j1; j++) for (let i = i0; i <= i1; i++) g.cells[j * cols + i] = 1
+    const j1 = Math.min(nz - 1, cellZ(g, b.max[2] + INFLATE))
+    for (let j = j0; j <= j1; j++) for (let i = i0; i <= i1; i++) g.cells[j * nx + i] = 1
+  }
+  // flood the free cells reachable from the spawn (4-way, so it never squeezes between diagonal corners)
+  const s = nearestFree(g, cellX(g, def.spawn.x), cellZ(g, def.spawn.z))
+  if (s) {
+    const queue = [s[1] * nx + s[0]]
+    g.reach[queue[0]] = 1
+    while (queue.length) {
+      const c = queue.pop()!
+      const i = c % nx
+      const j = (c - i) / nx
+      for (const [di, dj] of STEPS4) {
+        if (!free(g, i + di, j + dj)) continue
+        const k = (j + dj) * nx + i + di
+        if (g.reach[k]) continue
+        g.reach[k] = 1
+        queue.push(k)
+      }
+    }
   }
   return g
 }
-const free = (g: Grid, i: number, j: number) => i >= 0 && j >= 0 && i < g.cols && j < g.rows && g.cells[j * g.cols + i] === 0
+
+const STEPS4 = [
+  [1, 0],
+  [-1, 0],
+  [0, 1],
+  [0, -1],
+] as const
+
+function gridOf(def: DistrictDef): Grid {
+  let g = grids.get(def.id)
+  if (!g) grids.set(def.id, (g = build(def)))
+  return g
+}
+
+const cellX = (g: Grid, x: number) => Math.floor((x - g.x0) / CELL)
+const cellZ = (g: Grid, z: number) => Math.floor((z - g.z0) / CELL)
+const centerX = (g: Grid, i: number) => g.x0 + (i + 0.5) * CELL
+const centerZ = (g: Grid, j: number) => g.z0 + (j + 0.5) * CELL
+const inGrid = (g: Grid, i: number, j: number) => i >= 0 && j >= 0 && i < g.nx && j < g.nz
+const free = (g: Grid, i: number, j: number) => inGrid(g, i, j) && g.cells[j * g.nx + i] === 0
 
 function nearestFree(g: Grid, i: number, j: number): [number, number] | null {
   if (free(g, i, j)) return [i, j]
@@ -40,7 +84,7 @@ function nearestFree(g: Grid, i: number, j: number): [number, number] | null {
 
 function lineOfSight(g: Grid, ax: number, az: number, bx: number, bz: number) {
   const d = Math.hypot(bx - ax, bz - az)
-  const steps = Math.ceil(d / (NAV_CELL * 0.4))
+  const steps = Math.ceil(d / (CELL * 0.4))
   for (let k = 1; k < steps; k++) {
     const t = k / steps
     if (!free(g, cellX(g, ax + (bx - ax) * t), cellZ(g, az + (bz - az) * t))) return false
@@ -48,20 +92,56 @@ function lineOfSight(g: Grid, ax: number, az: number, bx: number, bz: number) {
   return true
 }
 
+const approaches = new Map<string, readonly [number, number] | null>()
+
+/**
+ * Where you walk to reach (x, z) in `district`: the point itself when you can stand there, else the
+ * nearest spot within REACH that you can walk to from the district's spawn (the pavement outside a
+ * shop inside a tower). null when there is none: outside the district, unbuilt, or walled off.
+ */
+export function approach(district: DistrictId, x: number, z: number): readonly [number, number] | null {
+  const key = `${district}:${x}:${z}`
+  if (approaches.has(key)) return approaches.get(key)!
+  const def = getDistrict(district) as DistrictDef | undefined
+  let out: readonly [number, number] | null = null
+  if (def && district in WALK_RECT && inWalk(district as RoomDistrict, x, z)) {
+    const g = gridOf(def)
+    const ci = Math.min(g.nx - 1, cellX(g, x))
+    const cj = Math.min(g.nz - 1, cellZ(g, z))
+    const ok = (i: number, j: number) => inGrid(g, i, j) && g.reach[j * g.nx + i] === 1
+    if (ok(ci, cj)) out = [x, z]
+    else {
+      // rings outward; keep the nearest reachable cell centre in the first ring that has one
+      let best = Infinity
+      for (let r = 1; r * CELL <= REACH && !out; r++)
+        for (let dj = -r; dj <= r; dj++)
+          for (let di = -r; di <= r; di++) {
+            if (Math.max(Math.abs(di), Math.abs(dj)) !== r || !ok(ci + di, cj + dj)) continue
+            const px = centerX(g, ci + di)
+            const pz = centerZ(g, cj + dj)
+            const d = Math.hypot(px - x, pz - z)
+            if (d < best && d <= REACH) [best, out] = [d, [px, pz]]
+          }
+    }
+  }
+  approaches.set(key, out)
+  return out
+}
+
 /** Grid A* (8-way, no corner cutting) + line-of-sight smoothing. Returns world XZ waypoints. */
 export function findPath(fx: number, fz: number, tx: number, tz: number): [number, number][] | null {
-  let g = grids.get(active.def.id)
-  if (!g) grids.set(active.def.id, (g = buildWalkGrid(active.def)))
-  const N = g.cols
+  const g = gridOf(active.def)
+  const N = g.nx // row width
   const s = nearestFree(g, cellX(g, fx), cellZ(g, fz))
   const e = nearestFree(g, cellX(g, tx), cellZ(g, tz))
   if (!s || !e) return null
   const start = s[1] * N + s[0]
   const goal = e[1] * N + e[0]
 
-  const gScore = new Float32Array(g.cells.length).fill(Infinity)
-  const came = new Int32Array(g.cells.length).fill(-1)
-  const closed = new Uint8Array(g.cells.length)
+  const size = g.nx * g.nz
+  const gScore = new Float32Array(size).fill(Infinity)
+  const came = new Int32Array(size).fill(-1)
+  const closed = new Uint8Array(size)
   const heap: [number, number][] = [] // [f, idx]
   const push = (f: number, idx: number) => {
     heap.push([f, idx])
@@ -126,8 +206,7 @@ export function findPath(fx: number, fz: number, tx: number, tz: number): [numbe
   if (came[goal] === -1 && goal !== start) return null
 
   const raw: [number, number][] = []
-  for (let c = goal; c !== -1; c = came[c])
-    raw.push([Math.min(g.maxX, g.x + ((c % N) + 0.5) * NAV_CELL), Math.min(g.maxZ, g.z + (Math.floor(c / N) + 0.5) * NAV_CELL)])
+  for (let c = goal; c !== -1; c = came[c]) raw.push([centerX(g, c % N), centerZ(g, Math.floor(c / N))])
   raw.reverse()
   raw[0] = [fx, fz]
 
@@ -141,4 +220,21 @@ export function findPath(fx: number, fz: number, tx: number, tz: number): [numbe
     a = b
   }
   return out
+}
+
+/**
+ * The walk from (fx, fz) to (tx, tz): the grid path, which ends on the open cell nearest the target,
+ * then a last straight step to the target itself (someone against a wall can be out of reach of that
+ * cell; collisions slide you along). Walled off: straight there.
+ */
+export function routeTo(fx: number, fz: number, tx: number, tz: number): [number, number][] {
+  const path = findPath(fx, fz, tx, tz) ?? [[fx, fz]]
+  const [ex, ez] = path[path.length - 1]
+  if (Math.hypot(ex - tx, ez - tz) > 0.5) path.push([tx, tz])
+  return path
+}
+
+export function buildWalkGrid(def: DistrictDef) {
+  const grid = build(def)
+  return { cells: grid.cells, cols: grid.nx, rows: grid.nz }
 }

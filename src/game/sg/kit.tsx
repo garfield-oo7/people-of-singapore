@@ -11,6 +11,7 @@ import { Box, Cyl, Door, Shutter, type V3 } from '../world/kit'
 import type { Pt } from './osm'
 import { louvreTex, signAtlas, signCell, tileTex, type SgSign } from './textures'
 import { SG } from './palette'
+import { KOPI_STOOLS, SHELTER_BENCH, STONE_STOOLS } from './furniture'
 
 // Singapore street forms, built from the kit's bevelled pieces (design.md §6.1).
 
@@ -146,6 +147,8 @@ const tileMat = () => (tiles ??= new THREE.MeshStandardMaterial({ map: tileTex()
 export type ShopFront = 'glass' | 'pintu' | 'shutter' | 'open'
 
 export type FacadeSpec = {
+  late: boolean
+  canopy: boolean
   width: number
   levels: number
   /** ground-floor and upper-floor heights, five-foot way depth */
@@ -169,7 +172,7 @@ export function ShophouseFacade({ s }: { s: FacadeSpec }) {
   const { width: W, gf, uf, arc, trim, levels } = s
   const r = rng(s.seed)
   const eave = gf + (levels - 1) * uf
-  const nWin = W > 5.2 ? 3 : W > 3.2 ? 2 : 1
+  const nWin = s.late ? 3 : W > 5.2 ? 3 : W > 3.2 ? 2 : 1
   const els: React.ReactNode[] = []
   let k = 0
   // five-foot way: columns at both party walls, tiled floor, beam over the opening
@@ -210,17 +213,12 @@ export function ShophouseFacade({ s }: { s: FacadeSpec }) {
     els.push(<Shutter key={k++} p={[W / 2, 1.55 + (r() < 0.5 ? 0.6 : 0), sf + 0.04]} w={W - 0.9} h={r() < 0.5 ? 1.9 : 2.9} />)
     els.push(<GlassPane key={k++} p={[W / 2, 1.4, sf + 0.01]} w={W - 0.9} h={2.6} warm />)
   }
-  // a striped canvas awning over the five-foot way on some units
-  if (r() < 0.2) {
-    const n = Math.max(6, Math.round(W / 0.45))
-    for (let i = 0; i < n; i++) {
-      const c = i % 2 ? C.WALL_WHITE : s.shutter
-      els.push(<Box key={k++} s={[W / n + 0.01, 0.06, 1.05]} p={[(W * (i + 0.5)) / n, gf + 0.05, 0.5]} r={[0.23, 0, 0]} c={c} grade={false} />)
-      els.push(<Box key={k++} s={[W / n, 0.2, 0.05]} p={[(W * (i + 0.5)) / n, gf - 0.15, 1.02]} c={c} grade={false} shadow={false} />)
-    }
+  if (s.canopy) {
+    els.push(<Box key={k++} s={[W, 0.12, 1.1]} p={[W / 2, gf + 0.05, 0.5]} r={[0.22, 0, 0]} c={s.front === 'open' ? C.RAIL_GREEN : C.KERB_BLACK} />)
+    els.push(<Box key={k++} s={[W, 0.18, 0.06]} p={[W / 2, gf - 0.13, 1.03]} c={s.front === 'open' ? C.RAIL_GREEN : C.KERB_BLACK} />)
   }
   // upper floors
-  const arched = r() < 0.6
+  const arched = s.late || r() < 0.6
   for (let f = 1; f < levels; f++) {
     const y0 = gf + (f - 1) * uf
     els.push(<Box key={k++} s={[W + 0.06, 0.24, 0.3]} p={[W / 2, y0 + 0.02, 0.1]} c={trim} />)
@@ -274,9 +272,9 @@ export function BusShelter({ code, name }: { code: string; name: string }) {
           <planeGeometry args={[L / 3 - 0.2, 2.1]} />
         </mesh>
       ))}
-      <Box s={[4.2, 0.08, 0.5]} p={[-1.2, 0.62, -D / 2 + 0.55]} c={C.STEEL} metal={0.4} rough={0.4} />
+      <Box s={[SHELTER_BENCH.w, 0.08, 0.5]} p={[SHELTER_BENCH.x, SHELTER_BENCH.top - 0.04, SHELTER_BENCH.z]} c={C.STEEL} metal={0.4} rough={0.4} />
       {[-3, 0.6].map((x) => (
-        <Box key={x} s={[0.08, 0.6, 0.45]} p={[x, 0.32, -D / 2 + 0.55]} c={C.GRILLE} grade={false} />
+        <Box key={x} s={[0.08, 0.6, 0.45]} p={[x, 0.32, SHELTER_BENCH.z]} c={C.GRILLE} grade={false} />
       ))}
       {/* route board */}
       <Box s={[1.4, 1.9, 0.12]} p={[2.9, 1.25, -D / 2 + 0.25]} c={SG.ROUTE_BOARD} rough={0.5} grade={false} />
@@ -311,7 +309,7 @@ export function Beacon() {
   return (
     <group>
       {Array.from({ length: 6 }, (_, i) => (
-        <Cyl key={i} rt={0.07} h={0.45} p={[0, 0.25 + i * 0.45, 0]} c={i % 2 ? C.WALL_WHITE : C.KERB_BLACK} rough={0.5} grade={false} />
+        <Cyl key={i} rt={0.07} h={0.45} p={[0, 0.25 + i * 0.45, 0]} c={i % 2 ? C.KERB_YELLOW : C.KERB_BLACK} rough={0.5} grade={false} />
       ))}
       <mesh position={[0, 2.95, 0]} material={beaconMat()}>
         <sphereGeometry args={[0.22, 16, 12]} />
@@ -464,8 +462,8 @@ export function StoneTable({ p }: { p: V3 }) {
     <group position={p}>
       <Cyl rt={0.18} rb={0.26} h={0.72} p={[0, 0.36, 0]} c={C.CONCRETE_WARM} />
       <Cyl rt={0.62} h={0.08} p={[0, 0.76, 0]} c={C.KOTA} rough={0.6} />
-      {[0.7, 2.27, 3.84, 5.41].map((a) => (
-        <Cyl key={a} rt={0.18} rb={0.22} h={0.45} p={[Math.sin(a) * 1.0, 0.225, Math.cos(a) * 1.0]} c={C.CONCRETE_WARM} />
+      {STONE_STOOLS.angles.map((a) => (
+        <Cyl key={a} rt={0.18} rb={0.22} h={STONE_STOOLS.top} p={[Math.sin(a) * STONE_STOOLS.r, STONE_STOOLS.top / 2, Math.cos(a) * STONE_STOOLS.r]} c={C.CONCRETE_WARM} />
       ))}
     </group>
   )
@@ -477,8 +475,8 @@ export function KopiTable({ p }: { p: V3 }) {
     <group position={p}>
       <Cyl rt={0.04} h={0.74} p={[0, 0.37, 0]} c={C.GRILLE} metal={0.5} rough={0.4} grade={false} />
       <Cyl rt={0.45} h={0.05} p={[0, 0.76, 0]} c={C.WALL_WHITE} rough={0.35} grade={false} />
-      {[0, 1.57, 3.14, 4.71].map((a) => (
-        <Cyl key={a} rt={0.17} h={0.46} p={[Math.sin(a) * 0.7, 0.23, Math.cos(a) * 0.7]} c={a < 2 ? C.SIGN_RED : SG.PERANAKAN_TEAL} rough={0.5} grade={false} />
+      {KOPI_STOOLS.angles.map((a) => (
+        <Cyl key={a} rt={0.17} h={KOPI_STOOLS.top} p={[Math.sin(a) * KOPI_STOOLS.r, KOPI_STOOLS.top / 2, Math.cos(a) * KOPI_STOOLS.r]} c={a < 2 ? C.SIGN_RED : SG.PERANAKAN_TEAL} rough={0.5} grade={false} />
       ))}
     </group>
   )

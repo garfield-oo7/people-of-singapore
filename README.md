@@ -177,7 +177,7 @@ npm run dev
 
 Open **http://localhost:3000** and press **ENTER**. With no configuration, the city runs as a guest walk-through with sample residents.
 
-**Controls:** `WASD` / arrows to move · `Shift` to run · mouse to look · `E` to talk to someone · `F` to find someone · `C` for connections · `M` to mute · `Esc` to pause. On a phone: left thumb moves, right thumb looks, tap someone to talk.
+**Controls:** `WASD` / arrows to move · `Shift` to run · mouse to look · `E` to talk to someone · `F` to find someone · `C` for connections · `M` for the map · `Shift+M` to mute · `Esc` to pause. On a phone: left thumb moves, right thumb looks, tap someone to talk.
 
 **Handy URL flags:** `?time=19:30` freezes the clock (try the night) · `?debug` shows renderer stats.
 

@@ -7,15 +7,50 @@ import '../districts'
 import { active, getDistrict, walkRectOf, type DistrictDef } from '../districts/active'
 import type { DistrictId } from '../districts/registry'
 import { buildWalkGrid, findPath, NAV_CELL } from '../nav'
+import { placesIn, standOf } from '../sit/occupancy'
+import { BODY_R, touches } from '../sit/places'
 
 // What every built district promises a player: you start somewhere you can stand, every place people
-// hang out is open and can be walked to, the portal lets you through its middle, and nothing is named
-// after a bank or a brand.
+// hang out is open and can be walked to, every seat is solid and can be walked up to and sat on, the
+// portal lets you through its middle, and nothing is named after a bank or a brand.
 
 const BANNED = ['UOB', 'OCBC', 'HSBC', 'DBS', 'MAYBANK', 'CITIBANK', 'CIMB', 'PRUDENTIAL', 'AIA', 'SAMSUNG', 'HITACHI', 'CHEVRON']
 
 const blocked = (d: DistrictDef, x: number, z: number, r = 0.3) =>
   d.colliders.some((b) => b.min[1] < 1.6 && b.max[1] > 0.3 && x > b.min[0] - r && x < b.max[0] + r && z > b.min[2] - r && z < b.max[2] + r)
+
+/**
+ * The points 3 m out that a player's body can walk to from (x, z): a flood fill on a 10 cm lattice with the
+ * player's real radius. The route grid is too coarse to thread between kopitiam tables; the player isn't.
+ */
+function walkOut(d: DistrictDef, x: number, z: number): [number, number][] {
+  const R = 3
+  const STEP = 0.1
+  const near = d.colliders.filter((b) => b.max[0] > x - R - 1 && b.min[0] < x + R + 1 && b.max[2] > z - R - 1 && b.min[2] < z + R + 1)
+  const n = Math.round((2 * R) / STEP) + 1
+  const seen = new Uint8Array(n * n)
+  const c = Math.round(R / STEP)
+  const queue: [number, number][] = [[c, c]]
+  const out: [number, number][] = []
+  seen[c * n + c] = 1
+  while (queue.length) {
+    const [i, j] = queue.shift()!
+    const px = x + (i - c) * STEP
+    const pz = z + (j - c) * STEP
+    if (Math.hypot(px - x, pz - z) >= R - STEP) {
+      out.push([px, pz])
+      continue
+    }
+    for (const [di, dj] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) {
+      const a = i + di
+      const b = j + dj
+      if (a < 0 || b < 0 || a >= n || b >= n || seen[b * n + a]) continue
+      seen[b * n + a] = 1
+      if (!touches(near, x + (a - c) * STEP, z + (b - c) * STEP, BODY_R)) queue.push([a, b])
+    }
+  }
+  return out
+}
 
 describe.each(['tanjongpagar', 'raffles'] as DistrictId[])('%s', (id) => {
   const d = getDistrict(id)
@@ -42,6 +77,38 @@ describe.each(['tanjongpagar', 'raffles'] as DistrictId[])('%s', (id) => {
       expect(path, `no path from the spawn to ${name}`).not.toBeNull()
       const [ex, ez] = path!.at(-1)!
       expect(Math.hypot(ex - x, ez - z), `the path to ${name} stops short`).toBeLessThan(1.5)
+    }
+  })
+
+  it('has seats, every one solid, at a height you sit at', () => {
+    active.def = d
+    expect(placesIn(d).length).toBeGreaterThan(0)
+    for (const p of placesIn(d)) {
+      const at = `the place at (${p.x.toFixed(1)}, ${p.z.toFixed(1)})`
+      expect(blocked(d, p.x, p.z, 0), `${at} can be walked through`).toBe(true)
+      expect(p.h, `${at} is ${p.h.toFixed(2)} m up`).toBeGreaterThan(0.1)
+      expect(p.h, `${at} is ${p.h.toFixed(2)} m up`).toBeLessThan(1)
+    }
+  })
+
+  it('lets you walk up to every place to sit, from the spawn', () => {
+    active.def = d
+    for (const p of placesIn(d)) {
+      const at = `the place at (${p.x.toFixed(1)}, ${p.z.toFixed(1)})`
+      const stand = standOf(p)
+      expect(stand, `${at} has nowhere clear to stand up to`).not.toBeNull()
+      const [x, z] = stand!
+      expect(inside(x, z), `${at}: its stand point is outside the square`).toBe(true)
+      const out = walkOut(d, x, z)
+      expect(out.length, `${at} is boxed in: you can't walk 3 m away from where you'd stand`).toBeGreaterThan(0)
+      // the open ground round it joins the street: some way out is on the route grid from the spawn
+      const joined = out
+        .filter((_, i) => i % Math.ceil(out.length / 16) === 0)
+        .some(([ox, oz]) => {
+          const end = findPath(d.spawn.x, d.spawn.z, ox, oz)?.at(-1)
+          return !!end && Math.hypot(end[0] - ox, end[1] - oz) < 1
+        })
+      expect(joined, `no way from the spawn to ${at}`).toBe(true)
     }
   })
 
