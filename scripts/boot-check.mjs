@@ -4,8 +4,8 @@
 //             legal links; ENTER ANYWAY opens the title; after a reload the city opens with no card
 //   none      WebGL switched off (--disable-3d-apis): the can't-draw card with RELOAD only, and no three.js loaded
 //   phone     390×844 touch: the card fits, the legal links clear the EARLY ACCESS tag, a tap enters; then 844×390
-//   debug     ?debug: STATS panel, counters on window.__renderStats and __budget, the fold remembered across a
-//             reload while the counters keep running; ?perf hooks on localhost, none without it in production
+//   debug     ?debug: counters on window.__renderStats and __budget, STATS folded by default, opened and folded
+//             again across reloads while the counters keep running; ?perf hooks on localhost, none without it in production
 //
 //   node scripts/boot-check.mjs <base-url> <out-dir> [--dev] [--chrome PATH]
 //
@@ -162,18 +162,22 @@ await withBrowser(SWIFTSHADER, async (browser) => {
     check(k in stats, `debug: __renderStats.${k}`)
   check(stats.meshesInView > 0 && stats.meshesInView <= stats.meshes, 'debug: meshes in view within meshes', stats)
   check((await page.evaluate(() => window.__budget?.fps)) === 1000, 'debug: __budget reads uncapped')
-  check((await page.locator('.dbg-sec h4').allInnerTexts()).join(' ') === 'BUDGET RENDER QUALITY CITY', 'debug: STATS sections')
-  await shot(page, 'debug-open')
+  check((await page.locator('.dbg-grid').count()) === 0, 'debug: STATS starts folded, so captures stay clear')
+  await shot(page, 'debug-folded')
 
   await page.locator('.dbg-fold').click()
-  check((await page.locator('.dbg-grid').count()) === 0, 'debug: STATS folds')
+  check((await page.locator('.dbg-sec h4').allInnerTexts()).join(' ') === 'BUDGET RENDER QUALITY CITY', 'debug: STATS opens with its sections')
   await page.reload({ waitUntil: 'load', timeout: TIMEOUT })
   await page.waitForSelector('.intro--ready', { timeout: TIMEOUT })
-  check((await page.locator('.dbg-grid').count()) === 0, 'debug: the fold is remembered across a reload')
+  check((await page.locator('.dbg-grid').count()) === 1, 'debug: open STATS is remembered across a reload')
+  await shot(page, 'debug-open')
+  await page.locator('.dbg-fold').click()
+  await page.reload({ waitUntil: 'load', timeout: TIMEOUT })
+  await page.waitForSelector('.intro--ready', { timeout: TIMEOUT })
+  check((await page.locator('.dbg-grid').count()) === 0, 'debug: folded STATS is remembered across a reload')
   const f0 = await page.evaluate(() => window.__renderStats.frames)
   await page.waitForFunction((n) => window.__renderStats.frames > n + 3, f0, { timeout: TIMEOUT, polling: 500 })
   check((await page.evaluate(() => window.__budget.drawn)) > f0, 'debug: counters keep running while STATS is folded')
-  await shot(page, 'debug-folded')
 
   if (local) {
     await page.goto(`${base}/?perf`, { waitUntil: 'load', timeout: TIMEOUT })

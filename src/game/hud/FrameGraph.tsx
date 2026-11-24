@@ -212,7 +212,7 @@ export function FrameGraph() {
   )
 }
 
-/** localStorage: '0' while the STATS panel is folded. Open by default. */
+/** localStorage: '1' while the STATS panel is open. Folded by default, so ?debug captures (shot.mjs) stay clear. */
 const STATS_KEY = 'pos.debugStats'
 const n = (v: number) => v.toLocaleString('en-US')
 
@@ -271,9 +271,9 @@ function statsRows(): [string, [string, string][]][] {
 export function DebugStats() {
   const [open, setOpen] = useState(() => {
     try {
-      return localStorage.getItem(STATS_KEY) !== '0'
+      return localStorage.getItem(STATS_KEY) === '1'
     } catch {
-      return true
+      return false
     }
   })
   const [rows, setRows] = useState(statsRows)
