@@ -18,11 +18,11 @@ export type CharacterDef = {
   accent: string
   /** Material name → colour. Unlisted materials keep a neutral restyle. */
   colors: Record<string, string>
-  hide?: string[]
+  hide?: readonly string[]
   /** Materials to hide entirely. */
-  invisible?: string[]
+  invisible?: readonly string[]
   /** Materials rendered as clear glass with a bright rim (the guest look). */
-  glass?: string[]
+  glass?: readonly string[]
   /** Not offered on the character-select screen. */
   hidden?: boolean
   /** Which body this style's default model has (null = neither, e.g. helmet / robot). */
@@ -32,7 +32,7 @@ export type CharacterDef = {
 }
 
 export type Gender = 'm' | 'f'
-type Variant = { file: string; colors: Record<string, string>; hide?: string[] }
+type Variant = { file: string; colors: Record<string, string>; hide?: readonly string[] }
 
 const SKIN = { a: '#8D5A3B', b: '#A86F4C', c: '#7A4A30', d: '#B57E5A', e: '#C68E68' }
 const HAIR = '#1F1A18'
@@ -45,7 +45,7 @@ export const CLIPS: Record<Rig, { idle: string; walk: string; run: string; wave:
   robot: { idle: 'Idle', walk: 'Walking', run: 'Running', wave: 'Wave', sit: 'Sitting' },
 }
 
-export const ROSTER: CharacterDef[] = [
+const DEFINITIONS = [
   {
     id: 'designer',
     name: 'THE DESIGNER',
@@ -243,23 +243,33 @@ export const ROSTER: CharacterDef[] = [
     accent: '#F25C2A',
     colors: { Main: '#F25C2A', Grey: '#ECE6DA', Black: '#262A35' },
   },
-]
+  // Guests explore as the Invisible: a glass body in a hoodie, shorts and sneakers.
+  {
+    id: 'invisible',
+    name: 'THE INVISIBLE',
+    tagline: 'Nobody can see you yet.',
+    file: '/models/characters/developer.glb',
+    rig: 'modular',
+    accent: '#9AA0A8',
+    colors: { Purple: '#ECE6DA', White: '#ECE6DA', LightBlue: '#7D8791' },
+    glass: ['Skin', 'Hair'],
+    invisible: ['Eye', 'Eyebrows'],
+    hidden: true,
+  },
+] as const satisfies readonly CharacterDef[]
 
-// Guests explore as the Invisible: a glass body in a hoodie, shorts and sneakers.
-ROSTER.push({
-  id: 'invisible',
-  name: 'THE INVISIBLE',
-  tagline: 'Nobody can see you yet.',
-  file: '/models/characters/developer.glb',
-  rig: 'modular',
-  accent: '#9AA0A8',
-  colors: { Purple: '#ECE6DA', White: '#ECE6DA', LightBlue: '#7D8791' },
-  glass: ['Skin', 'Hair'],
-  invisible: ['Eye', 'Eyebrows'],
-  hidden: true,
-})
+type Definition = (typeof DEFINITIONS)[number]
+type WithAlt = Extract<Definition, { alt: Variant }>['id']
+export type PresetId = Definition['id'] | `${WithAlt}:${Gender}`
 
+export const ROSTER: readonly CharacterDef[] = DEFINITIONS
 export const PLAYABLE = ROSTER.filter((c) => !c.hidden)
+
+const presetIds = new Set(
+  ROSTER.flatMap(({ id, alt }) => alt ? [id, `${id}:f`, `${id}:m`] : [id]),
+)
+
+export const isPresetId = (id: unknown): id is PresetId => typeof id === 'string' && presetIds.has(id)
 
 export const DEFAULT_CHARACTER = 'designer'
 
