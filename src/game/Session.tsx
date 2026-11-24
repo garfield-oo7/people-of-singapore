@@ -4,7 +4,7 @@ import { useEffect } from 'react'
 import { APPLICATIONS_FREE } from '@/lib/apply'
 import { supabase } from '@/lib/supabase'
 import { refreshDirectory, useDirectory } from './people/directory'
-import { redeemInvite, submitApplication, submitProfile, useOnboarding } from './onboarding'
+import { pendingAction, redeemInvite, submitApplication, submitProfile, useOnboarding } from './onboarding'
 import { SIGNIN_KEY, useAccess } from './access'
 import { useGame } from './store'
 import { useConnect } from './connect'
@@ -38,11 +38,14 @@ export function Session() {
   useEffect(() => {
     refreshDirectory()
     if (!supabase) return
-    const { data } = supabase.auth.onAuthStateChange(async (event) => {
+    const { data } = supabase.auth.onAuthStateChange(async (event, session) => {
       await refreshDirectory()
       refreshConnect()
       const d = useOnboarding.getState().draft
-      if (event === 'SIGNED_IN' && d.pendingApply) {
+      const todo = event === 'SIGNED_IN' ? pendingAction(d, session?.user.email) : null
+      // started for another email (someone else on this browser): never finish it on this account
+      if (todo === 'stale') useOnboarding.getState().patch({ pendingSubmit: false, pendingApply: false, pendingInvite: '', pendingFor: '' })
+      if (todo === 'apply') {
         // pay path: the email is confirmed — save the application (nothing goes live)
         const r = await submitApplication()
         if (!r.ok) return useGame.getState().showToast(`COULDN’T SAVE — ${r.error?.toUpperCase()}`, 'bad')
@@ -78,10 +81,10 @@ export function Session() {
         useGame.getState().showToast(msg, 'good')
         return
       }
-      if (event === 'SIGNED_IN' && d.pendingSubmit) {
+      if (todo === 'invite' || todo === 'profile') {
         // invite path: the code makes you live instantly; otherwise the old profile save
-        const r = d.pendingInvite ? await redeemInvite() : await submitProfile()
-        const okMsg = d.pendingInvite ? 'YOU’RE LIVE · WELCOME TO THE CITY' : 'YOU’RE VISIBLE · LIVE FOR EVERYONE ONCE APPROVED'
+        const r = todo === 'invite' ? await redeemInvite() : await submitProfile()
+        const okMsg = todo === 'invite' ? 'YOU’RE LIVE · WELCOME TO THE CITY' : 'YOU’RE VISIBLE · LIVE FOR EVERYONE ONCE APPROVED'
         useGame.getState().showToast(r.ok ? okMsg : `COULDN’T FINISH — ${r.error?.toUpperCase()}`, r.ok ? 'good' : 'bad')
       }
     })

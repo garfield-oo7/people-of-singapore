@@ -38,6 +38,8 @@ export type Draft = {
   appWhy: string
   /** Pay path: save the application as soon as the session arrives. */
   pendingApply: boolean
+  /** The email the sign-in code went to (lower case): a pending action finishes only for that account. */
+  pendingFor: string
 }
 
 export const STEPS = ['PICK YOUR LOOK', 'WHO ARE YOU?', 'WHAT ARE YOU BUILDING?', 'WHERE CAN PEOPLE FIND YOU?', 'WHERE DO YOU HANG OUT?', 'GO LIVE'] as const
@@ -91,6 +93,7 @@ const EMPTY: Draft = {
   pendingInvite: '',
   appWhy: '',
   pendingApply: false,
+  pendingFor: '',
 }
 
 function load(): Draft {
@@ -267,7 +270,7 @@ export async function sendEmailCode(email: string) {
   if (useOnboarding.getState().mail === 'sending') return
   if (!supabase) return useOnboarding.setState({ mail: 'error', error: 'Sign-in isn’t configured yet.' })
   if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email.trim())) return useOnboarding.setState({ error: 'That email doesn’t look right.' })
-  ob.patch({ pendingSubmit: true })
+  ob.patch({ pendingSubmit: true, pendingFor: email.trim().toLowerCase() })
   useOnboarding.setState({ mail: 'sending', error: null })
   const { error } = await supabase.auth.signInWithOtp({ email: email.trim() })
   if (error) useOnboarding.setState({ mail: 'error', error: error.message })
@@ -339,7 +342,7 @@ export async function redeemInvite(): Promise<{ ok: boolean; error?: string }> {
     useOnboarding.setState({ error: msg })
     return { ok: false, error: msg }
   }
-  useOnboarding.getState().patch({ pendingSubmit: false, pendingInvite: '' })
+  useOnboarding.getState().patch({ pendingSubmit: false, pendingInvite: '', pendingFor: '', whatsapp: '', appWhy: '' })
   await refreshDirectory()
   return { ok: true }
 }
@@ -376,11 +379,35 @@ export async function submitApplication(): Promise<{ ok: boolean; error?: string
     useOnboarding.setState({ error: msg })
     return { ok: false, error: msg }
   }
-  useOnboarding.getState().patch({ pendingSubmit: false, pendingApply: false })
+  // the application keeps the answers now: this browser doesn't need them any more
+  useOnboarding.getState().patch({ pendingSubmit: false, pendingApply: false, pendingFor: '', whatsapp: '', appWhy: '' })
   return { ok: true }
 }
 
+/**
+ * What to finish now that `email` has signed in. Only what was started for that same email: on a shared browser
+ * the next person's sign-in must not redeem or apply with the last person's draft ('stale': drop it).
+ */
+export function pendingAction(d: Draft, email: string | undefined): 'apply' | 'invite' | 'profile' | 'stale' | null {
+  if (!d.pendingApply && !d.pendingSubmit) return null
+  if (!email || email.toLowerCase() !== d.pendingFor) return 'stale'
+  if (d.pendingApply) return 'apply'
+  return d.pendingInvite ? 'invite' : 'profile'
+}
+
+// What this browser keeps for one person: the draft (this file), the applied and sign-in hints (access.ts) and a
+// guest's status (status.ts). Signing out forgets them all, so the next person on this browser starts clean.
+const PERSONAL_KEYS = [KEY, 'pob.applied', 'pob.signin', 'dob.status']
+
 export async function signOut() {
   await supabase?.auth.signOut()
+  for (const k of PERSONAL_KEYS) {
+    try {
+      localStorage.removeItem(k)
+    } catch {
+      // non-critical
+    }
+  }
+  useOnboarding.setState({ draft: { ...EMPTY }, step: 0, error: null })
   await refreshDirectory()
 }
