@@ -5,6 +5,7 @@ import { occupants as raffles, shopUnits as bays } from './raffles/shopUnits'
 import { occupants as tp, marketOccupant, shopUnits as shops } from './tanjongpagar/shopUnits'
 
 import { readFileSync } from 'node:fs'
+import { placeCorrections } from './placeCorrections'
 import { placesOf } from './places'
 import { tenantSign, type ShopDistrict } from './shopSigns'
 import { C, UI } from '../../lib/palette'
@@ -24,7 +25,7 @@ describe.each(['raffles', 'tanjongpagar'] as ShopDistrict[])('%s tenant signs', 
       const place = placesOf(district).find(p => p.id === occupant.place.id)
       const tags = raw.elements.find(e => 'osm:' + e.type[0] + e.id === place?.id)!.tags
       expect(sign?.en).toBe(place?.name)
-      expect(sign).toEqual({ en: tags.name, zh: tags['name:zh'], bg: UI.CREAM, fg: C.RAIL_GREEN })
+      expect(sign).toEqual({ en: placeCorrections[place!.id]?.name ?? tags.name, zh: tags['name:zh'], bg: UI.CREAM, fg: C.RAIL_GREEN })
       for (const ch of (sign!.en + (sign!.zh ?? '')).match(/\p{Script=Han}/gu) ?? [])
         expect(SIGN_GLYPHS.zh).toContain(ch)
     }
@@ -40,4 +41,26 @@ describe('facade occupancy', () => {
     expect(tp.get('172814080')).toBeNull() // two restaurant pins at 10 Craig Road
     expect([...raffles.values()].some(Boolean)).toBe(true)
   })
+})
+
+it('applies every correction to the district map and its assigned facade', () => {
+  const used = new Set<number>()
+  for (const [id, correction] of Object.entries(placeCorrections)) {
+    const district = ['raffles', 'tanjongpagar'].find(d => {
+      const file = JSON.parse(readFileSync(`scripts/osm/data/${d}.places.json`, 'utf8'))
+      return file.elements.some((e: { type: string; id: number }) => 'osm:' + e.type[0] + e.id === id)
+    }) as ShopDistrict
+    expect(district, id).toBeDefined()
+    const place = placesOf(district).find(p => p.id === id)
+    const boards = [...(district === 'raffles' ? raffles : tp)].filter(([, o]) => o?.place.id === id)
+    expect(Boolean(place), id).toBe(!correction!.closed)
+    if (correction!.name && place) expect(place.name).toBe(correction!.name)
+    const way = correction!.building
+    if (way === null) expect(boards, id).toHaveLength(0)
+    else {
+      expect(used.has(way), id).toBe(false)
+      used.add(way)
+      expect(boards.map(([key]) => key), id).toEqual([String(way)])
+    }
+  }
 })

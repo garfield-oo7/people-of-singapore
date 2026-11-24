@@ -5,6 +5,7 @@ import tpSnapshot from '../../../scripts/osm/data/tanjongpagar.places.json'
 import { C, UI } from '../../lib/palette'
 import type { SgSign } from './textures'
 import type { MapPlace } from '../travel/target'
+import { placeCorrections } from './placeCorrections'
 import { placesOf } from './places'
 import { insidePoly } from './field'
 import type { Pt } from './osm'
@@ -18,12 +19,18 @@ export function joinShopUnits(district: ShopDistrict, units: ShopUnit[]) {
   const tags = new Map<string, Record<string, string | undefined>>(
     snapshot.elements.map(e => ['osm:' + e.type[0] + e.id, e.tags]),
   )
+  const assigned = new Map<string, Occupant>()
   const candidates = new Map<string, Occupant[]>()
   for (const place of placesOf(district)) {
     const tag = tags.get(place.id)
     if (!tag || !(tag.shop || tag.office || ['hotel', 'hostel'].includes(tag.tourism ?? '') ||
       ['bank', 'bar', 'cafe', 'clinic', 'fast_food', 'food_court', 'ice_cream', 'pub', 'restaurant'].includes(tag.amenity ?? ''))) continue
     if (district === "raffles" && tag.office) continue // A tower office pin does not locate a street-level shop.
+    const correction = placeCorrections[place.id]
+    if (correction) {
+      if (correction.building !== null) assigned.set(String(correction.building), { place, zh: tag['name:zh'] })
+      continue
+    }
     const possible = units.filter(unit => {
       if (!insidePoly(place.x, place.z, unit.poly)) return false
       if (district === 'tanjongpagar') return true
@@ -41,7 +48,7 @@ export function joinShopUnits(district: ShopDistrict, units: ShopUnit[]) {
   }
   return new Map(units.map(({ key }) => {
     const matches = candidates.get(key)
-    return [key, matches?.length === 1 ? matches[0] : null] as const
+    return [key, assigned.get(key) ?? (matches?.length === 1 ? matches[0] : null)] as const
   }))
 }
 
