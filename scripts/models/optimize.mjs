@@ -1,6 +1,6 @@
-import { execFileSync } from 'node:child_process'
-import { readdir } from 'node:fs/promises'
-import { join } from 'node:path'
+import { createHash } from 'node:crypto'
+import { mkdir, readFile, readdir, writeFile } from 'node:fs/promises'
+import { dirname, join, relative, sep } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { NodeIO, PropertyType } from '@gltf-transform/core'
 import { ALL_EXTENSIONS, EXTMeshoptCompression } from '@gltf-transform/extensions'
@@ -9,7 +9,10 @@ import { MeshoptDecoder, MeshoptEncoder } from 'meshoptimizer'
 
 const root = fileURLToPath(new URL('../..', import.meta.url))
 const models = join(root, 'public/models')
-const original = '0e168fa60a0b5592e4fad7b5fa28d245c029fdaa'
+// See public/models/CREDITS.md for the character assets. Re-sculpt the Merlions with scripts/merlion/sculpt.py.
+const sources = join(root, 'assets/models-src')
+const check = process.argv.includes('--check')
+const sha256 = (bytes) => createHash('sha256').update(bytes).digest('hex')
 
 // Idle, walk, run and wave for both rigs. The robot also needs Sitting.
 // Modular avatars (including the upcoming avatar renderer) sit with src/game/sit/pose.ts.
@@ -24,11 +27,13 @@ const io = new NodeIO().registerExtensions(ALL_EXTENSIONS).registerDependencies(
   'meshopt.encoder': MeshoptEncoder,
 })
 
-const characters = (await readdir(join(models, 'characters')))
-  .filter((file) => file.endsWith('.glb'))
-  .map((file) => `characters/${file}`)
-for (const file of [...characters, 'robot.glb', 'merlion.glb', 'merlion-cub.glb']) {
-  const source = execFileSync('git', ['show', `${original}:public/models/${file}`], { cwd: root, maxBuffer: 4 * 1024 * 1024 })
+const files = (await readdir(sources, { recursive: true, withFileTypes: true }))
+  .filter((entry) => entry.isFile() && entry.name.endsWith('.glb'))
+  .map((entry) => relative(sources, join(entry.parentPath, entry.name)).split(sep).join('/'))
+  .sort()
+
+for (const file of files) {
+  const source = await readFile(join(sources, file))
   const document = await io.readBinary(source)
   if (file.startsWith('merlion')) {
     // Quantize positions to 16 bits. Keep the exported normals, tile UVs and baked AO colors.
@@ -57,5 +62,15 @@ for (const file of [...characters, 'robot.glb', 'merlion.glb', 'merlion-cub.glb'
       method: EXTMeshoptCompression.EncoderMethod.QUANTIZE,
     })
   }
-  await io.write(join(models, file), document)
+  const output = join(models, file)
+  const optimized = await io.writeBinary(document)
+  if (check) {
+    if (sha256(await readFile(output)) !== sha256(optimized)) {
+      throw new Error(`${file} does not match the optimized GLB. Run node scripts/models/optimize.mjs.`)
+    }
+  } else {
+    await mkdir(dirname(output), { recursive: true })
+    await writeFile(output, optimized)
+  }
 }
+console.log(`${check ? 'Verified SHA-256 for' : 'Optimized'} ${files.length} GLBs`)
