@@ -105,7 +105,9 @@ begin
         why = trim(p_answers ->> 'why'),
         whatsapp = wa,
         profile = p_profile,
-        status = 'submitted'
+        status = 'submitted',
+        -- filed now, by the signed-in owner (an unsent row may predate their confirming the email)
+        created_at = now()
       where id = cur.id;
       new_id := cur.id;
     else
@@ -141,7 +143,7 @@ declare
   st text;
   confirmed timestamptz;
   -- the whitespace String.trim() removes
-  ws constant text := E' \t\n\r\f\u000b                 　﻿';
+  ws constant text := E' \t\n\r\f\u000b\u00a0\u1680\u2000\u2001\u2002\u2003\u2004\u2005\u2006\u2007\u2008\u2009\u200a\u2028\u2029\u202f\u205f\u3000\ufeff';
   g_text text;
   g_emoji text;
 begin
