@@ -1,314 +1,134 @@
 'use client'
 
-import { MB } from './palette'
-import * as T from 'three'
-import { useMemo, useRef } from 'react'
+import { useEffect, useMemo, useRef } from 'react'
 import { useFrame } from '@react-three/fiber'
+import { useGLTF } from '@react-three/drei'
+import * as T from 'three'
 import { C } from '@/lib/palette'
 import { lights } from '../../materials'
-import { FOUNTAIN } from './layout'
-import { Sculpture, type V } from './sculpt'
+import { JET_LENGTH } from './layout'
+import type { V } from './sculpt'
 
-const stone = MB.stone,
-  pearl = C.WALL_WHITE,
-  shadow = MB.shadow,
-  recess = MB.recess
-const aqua = MB.aqua,
-  foam = MB.foam
-const TAU = Math.PI * 2
-
-// A swept lock of carved stone. Broad at the root, with a pointed lip and a softer
-// ridge down its length. The same section forms the curls on the wave pedestal.
-function lock(s: Sculpture, pts: V[], width: number, depth: number, color: string) {
-  const curve = new T.CatmullRomCurve3(pts.map((p) => new T.Vector3(...p)))
-  const n = 14,
-    sides = 8,
-    pos: number[] = [],
-    idx: number[] = []
-  for (let j = 0; j <= n; j++) {
-    const u = j / n,
-      p = curve.getPoint(u),
-      tangent = curve.getTangent(u)
-    const normal = new T.Vector3(-tangent.y, tangent.x, 0).normalize()
-    const cross = new T.Vector3().crossVectors(tangent, normal).normalize()
-    const r = Math.max(0.015, Math.sin(Math.PI * Math.pow(u, 0.8)) ** 0.78)
-    for (let k = 0; k < sides; k++) {
-      const a = (k * TAU) / sides
-      const v = p
-        .clone()
-        .addScaledVector(normal, r * width * Math.cos(a))
-        .addScaledVector(cross, r * depth * Math.sin(a))
-      pos.push(v.x, v.y, v.z)
-      if (j < n) {
-        const i = j * sides + k,
-          b = j * sides + ((k + 1) % sides)
-        idx.push(i, b, i + sides, b, b + sides, i + sides)
+function makeJet() {
+  const position: number[] = [],
+    uv: number[] = [],
+    index: number[] = []
+  const tint: number[] = []
+  const segments = 33,
+    sides = 8
+  for (let i = 0; i <= segments; i++) {
+    const t = i / segments
+    const radius = 0.069 + 0.023 * t + 0.108 * t * t
+    const slope = (1.65 - 2 * 11.03 * t) / JET_LENGTH
+    const dy = 1 / Math.hypot(1, slope)
+    for (let j = 0; j <= sides; j++) {
+      const angle = (2 * Math.PI * j) / sides
+      const r = radius * (1 + 0.11 * Math.sin(19 * t + 3 * angle))
+      const height = r * Math.cos(angle) * dy
+      position.push(
+        1.46 + JET_LENGTH * t - height * slope,
+        6.615 + 1.65 * t - 11.03 * t * t + height,
+        r * Math.sin(angle),
+      )
+      const fade = T.MathUtils.smoothstep(t, 0.75, 1)
+      tint.push(1, 1, 1, 1 - fade)
+      uv.push(t, j / sides)
+      if (i < segments && j < sides) {
+        const a = i * (sides + 1) + j,
+          b = a + sides + 1
+        index.push(a, a + 1, b, a + 1, b + 1, b)
       }
     }
   }
   const g = new T.BufferGeometry()
-  g.setAttribute('position', new T.Float32BufferAttribute(pos, 3))
-  g.setIndex(idx)
-  g.computeVertexNormals()
-  s.add(g, color)
+  g.setAttribute('position', new T.Float32BufferAttribute(position, 3))
+  g.setAttribute('uv', new T.Float32BufferAttribute(uv, 2))
+  g.setAttribute('color', new T.Float32BufferAttribute(tint, 4))
+  g.setIndex(index)
+  return g
 }
 
-function carveMerlion() {
-  const s = new Sculpture()
-  s.loft(
-    [
-      [0, 0, 2.62, 2.12],
-      [0.16, 0, 2.74, 2.18],
-      [0.33, 0, 2.7, 2.15],
-      [0.43, 0, 2.55, 2.02],
-    ],
-    MB.foot,
-  )
-  s.oval([0, 0.54, 0], [2.6, 0.64, 2], aqua)
-  // Each crest curls back over a hollow, like the tiled breakers under the real figure.
-  const wave = new T.Shape()
-  wave.moveTo(-1.05, 0)
-  wave.bezierCurveTo(-0.52, 0.18, -0.37, 1.17, 0.31, 1.32)
-  wave.bezierCurveTo(0.79, 1.44, 1.08, 1.14, 0.85, 0.94)
-  wave.bezierCurveTo(0.72, 1.15, 0.39, 1.07, 0.43, 0.78)
-  wave.bezierCurveTo(0.46, 0.48, 0.83, 0.35, 1.15, 0.28)
-  wave.lineTo(1.14, 0)
-  wave.closePath()
-  const breaker = new T.ExtrudeGeometry(wave, {
-    depth: 0.27,
-    bevelEnabled: true,
-    bevelSegments: 2,
-    bevelSize: 0.09,
-    bevelThickness: 0.09,
-    curveSegments: 9,
-  })
-  for (const side of [-1, 1])
-    for (let i = 0; i < 3; i++) {
-      const x = -1.5 + i * 1.41,
-        z = side * (1.29 - 0.1 * x * x)
-      s.add(breaker, i % 2 ? MB.breakerLight : MB.breakerDark, [x, 0.48, z], [0.9, 0.75 + 0.18 * i, 1], [0, -side * x * 0.2, 0])
-      lock(
-        s,
-        [
-          [x - 0.51, 0.79, z + side * 0.25],
-          [x - 0.22, 1.23, z + side * 0.2],
-          [x + 0.23, 1.48 + 0.13 * i, z + side * 0.2],
-          [x + 0.57, 1.4 + 0.13 * i, z + side * 0.13],
-        ],
-        0.11,
-        0.12,
-        foam,
-      )
+function WaterJet() {
+  const geometry = useMemo(makeJet, [])
+  const texture = useMemo(() => {
+    const width = 128,
+      height = 32,
+      data = new Uint8Array(width * height * 4)
+    let seed = 17
+    for (let i = 0; i < width * height; i++) {
+      seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0
+      const f = seed / 0x100000000
+      data.set([187 + f * 56, 214 + f * 32, 219 + f * 27, 102 + f * 152], i * 4)
     }
-  // Lean the fish forward into the neck. The overlapping scales follow each ring.
-  const rows = [
-    [0.76, -0.52, 1.35, 1.01],
-    [1.2, -0.67, 1.42, 1.04],
-    [2, -0.72, 1.21, 0.98],
-    [3, -0.56, 1.04, 0.86],
-    [4, -0.25, 1.06, 0.9],
-    [5, 0.05, 1.25, 1.03],
-    [5.7, 0.1, 1.28, 1.1],
-  ]
-  s.loft(rows, stone)
-  for (let row = 0; row < 8; row++) {
-    const y = 1.29 + row * 0.47
-    const j = rows.findIndex((v) => v[0] > y)
-    const a = rows[j - 1],
-      b = rows[j],
-      t = (y - a[0]) / (b[0] - a[0])
-    const at = (k: number) => a[k] + (b[k] - a[k]) * t
-    for (let k = 0; k < 12; k++) {
-      const th = ((k + 0.5 * (row % 2)) * TAU) / 12
-      // A shield-shaped overlapping plate with a rounded lip. Its lower edge
-      // slightly overhangs the row below, catching a shadow along the scallop.
-      const verts: number[] = [],
-        indices: number[] = []
-      for (let v = 0; v <= 3; v++)
-        for (let k = 0; k <= 6; k++) {
-          const f = k / 3 - 1,
-            u = v / 3,
-            angle = th + f * 0.3
-          const shoulder = Math.cos((f * Math.PI) / 2),
-            relief = (0.025 + 0.14 * shoulder) * Math.sin(0.84 * Math.PI * u)
-          verts.push(
-            at(1) + (at(2) + relief) * Math.cos(angle),
-            y + 0.34 - u * (0.33 + shoulder * 0.32),
-            (at(3) + relief) * Math.sin(angle),
-          )
-          if (k < 6 && v < 3) {
-            const n = v * 7 + k
-            indices.push(n, n + 1, n + 7, n + 1, n + 8, n + 7)
-          }
-        }
-      const plate = new T.BufferGeometry()
-      plate.setAttribute('position', new T.Float32BufferAttribute(verts, 3))
-      plate.setIndex(indices)
-      plate.computeVertexNormals()
-      s.add(plate, row % 3 === 0 ? MB.scale : stone)
-    }
-  }
-  for (const side of [-1, 1]) {
-    lock(
-      s,
-      [
-        [-0.75, 2.07, side * 0.65],
-        [-1.48, 2.02, side * 0.93],
-        [-2.1, 2.49, side * 0.81],
-        [-2.46, 2.93, side * 0.72],
-      ],
-      0.38,
-      0.18,
-      pearl,
-    )
-  }
-  s.loft(
-    [
-      [4.3, -0.25, 0.86, 0.76],
-      [5.15, -0.15, 1.35, 1.02],
-      [6.23, -0.15, 1.58, 1.23],
-      [7.22, -0.08, 1.56, 1.28],
-      [7.93, 0.1, 1.22, 1.02],
-      [8.14, 0.09, 0.72, 0.64],
-      [8.19, 0.1, 0.03, 0.03],
-    ],
-    stone,
+    const map = new T.DataTexture(data, width, height)
+    map.colorSpace = T.SRGBColorSpace
+    map.wrapS = map.wrapT = T.RepeatWrapping
+    map.repeat.set(3, 1)
+    map.minFilter = map.magFilter = T.LinearFilter
+    map.needsUpdate = true
+    return map
+  }, [])
+  useEffect(
+    () => () => {
+      geometry.dispose()
+      texture.dispose()
+    },
+    [geometry, texture],
   )
-  // Cascading, swept-back mane on both cheeks and raised flutes across the nape.
-  for (const side of [-1, 1]) {
-    for (let i = 0; i < 5; i++) {
-      const y = 7.75 - i * 0.51,
-        x = 0.5 - i * 0.04,
-        z = side * (0.72 + i * 0.045)
-      lock(
-        s,
-        [
-          [x, y, z],
-          [x - 0.55, y + 0.12, side * 1.25],
-          [x - 1.34, y - 0.1, side * 1.29],
-          [x - 1.9, y - 0.51, side * 0.92],
-          [x - 2.02, y - 0.92, side * 0.69],
-          [x - 2.22 + 0.09 * i, y - 0.9 - 0.15 * i, side * 0.47],
-        ],
-        0.33,
-        0.33,
-        i % 2 ? stone : pearl,
-      )
-    }
-    s.oval([0.28, 8.03, side * 1.02], [0.42, 0.47, 0.33], pearl, [-side * 0.32, 0, 0.22])
-    s.oval([0.36, 8.08, side * 1.24], [0.24, 0.28, 0.12], shadow, [-side * 0.32, 0, 0.22])
-    s.oval([0.67, 7.05, side * 0.82], [0.77, 0.58, 0.42], stone)
-    s.oval([1.04, 7.16, side * 1.12], [0.3, 0.14, 0.065], recess, [0, side * 0.3, 0.15])
-    s.oval([1.13, 7.16, side * 1.155], [0.105, 0.09, 0.06], MB.eye)
-    lock(
-      s,
-      [
-        [0.47, 7.48, side * 1.03],
-        [0.84, 7.49, side * 1.2],
-        [1.19, 7.35, side * 1.18],
-        [1.38, 7.3, side * 0.96],
-      ],
-      0.16,
-      0.15,
-      pearl,
-    )
-    lock(
-      s,
-      [
-        [1.5, 6.67, side * 0.72],
-        [1.07, 6.58, side * 0.99],
-        [0.62, 6.23, side * 1.25],
-        [0.15, 5.6, side * 1.28],
-        [-0.32, 5.32, side * 1.03],
-      ],
-      0.27,
-      0.21,
-      pearl,
-    )
-  }
-  for (let i = -2; i <= 2; i++) {
-    const z = i * 0.32
-    lock(
-      s,
-      [
-        [0.68, 7.81, z],
-        [-0.06, 8.15, z],
-        [-1.05, 7.95, z],
-        [-1.72, 7.12, z],
-        [-1.9, 6.79, z],
-      ],
-      0.23,
-      0.23,
-      pearl,
-    )
-  }
-  s.oval([1.27, 6.92, 0], [0.83, 0.63, 0.86], stone)
-  s.oval([1.71, 6.83, 0], [0.62, 0.34, 0.75], shadow)
-  s.oval([2.01, 6.98, 0], [0.37, 0.24, 0.6], MB.muzzle)
-  s.oval([1.47, 6.32, 0], [0.72, 0.34, 0.77], recess, [0, 0, -0.12])
-  s.oval([1.4, 6.1, 0], [0.84, 0.32, 0.76], pearl, [0, 0, -0.16])
-  for (const side of [-1, 1]) {
-    s.oval([1.79, 6.66, side * 0.41], [0.47, 0.31, 0.48], pearl)
-    for (const [x, y] of [
-      [1.63, 6.67],
-      [1.83, 6.73],
-      [1.98, 6.64],
-    ])
-      s.oval([x, y, side * 0.84], [0.048, 0.045, 0.04], MB.whisker)
-    lock(
-      s,
-      [
-        [0.86, 6.02, side * 0.83],
-        [0.8, 5.7, side * 0.92],
-        [0.61, 5.46, side * 0.98],
-        [0.48, 5.3, side * 0.9],
-      ],
-      0.17,
-      0.15,
-      pearl,
-    )
-    s.rod([1.97, 6.5, side * 0.53], [1.98, 6.23, side * 0.52], 0.1, stone, 0.028)
-    s.oval([2.28, 6.97, side * 0.38], [0.082, 0.085, 0.1], recess)
-  }
-  return s.finish()
-}
-
-const throwPoint = (t: number) => new T.Vector3(2.02 + 13.5 * t, 6.36 + 1.9 * t - 11.04 * t * t, 0)
-export function Merlion() {
-  const sculpture = useMemo(carveMerlion, [])
-  const stream = useMemo(
-    () => new T.TubeGeometry(new T.CatmullRomCurve3(Array.from({ length: 21 }, (_, i) => throwPoint(i / 20))), 42, 0.17, 9, false),
-    [],
-  )
-  const spray = useRef<T.InstancedMesh>(null!)
-  const uplight = useRef<T.PointLight>(null!)
-  const dummy = useMemo(() => new T.Object3D(), [])
   useFrame(({ clock }) => {
-    uplight.current.intensity = lights.value * 96
-    for (let i = 0; i < 55; i++) {
-      const t = (clock.elapsedTime * 0.62 + i / 55) % 1
-      dummy.position.copy(throwPoint(t))
-      dummy.position.y += Math.cos(i * 2.4) * t * 0.28
-      dummy.position.z += Math.sin(i * 2.4) * t * 0.36
-      dummy.scale.set(0.038 + t * 0.065, 0.029 + t * 0.07, 0.041 + t * 0.025)
-      dummy.updateMatrix()
-      spray.current.setMatrixAt(i, dummy.matrix)
-    }
-    spray.current.instanceMatrix.needsUpdate = true
+    texture.offset.x = -((clock.elapsedTime * 1.5) % 1)
   })
   return (
-    <group position={[FOUNTAIN[0], 0.48, FOUNTAIN[1]]} rotation={[0, 0.56, 0]}>
-      <pointLight ref={uplight} position={[3.7, 1, -3.6]} color={MB.flood} distance={17} intensity={0} />
-      <mesh geometry={sculpture} castShadow receiveShadow>
-        <meshStandardMaterial vertexColors roughness={0.82} />
-      </mesh>
-      <mesh geometry={stream}>
-        <meshStandardMaterial color={MB.spray} transparent opacity={0.83} emissive={MB.sprayGlow} roughness={0.25} />
-      </mesh>
-      <instancedMesh ref={spray} args={[undefined, undefined, 55]} frustumCulled={false}>
-        <icosahedronGeometry args={[1, 0]} />
-        <meshBasicMaterial color={MB.whitewater} />
-      </instancedMesh>
+    <mesh name="Merlion water jet" geometry={geometry}>
+      <meshBasicMaterial map={texture} vertexColors transparent depthWrite={false} />
+    </mesh>
+  )
+}
+
+function Floodlight() {
+  const light = useRef<T.PointLight>(null!)
+  useFrame(() => {
+    light.current.intensity = lights.value * 45
+  })
+  return <pointLight ref={light} position={[3.7, 1, -3.6]} color={C.SUN} distance={17} intensity={0} />
+}
+
+type Props = { position: V; facing: number; scale?: number; spout?: boolean; cub?: boolean }
+
+export function Merlion({ position, facing, scale = 1, spout = true, cub = false }: Props) {
+  const { scene } = useGLTF(cub ? '/models/merlion-cub.glb' : '/models/merlion.glb')
+  const sculpture = scene.getObjectByProperty('isMesh', true)
+  if (!(sculpture instanceof T.Mesh)) throw new Error('Merlion model has no sculpture mesh')
+  const material = useMemo(() => {
+    const mat = sculpture.material.clone() as T.MeshStandardMaterial
+    mat.onBeforeCompile = shader => {
+      shader.uniforms.uNight = lights
+      shader.vertexShader = 'varying float vHeight;\n' + shader.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\nvHeight = position.y;')
+      shader.fragmentShader = 'uniform float uNight; varying float vHeight;\n' + shader.fragmentShader.replace(
+        '#include <emissivemap_fragment>',
+        '#include <emissivemap_fragment>\ntotalEmissiveRadiance += uNight * ' +
+          (cub ? 'smoothstep(0.19, 0.34, vHeight)' : '1.0') +
+          ' * mix(0.32, 0.13, smoothstep(0., 8.6, vHeight)) * diffuseColor.rgb * vec3(1., 0.77, 0.54);',
+      )
+    }
+    mat.customProgramCacheKey = () => cub ? 'cub-uplight' : 'statue-uplight'
+    return mat
+  }, [sculpture, cub])
+  useEffect(() => () => material.dispose(), [material])
+  return (
+    <group position={position} rotation={[0, facing, 0]} scale={scale}>
+      <mesh
+        name={cub ? 'Merlion cub' : 'Merlion statue'}
+        geometry={sculpture.geometry}
+        material={material}
+        castShadow={!cub}
+        receiveShadow
+      />
+      {!cub && <Floodlight />}
+      {spout && <WaterJet />}
     </group>
   )
 }
+
+useGLTF.preload('/models/merlion.glb')
+useGLTF.preload('/models/merlion-cub.glb')

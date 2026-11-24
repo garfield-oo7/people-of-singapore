@@ -5,7 +5,7 @@ import { useMemo } from 'react'
 import { useFrame } from '@react-three/fiber'
 import { Geo, cap } from '../build'
 import { lights } from '../../materials'
-import { WATER, waterY } from './layout'
+import { JET_IMPACT, WATER, waterY } from './layout'
 
 /** One triangulated water surface. The reflected tower silhouettes are evaluated in
  * the water shader by intersecting the view ray with three virtual, inverted facades. */
@@ -52,7 +52,7 @@ export function Bay() {
         dark+=glitter*vec3(.03,.06,.062)+min(refl,1.0)*ribbons*vec3(.70,.41,.16);
         vec3 col=mix(day-refl*vec3(.06,.07,.06),dark,night);
         // Broken rings on the water at the end of the fountain jet.
-        float r=length((p-vec2(19.1,-6.4))*vec2(.95,1.0));
+        float r=length((p-vec2(${JET_IMPACT[0]},${JET_IMPACT[1]}))*vec2(.95,1.0));
         float ring=(1.-smoothstep(.45,3.1,r))*smoothstep(.64,1.,sin(14.*r-5.*time));
         col+=vec3(.25,.32,.30)*ring;
         gl_FragColor=vec4(col,1.);

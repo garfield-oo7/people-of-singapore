@@ -7,6 +7,14 @@ import { MB_OSM } from './osm.generated'
 
 // Centre of the mapped fountain (OSM way 182819157) in local metres.
 export const FOUNTAIN: Pt = [5.96, 1.86]
+// OSM node 6283080658. Facing follows the rear photograph's skyline bearing.
+export const CUB: Pt = [-16.56, 0.28]
+export const MERLION_FACING = 0.21
+export const JET_LENGTH = 13.7
+export const JET_IMPACT: Pt = [
+  FOUNTAIN[0] + (1.46 + JET_LENGTH) * Math.cos(MERLION_FACING),
+  FOUNTAIN[1] - (1.46 + JET_LENGTH) * Math.sin(MERLION_FACING),
+]
 export const WATER = MB_OSM.areas.filter((a) => a.kind === 'water').map((a) => a.poly)
 export const nearShore = shoreField(WATER, 110, 0.5, { reach: 14 })
 export const stepZone = (x: number, z: number) => 17 - Math.hypot(x - FOUNTAIN[0], z - FOUNTAIN[1])
@@ -86,7 +94,7 @@ export function colliders() {
       }
     }
   }
-  out.push(box(...FOUNTAIN, 4.2, 3.25, 8.8), box(kiosk.x, kiosk.z, 4.1, 7.2, 3.7), box(...parkSign, 0.65, 3.5, 1.9))
+  out.push(box(...FOUNTAIN, 6.55, 4.5, 9.2), box(...CUB, 3.48, 3.48, 2.06), box(kiosk.x, kiosk.z, 4.1, 7.2, 3.7), box(...parkSign, 0.65, 3.5, 1.9))
   trees.forEach(([x, z]) => out.push(box(x, z, 0.8, 0.8, 3.5)))
   benches.forEach(([x, z]) => out.push(box(x, z, 0.85, 2.8, 0.9)))
   return out

@@ -2,7 +2,7 @@
 
 import { MB } from './palette'
 import * as T from 'three'
-import { useLayoutEffect, useMemo, useRef } from 'react'
+import { Suspense, useLayoutEffect, useMemo, useRef } from 'react'
 import { useFrame, useThree } from '@react-three/fiber'
 import { lights } from '../../materials'
 import { Portal } from '../../world/Portal'
@@ -11,7 +11,7 @@ import { Bay } from './Bay'
 import { Merlion } from './Merlion'
 import { look } from '../../player/input'
 import { player } from '../../people/bodies'
-import { portal, spawn } from './layout'
+import { CUB, FOUNTAIN, MERLION_FACING, portal, spawn } from './layout'
 import { Promenade } from './Promenade'
 import { buildSkyline, facade } from './skyline'
 
@@ -89,7 +89,10 @@ export function MarinaBayWorld() {
       </mesh>
       <Bay />
       <Promenade />
-      <Merlion />
+      <Suspense fallback={null}>
+      <Merlion position={[FOUNTAIN[0], 0.48, FOUNTAIN[1]]} facing={MERLION_FACING} />
+      <Merlion position={[CUB[0], 0, CUB[1]]} facing={MERLION_FACING + Math.PI} cub spout={false} />
+      </Suspense>
       <Portal pose={portal} />
       <DebugCam />
     </>
