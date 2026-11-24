@@ -79,13 +79,20 @@ export function classify(cls: string, name: string, notable = false): { kind: Pl
 type HandPlace = { key: string; name: string; kind: PlaceKind; rank: number; x: number; z: number }
 
 /**
+ * An MRT exit is its entrance: the porch at the top of the pavilion's steps (Pavilion.tsx, local +z).
+ * The walk there stops on the steps in front, not beside the pavilion's long blank wall.
+ */
+const PORCH = 9
+const porch = (p: { x: number; z: number; yaw: number }) => ({ x: p.x + Math.sin(p.yaw) * PORCH, z: p.z + Math.cos(p.yaw) * PORCH })
+
+/**
  * Places the district builds by hand, where the 3D world draws them. Each stands in for any OSM
  * place of the same name nearby. Invented names (the kopitiams on signs) and the portal are not places.
  */
 function hand(district: DistrictId): HandPlace[] {
   if (district === 'raffles')
     return [
-      ...pavilions.map((p) => ({ key: `raffles-mrt-${p.ref.toLowerCase()}`, name: `Raffles Place (EWL/NSL) Exit ${p.ref}`, kind: 'transit' as const, rank: 70, x: p.x, z: p.z })),
+      ...pavilions.map((p) => ({ key: `raffles-mrt-${p.ref.toLowerCase()}`, name: `Raffles Place (EWL/NSL) Exit ${p.ref}`, kind: 'transit' as const, rank: 70, ...porch(p) })),
       { key: 'raffles-park', name: 'Raffles Place Park', kind: 'park', rank: 80, x: -2, z: 1 },
     ]
   if (district === 'tanjongpagar')

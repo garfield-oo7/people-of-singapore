@@ -26,6 +26,8 @@ import { isSeated, leaveSeat, sitStep, useSit, type SitFrame } from '../sit/me'
 const RADIUS = 0.38
 const spawnOf = () => new THREE.Vector3(active.def.spawn.x, 0, active.def.spawn.z)
 const TALK_RANGE = 2.7
+/** Seconds the camera takes, at FOUND, to turn round to the place you walked to. */
+const FOUND_TURN = 0.9
 const ease = (t: number) => (t < 0.5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2)
 
 const damp = (a: number, b: number, rate: number, dt: number) => THREE.MathUtils.lerp(a, b, 1 - Math.exp(-rate * dt))
@@ -99,6 +101,8 @@ export function Player() {
     initialised: false,
     /** a move key or the stick was held last frame (a fresh press stands you up) */
     moveHeld: false,
+    /** look.yaw when FOUND came up: the camera turns from it to face a place inside a building */
+    foundYaw: 0,
   })
 
   useEffect(() => installInput(), [])
@@ -165,6 +169,10 @@ export function Player() {
     const cinematic = stage === 'fly' || stage === 'hold'
     // until FOUND the trip has you: no seat or person is on offer
     const onTrip = cinematic || stage === 'walk'
+    // a place inside a building: the walk ends on the pavement outside it
+    const tripTo = game.trip?.target
+    const inside =
+      tracking && tripTo?.kind === 'place' && !game.trip?.via && Math.hypot(tripTo.place.x - tracking.x, tripTo.place.z - tracking.z) > 0.5 ? tripTo.place : null
     const play = game.phase === 'play' && !talking && !game.searchOpen && !game.paused && !cinematic && !game.portalOpen && !game.travel && !isMapOpen()
     const select = game.phase === 'create'
     if (game.district !== s.district) {
@@ -202,6 +210,7 @@ export function Player() {
         s.flyFrom.copy(s.camPos)
         s.flyLook.copy(s.lookAt)
       }
+      if (stage === 'found') s.foundYaw = look.yaw
     }
     if (!tracking && game.trip) game.stopTracking() // they left the district
     // the trip's route for the map and minimap: set on a new trip, cleared however the trip ends
@@ -261,6 +270,12 @@ export function Player() {
           look.yaw = dampAngle(look.yaw, Math.atan2(-v.wish.x, -v.wish.z), 2.2, dt)
         }
       } else {
+        if (stage === 'found' && inside && !s.manual) {
+          // turn round to look at it from where you stopped, the open side (timed, so a slow frame still gets there)
+          let d = Math.atan2(s.pos.x - inside.x, s.pos.z - inside.z) - s.foundYaw
+          d = Math.atan2(Math.sin(d), Math.cos(d))
+          look.yaw = s.foundYaw + d * ease(Math.min(1, stageT / FOUND_TURN))
+        }
         if (s.path.length) {
           s.path = []
           useRoute.getState().set({ points: [] })
@@ -329,8 +344,6 @@ export function Player() {
       v.face.normalize()
       v.goal.set(tracking.x - v.face.x * 6.5, tracking.y + 3.6, tracking.z - v.face.z * 6.5)
       v.head.set(tracking.x, tracking.y + 1.3, tracking.z)
-      const t = game.trip?.target
-      const inside = t?.kind === 'place' && !game.trip?.via && Math.hypot(t.place.x - tracking.x, t.place.z - tracking.z) > 0.5 ? t.place : null
       if (inside) {
         // a place inside a building: you stop on the pavement outside it. Back out from the place through
         // that spot, up over the street furniture, and look at the building (from where you are, the
