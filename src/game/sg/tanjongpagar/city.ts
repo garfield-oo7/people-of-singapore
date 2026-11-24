@@ -6,7 +6,7 @@ import { contours, islands, isCarriageway, ringArea } from '../field'
 import type { OsmBuilding, Pt } from '../osm'
 import { FACADE_BAY, TOWER_TILE } from '../textures'
 import { TP_OSM } from './osm.generated'
-import { ARC, behind, curb, lawnMargin, lawns, inStreetField, streetRect, field, GF, KERB_BEDS, KOPI_OPEN, KOPITIAM, nearestRoad, PARKED, TERRACE_CARS, SHOPHOUSES, STOPS, UF, VOID_DECK, VOID_H, ZEBRAS, type Frontage } from './layout'
+import { ARC, behind, curb, lawnMargin, lawns, inStreetField, streetRect, field, GF, KERB_BEDS, DINING_DEPTH, BBQ_CORNER, nearestRoad, PARKED, TERRACE_CARS, SHOPHOUSES, STOPS, UF, VOID_DECK, VOID_H, ZEBRAS, type Frontage } from './layout'
 import { MODERNIST, PLAZA_DECK, rearRoofChecks, towerFinish, towerHeights, upperBridges } from './overrides'
 import { plantedTower } from './Oasia'
 import { streetBlock, towerEntrances } from './Blocks'
@@ -73,13 +73,13 @@ function shophouse(f: Frontage, g: { walls: Geo; roofs: Geo; fronts: Geo; flats:
     g.walls.color(f.wall)
     if (si === 0 && f.hero) {
       walls(g.walls, ring, GF, roofY)
-      // the kopitiam's dining room runs back to KOPI_OPEN, open to the five-foot way and the side street
-      const open = f === KOPITIAM ? KOPI_OPEN : ARC
+      // the barbecue restaurant's dining room runs back to DINING_DEPTH, open to the five-foot way and the side street
+      const open = f === BBQ_CORNER ? DINING_DEPTH : ARC
       const ground = clipRing(poly, (p) => t(p) - open)
-      walls(g.walls, ground, 0, () => GF, { skip: (a, c) => f === KOPITIAM && at(a, open) && at(c, open) })
+      walls(g.walls, ground, 0, () => GF, { skip: (a, c) => f === BBQ_CORNER && at(a, open) && at(c, open) })
       g.flats.color(f.trim)
       cap(g.flats, clipRing(poly, (p) => open - t(p)), GF, false)
-      if (f === KOPITIAM) {
+      if (f === BBQ_CORNER) {
         // its inside: walls facing in, and a ceiling
         g.walls.color(C.WALL_WHITE)
         walls(g.walls, [...ground].reverse(), 0, () => GF)

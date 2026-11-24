@@ -12,66 +12,38 @@ import { Portal } from '../../world/Portal'
 import { RainTree } from '../../world/Trees'
 import { StaticMerge } from '../../world/StaticMerge'
 import { insidePoly } from '../field'
-import { Angsana, Beacon, Bollard, CityBus, KopiTable, LampPools, Linkway, NightLights, ShutterWindow, ShophouseFacade, SignBoard, SignGlow, StoneTable, StreetLamp, StreetName, WaySign, type FacadeSpec, type ShopFront } from '../kit'
+import { Angsana, Beacon, Bollard, CityBus, GrillTable, LampPools, Linkway, NightLights, ShutterWindow, ShophouseFacade, SignBoard, SignGlow, StoneTable, StreetLamp, StreetName, WaySign, type FacadeSpec, type ShopFront } from '../kit'
 import type { Pt } from '../osm'
 import { facadeTex, grateTex, towerTex, type SgSign } from '../textures'
 import { trellisTexture } from './Oasia'
 import { blockAtlas } from './Blocks'
 import { terraceAtlas } from './Terraces'
 import { buildCity } from './city'
+import { occupants, marketOccupant } from './shopUnits'
+import { tenantSign } from '../shopSigns'
 import { Mural } from './Mural'
 import { TP_OSM } from './osm.generated'
-import { ARC, BUS, TP_SEATS, PARK_TREES, streetRect, GF, HEROES, KOPI_COUNTERS, KOPI_GABLE, KOPI_OPEN, KOPI_TABLES, KOPITIAM, MRT_SIGN, PALMS, PARKED, TERRACE_CARS, PODIUM_PIERS, STONE_TABLES, STOPS, stopPose, inWindow, TP_PORTAL, UF, VOID_COLUMNS, VOID_CORE, VOID_H, ZEBRAS, curb, kerbsAt, type Frontage } from './layout'
+import { ARC, BUS, TP_SEATS, PARK_TREES, streetRect, GF, HEROES, BANQUETTES, CORNER_GABLE, DINING_DEPTH, BBQ_TABLES, BBQ_CORNER, MRT_SIGN, PALMS, PARKED, TERRACE_CARS, PODIUM_PIERS, STONE_TABLES, STOPS, stopPose, inWindow, TP_PORTAL, UF, VOID_COLUMNS, VOID_CORE, VOID_H, ZEBRAS, curb, kerbsAt, type Frontage } from './layout'
 import { HeritageShelter, ModernistFront, ParkedCar, ParkTree, StopPole, StreetPalm } from './Street'
-import { CRAIG_CORNER, MODERNIST } from './overrides'
+import { CRAIG_CORNER, MODERNIST, SPAWN_SHOP } from './overrides'
 import { DebugCam } from '../DebugCam'
 import { SG } from '../palette'
 
-// Invented shops: Chinese, Korean (Tanjong Pagar is the city's Koreatown), Tamil and Malay where natural.
-const SHOP_SIGNS: SgSign[] = [
-  { en: 'HUP SENG CLAYPOT', zh: '合成瓦煲饭', bg: C.SIGN_RED, fg: C.WALL_BUTTER },
-  { en: 'HAN RIVER BBQ', native: '한강 숯불구이', bg: SG.SIGN_NAVY, fg: UI.CREAM },
-  { en: 'KIM HOCK TAILOR', zh: '金福裁缝', bg: C.WALL_BUTTER, fg: UI.INK_SOFT },
-  { en: 'FIVE FOOT STUDIO', sub: 'DESIGN · PRINT · RISO', bg: UI.INK_SOFT, fg: C.KERB_YELLOW },
-  { en: 'NAM SENG PROVISION', zh: '南成杂货', bg: C.RAIL_GREEN, fg: UI.CREAM },
-  { en: 'SINAR CLINIC', zh: '星光诊所', sub: 'GP · FAMILY MEDICINE', bg: C.WALL_WHITE, fg: SG.PERANAKAN_TEAL },
-  { en: 'SOJU HOUSE', native: '소주 하우스', bg: C.FLAME, fg: UI.CREAM },
-  { en: 'CHOP HOCK LAI', zh: '福来号', sub: 'HARDWARE SINCE 1952', bg: C.TERRACOTTA, fg: UI.CREAM },
-  { en: 'PAGAR HERBAL TEA', zh: '巴葛凉茶', bg: SG.SIGN_HERBAL_GREEN, fg: C.WALL_BUTTER },
-  { en: 'SRI MURUGAN FLOWERS', native: 'ஸ்ரீ முருகன் பூக்கடை', bg: C.KERB_YELLOW, fg: C.SIGN_RED },
-  { en: 'WAN LI ARCHITECTS', bg: C.WALL_WHITE, fg: UI.INK_SOFT },
-  { en: 'YONG HUAT TRAVEL', zh: '永发旅行社', bg: SG.PERANAKAN_TEAL, fg: UI.CREAM },
-  { en: 'KAYA & KOPI BAKERY', zh: '咖椰面包', bg: C.WALL_BUTTER, fg: C.SIGN_RED },
-  { en: 'MAKAN CORNER', sub: 'NASI PADANG · MEE REBUS', bg: C.AUTO_GREEN, fg: UI.CREAM },
-  { en: 'GOLDEN LOTUS KARAOKE', zh: '金莲卡拉OK', bg: SG.OXBLOOD, fg: C.KERB_YELLOW },
-  { en: 'LITTLE KERB PRESS', sub: 'BOOKS · ZINES', bg: C.WALL_WHITE, fg: C.SIGN_RED },
-]
-const KOPI_SIGN: SgSign = { en: 'SEVEN STOOLS KOPITIAM', zh: '七凳咖啡店', bg: UI.CREAM, fg: C.SIGN_RED }
+const cornerSign = tenantSign(occupants.get(String(BBQ_CORNER.b.id)))
+const marketSign = tenantSign(marketOccupant)
 const MRT_WAY: SgSign = { en: 'Tanjong Pagar MRT →', zh: '丹戎巴葛地铁站', bg: C.RAIL_GREEN, fg: C.WALL_WHITE, style: 'plate' }
 const MRT_WAY_BACK: SgSign = { ...MRT_WAY, en: '← Tanjong Pagar MRT' }
-const STALLS: SgSign[] = [
-  { en: 'CHICKEN RICE', zh: '海南鸡饭', bg: UI.CREAM, fg: C.SIGN_RED, style: 'light' },
-  { en: 'DRINKS', zh: '饮料 · KOPI · TEH', bg: C.KERB_YELLOW, fg: UI.INK_SOFT, style: 'light' },
-  { en: 'CHAR KWAY TEOW', zh: '炒粿条', bg: UI.CREAM, fg: SG.SIGN_NAVY, style: 'light' },
-  { en: 'NASI LEMAK', sub: 'SAMBAL · OTAH · IKAN BILIS', bg: C.AUTO_GREEN, fg: UI.CREAM, style: 'light' },
-]
-
 const FRONTS: ShopFront[] = ['glass', 'pintu', 'shutter', 'glass', 'pintu']
 
-/** Which side of the street and how far along it, for handing out signs in walking order. */
 function facadeSpecs(): Map<Frontage, FacadeSpec> {
-  const order = [...HEROES].sort((a, b) => Math.sign(a.out[0]) - Math.sign(b.out[0]) || a.o[1] - b.o[1])
   const out = new Map<Frontage, FacadeSpec>()
-  let n = 0
-  order.forEach((f, i) => {
-    const kopi = f === KOPITIAM
-    // calm gaps: every third unit has no board
-    const sign = kopi ? KOPI_SIGN : i % 3 === 2 ? null : SHOP_SIGNS[n++ % SHOP_SIGNS.length]
+  HEROES.forEach(f => {
+    const grillRoom = f === BBQ_CORNER
     out.set(f, {
       width: f.width,
       squareCasements: f.b.id === CRAIG_CORNER,
       late: f.b.street === 'Tanjong Pagar Road' && f.out[0] < -0.5,
-      canopy: kopi || (f.b.street === 'Tanjong Pagar Road' && [112,114,116,118].includes(Number(f.b.no))),
+      canopy: grillRoom || (f.b.street === 'Tanjong Pagar Road' && [112,114,116,118].includes(Number(f.b.no))),
       levels: f.b.levels,
       gf: GF,
       uf: UF,
@@ -79,8 +51,7 @@ function facadeSpecs(): Map<Frontage, FacadeSpec> {
       wall: f.wall,
       trim: f.trim,
       shutter: f.shutter,
-      front: kopi || f.b.id === CRAIG_CORNER ? 'open' : FRONTS[f.seed % FRONTS.length],
-      sign,
+      front: f.b.id === SPAWN_SHOP ? 'glazed-entry' : grillRoom || f.b.id === CRAIG_CORNER ? 'open' : FRONTS[f.seed % FRONTS.length],
       seed: f.seed,
     })
   })
@@ -153,28 +124,24 @@ function lampPoses(loops: Pt[][]) {
   return poses
 }
 
-function Kopitiam() {
-  const f = KOPITIAM
+function BarbecueDiningRoom() {
+  const f = BBQ_CORNER
   const W = f.width
-  // stalls along the back of the open floor, facing the street
+  // Upholstered banquettes line the rear of the dining room.
   return (
     <group position={[f.o[0], 0, f.o[1]]} rotation={[0, f.yaw, 0]}>
-      {KOPI_COUNTERS.map(({ along, width, depth }, i) => (
-        <group key={i} position={[along, 0, -KOPI_OPEN]}>
-          <Box s={[width, 1.05, 0.9]} p={[0, 0.68, 0.45]} c={SG.STALL_COUNTER} rough={0.4} grade={false} />
-          <Box s={[width, 0.06, depth]} p={[0, 1.22, depth / 2]} c={C.STEEL} metal={0.5} rough={0.35} grade={false} />
-          <SignBoard spec={STALLS[i]} w={width - 0.2} h={0.55} p={[0, 2.85, 0.12]} frame={C.STEEL} depth={0.06} />
+      {BANQUETTES.map(({ along, width, depth }, i) => (
+        <group key={i} position={[along, 0, -DINING_DEPTH]}>
+          <Box s={[width, 1.05, 0.18]} p={[0, 0.7, 0.13]} c={C.WOOD} />
+          <Box s={[width, 0.45, depth]} p={[0, 0.41, depth / 2]} c={SG.OXBLOOD} />
         </group>
       ))}
-      <Box s={[W - 0.4, 0.04, KOPI_OPEN - ARC]} p={[W / 2, 0.165, -(ARC + KOPI_OPEN) / 2]} c={C.KOTA} rough={0.5} grade={false} shadow={false} />
-      {/* ceiling fans */}
-      {[0.3, 0.7].map((u) => (
-        <group key={u} position={[W * u, GF - 0.5, -KOPI_OPEN / 2]}>
-          <Box s={[1.3, 0.04, 0.16]} c={C.WOOD} grade={false} shadow={false} />
-          <Box s={[0.16, 0.04, 1.3]} c={C.WOOD} grade={false} shadow={false} />
-          <Box s={[0.06, 0.5, 0.06]} p={[0, 0.25, 0]} c={C.GRILLE} grade={false} shadow={false} />
-        </group>
-      ))}
+      <Box s={[W - 0.4, 0.04, DINING_DEPTH - ARC]} p={[W / 2, 0.165, -(ARC + DINING_DEPTH) / 2]} c={C.KOTA} rough={0.5} grade={false} shadow={false} />
+      {/* Folded timber-framed lights at the jambs leave the entrance and arcade open. */}
+      {[0.28, W - 0.28].map(x => <group key={x} position={[x, 1.65, -0.3]}>
+        <Box s={[0.28, 2.9, 0.52]} c={C.WOOD} />
+        <Box s={[0.22, 2.45, 0.54]} c={C.GLASS} />
+      </group>)}
     </group>
   )
 }
@@ -340,28 +307,29 @@ export function TanjongPagarWorld() {
           {HEROES.filter(f=>f.b.id===MODERNIST).map(f=>
             <group key={f.b.id} position={[f.o[0],0,f.o[1]]} rotation={[0,f.yaw,0]}><ModernistFront f={f}/></group>
           )}
-          {HEROES.filter(f => !f.detailedKit && (f.b.street === 'Tanjong Pagar Road' || f.b.street === 'Tras Street' || f.b.street === 'Duxton Road')).map(f => {
-            const sign = specs.get(f)?.sign
-            if (!sign || f.width < 2 || (f.b.street !== 'Tanjong Pagar Road' && f.seed % 3)) return null
+          {HEROES.map(f => {
+            const sign = tenantSign(occupants.get(String(f.b.id)))
+            if (!sign || f.width < 2) return null
             return <group key={f.b.id} position={[f.o[0],0,f.o[1]]} rotation={[0,f.yaw,0]}>
-              <SignBoard spec={sign} w={Math.min(f.width-0.6,5)} h={0.52} p={[f.width/2,GF-0.48,-0.1]} frame={null} depth={0.02} />
+              <SignBoard spec={sign} w={Math.min(f.width - 0.9, 5.6)} h={0.62}
+                p={[f.width / 2, GF - 0.92, 0.08]} frame={null} depth={0.02} />
             </group>
           })}
         </LiteKit.Provider>
       </StaticMerge>
       <StaticMerge chunkSize={106} chunkOffset={53}>
         <LiteKit.Provider value>
-          <Kopitiam />
-          {KOPI_TABLES.map(([x, z], i) => (
-            <KopiTable key={i} p={[x, BASE, z]} />
+          <BarbecueDiningRoom />
+          {BBQ_TABLES.map(([x, z], i) => (
+            <GrillTable key={i} p={[x, BASE, z]} />
           ))}
           <group position={[BUS.x, 0, BUS.z]} rotation={[0, BUS.yaw, 0]}>
             <CityBus />
           </group>
-          <group position={[KOPI_GABLE.x,GF,KOPI_GABLE.z]} rotation={[0,KOPI_GABLE.yaw,0]}>
-            <Box s={[KOPI_GABLE.w,0.15,1.1]} p={[0,0.05,0.48]} r={[0.22,0,0]} c={C.RAIL_GREEN} />
+          <group position={[CORNER_GABLE.x,GF,CORNER_GABLE.z]} rotation={[0,CORNER_GABLE.yaw,0]}>
+            <Box s={[CORNER_GABLE.w,0.15,1.1]} p={[0,0.05,0.48]} r={[0.22,0,0]} c={C.RAIL_GREEN} />
           </group>
-          <Mural sign={KOPI_SIGN} />
+          {cornerSign && <Mural sign={cornerSign} />}
           {STOPS.map((s) => {
             const p = stopPose(s)
             return (
@@ -373,7 +341,7 @@ export function TanjongPagarWorld() {
           {PALMS.map(([x,z]) => <group key={z} position={[x,BASE,z]}><StreetPalm /></group>)}
           {[...PARKED,...TERRACE_CARS].map(({x,z,yaw},i) => <group key={z} position={[x,0,z]} rotation={[0,yaw,0]}><ParkedCar color={[C.WALL_WHITE,C.STEEL,C.SIGN_RED,C.GRILLE][i%4]} /></group>)}
           {PODIUM_PIERS.map(([x,z]) => <Box key={x} s={[0.76,5.3,0.76]} p={[x,2.65,z]} c={C.CONCRETE_WARM} />)}
-          <SignBoard spec={{en:'TANJONG PAGAR PLAZA',sub:'MARKET & FOOD CENTRE',zh:'巴刹与熟食中心',bg:C.WALL_BUTTER,fg:SG.OXBLOOD,style:'plate'}} w={9.5} h={1} p={[-23.48,5.55,101.88]} r={[0,1.452,0]} frame={null}/>
+          {marketSign && <SignBoard spec={marketSign} w={9.5} h={1} p={[-23.48,5.55,101.88]} r={[0,1.452,0]} frame={null}/>}
           <VoidDeck />
           <Plaza />
           {PARK_TREES.map(([x,z], i) => <group key={x} position={[x,BASE,z]} scale={0.86+i%3*0.12}><ParkTree seed={i%4} /></group>)}

@@ -8,11 +8,12 @@ import { active, getDistrict, walkRectOf, type DistrictDef } from '../districts/
 import type { DistrictId } from '../districts/registry'
 import { buildWalkGrid, findPath, NAV_CELL } from '../nav'
 import { placesIn, standOf } from '../sit/occupancy'
+import { placesOf } from './places'
 import { BODY_R, touches } from '../sit/places'
 
 // What every built district promises a player: you start somewhere you can stand, every place people
 // hang out is open and can be walked to, every seat is solid and can be walked up to and sat on, the
-// portal lets you through its middle, and nothing is named after a bank or a brand.
+// portal lets you through its middle, and business labels come from the district map.
 
 const BANNED = ['UOB', 'OCBC', 'HSBC', 'DBS', 'MAYBANK', 'CITIBANK', 'CIMB', 'PRUDENTIAL', 'AIA', 'SAMSUNG', 'HITACHI', 'CHEVRON']
 
@@ -119,8 +120,9 @@ describe.each(['tanjongpagar', 'raffles', 'marinabay'] as DistrictId[])('%s', (i
     for (const s of [-1, 1]) expect(blocked(d, x + along[0] * s * 2.45, z + along[1] * s * 2.45, 0)).toBe(true)
   })
 
-  it('names places, streets and exits, never a bank or a brand', () => {
-    const labels = [...d.landmarks.map((l) => l.label), ...Object.values(d.spots).flatMap((s) => [s.label, s.blurb])].join(' | ').toUpperCase()
+  it('only uses brand labels that match a district place', () => {
+    const mapped = new Set(placesOf(id).map(p => p.name.toUpperCase()))
+    const labels = [...d.landmarks.map((l) => l.label), ...Object.values(d.spots).flatMap((s) => [s.label, s.blurb])].map(s => s.toUpperCase()).filter(s => !mapped.has(s)).join(' | ')
     for (const banned of BANNED) expect(` ${labels} `).not.toMatch(new RegExp(`[^A-Z]${banned}[^A-Z]`))
   })
 })

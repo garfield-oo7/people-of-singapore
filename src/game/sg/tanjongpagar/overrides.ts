@@ -23,11 +23,14 @@ export const eastShutters = new Map<number, string>([
   [89, SG.SIGN_NAVY],
   [91, C.GLASS],
 ])
+// The frontage beside the spawn is 112 Tanjong Pagar Road (OSM building way).
+// The snapshot has no occupant here. Use an unsigned recessed glazed entrance.
+export const SPAWN_SHOP = 172814091
 export const MODERNIST = 172814097
 export const CRAIG_CORNER = 172814173
 // These corner units open onto a different road from their postal address.
 // 43 wraps onto Cook Street (KartaView 1887720569); the long open side of
-// the kopitiam at 134 faces Craig Road (KartaView 1880927993).
+// the barbecue restaurant at 134 faces Craig Road (KartaView 1880927993).
 export const frontageStreet = new Map([
   [172815268, 'Cook Street'],
   [172814116, 'Craig Road'],

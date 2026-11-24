@@ -1,5 +1,7 @@
 'use client'
 
+import { tenantSign } from '../shopSigns'
+import { occupants, shopUnits } from './shopUnits'
 import { MB } from './palette'
 import * as T from 'three'
 import { useMemo } from 'react'
@@ -12,7 +14,7 @@ import { NightLights, SignBoard, SignGlow } from '../kit'
 import { contours, islands } from '../field'
 import { shoreField } from './shore'
 import { cap, Geo, ribbon, walls } from '../build'
-import { benches, FOUNTAIN, kiosk, nearHalf, driveWalks, approachHeight, jubilee, nearShore, stepSeats, shopfronts, plazaHeight, stepZone, STEP_H, STEP_N, STEP_W, parkSign, railSegments, trees, WATER, waterY } from './layout'
+import { benches, FOUNTAIN, kiosk, nearHalf, driveWalks, approachHeight, jubilee, nearShore, stepSeats, plazaHeight, stepZone, STEP_H, STEP_N, STEP_W, parkSign, railSegments, trees, WATER, waterY } from './layout'
 import { Sculpture } from './sculpt'
 import type { Pt } from '../osm'
 
@@ -208,11 +210,14 @@ export function Promenade() {
       <StaticMerge>
         {stepSeats.map(seat => <Box key={seat.z} s={[0.58, seat.h, seat.w]} p={[seat.x, plazaHeight(seat.x, seat.z) + seat.h / 2, seat.z]} c={MB.treadLight} />)}
         <Kiosk />
-        {shopfronts.map(s => <group key={s.name} position={[s.x, 0, s.z]} rotation={[0, s.yaw, 0]}>
-          <Box s={[s.w + 0.3, 2.85, 0.18]} p={[0, 1.43, 0]} c={MB.kioskGlass} />
-          <Box s={[s.w + 0.5, 0.12, 1.05]} p={[0, 2.9, 0.42]} c={MB.trim} />
-          <SignBoard spec={{en: s.name, fg: MB.signText, bg: MB.signBacking}} w={s.w} h={0.64} p={[0, 3.34, 0.12]} />
-        </group>)}
+        {shopUnits.map(s => {
+          const sign = tenantSign(occupants.get(s.key))
+          return <group key={s.key} position={[s.x, 0, s.z]} rotation={[0, s.yaw, 0]}>
+            <Box s={[s.w + 0.3, 2.85, 0.18]} p={[0, 1.43, 0]} c={MB.kioskGlass} />
+            <Box s={[s.w + 0.5, 0.12, 1.05]} p={[0, 2.9, 0.42]} c={MB.trim} />
+            {sign && <SignBoard spec={sign} w={s.w} h={0.64} p={[0, 3.34, 0.12]} />}
+          </group>
+        })}
         {benches.map((p, i) => (
           <Bench key={i} p={p} />
         ))}

@@ -2,7 +2,7 @@ import * as THREE from 'three'
 import { C } from '@/lib/palette'
 import { Geo } from '../build'
 import { SG } from '../palette'
-import { ARC, GF, KOPITIAM, type Frontage } from './layout'
+import { ARC, GF, BBQ_CORNER, type Frontage } from './layout'
 
 // The upper bays and shop doors repeat along the photographed terraces. Paint each
 // shutter colour once into the atlas, then share it across the street meshes.
@@ -139,7 +139,7 @@ export function terrace(f: Frontage, faces: Geo, stone: Geo) {
   for (let i = 0; i < bays; i++) {
     const a = (i * width) / bays,
       b = ((i + 1) * width) / bays
-    if (f !== KOPITIAM) face(a, b, 0.16, GF - 0.12, -ARC + 0.025, 2)
+    if (f !== BBQ_CORNER) face(a, b, 0.16, GF - 0.12, -ARC + 0.025, 2)
     for (let j = 1; j < f.b.levels; j++) face(a, b, GF + (j - 1) * storey, GF + j * storey, 0.025, arched ? 0 : 1)
   }
   for (let i = 1; i < f.b.levels; i++) strip(0, width, GF + (i - 1) * storey - 0.1, 0.18, 0, 0.19, f.trim)

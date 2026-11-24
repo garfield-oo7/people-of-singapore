@@ -1,9 +1,10 @@
+import { occupants } from './shopUnits'
 import { registerDistrict, type Pose, type Spot, type Surface } from '../../districts/active'
 import type { DistrictId } from '../../districts/registry'
 import { portalColliders } from '../../layout'
 import { seatBlocks } from '../../sit/places'
 import type { Pt } from '../osm'
-import { behindDuxtonTerraces, curb, lawns, lawnMargin, HEROES, KOPI_TABLES, KOPITIAM, kerbsAt, MRT_SIGN, nearestRoad, onArcade, STONE_TABLES, STOPS, stopPose, tpColliders, tpGround, TP_PORTAL, TP_SEATS, TP_TABLES, VOID_CORE } from './layout'
+import { behindDuxtonTerraces, curb, lawns, lawnMargin, HEROES, BBQ_TABLES, BBQ_CORNER, kerbsAt, MRT_SIGN, nearestRoad, onArcade, STONE_TABLES, STOPS, stopPose, tpColliders, tpGround, TP_PORTAL, TP_SEATS, TP_TABLES, VOID_CORE } from './layout'
 
 // Tanjong Pagar — the first Singapore district, built from OpenStreetMap.
 
@@ -21,7 +22,7 @@ const at = (f: (typeof HEROES)[number], u: number, d: number): Pt => [f.o[0] + f
 const yawTo = (from: Pt, to: Pt) => Math.atan2(to[0] - from[0], to[1] - from[1])
 
 // a five-foot way mid-row on the west side, between the stops
-const westRow = HEROES.filter((f) => f.out[0] > 0.5 && f !== KOPITIAM)
+const westRow = HEROES.filter((f) => f.out[0] > 0.5 && f !== BBQ_CORNER)
 const fiveFoot = westRow.reduce((a, f) => (Math.abs(at(f, f.width / 2, 1)[1] + 4) < Math.abs(at(a, a.width / 2, 1)[1] + 4) ? f : a))
 const ff = [at(fiveFoot, 0.9, 1.0), at(fiveFoot, fiveFoot.width - 0.9, 1.0), at(fiveFoot, fiveFoot.width / 2, 1.3)]
 const stop = stopPose(STOPS[0])
@@ -36,10 +37,12 @@ const westKerb = kerbsAt(-44)[0]
 export const TP_SPAWN: Pose = { x: westKerb - 1.3, z: -44, face: Math.PI }
 
 const ground = (x: number, z: number) => tpGround(x, z) + (Math.hypot(x - TP_PORTAL.x, z - TP_PORTAL.z) < 3.4 ? 0.1 : 0)
-/** Standing just behind the stool on one side of a kopitiam table, facing the table (a resident there sits down). */
-const atKopi = ([x, z]: Pt, side: 1 | -1): [number, number, number] => [x + side * 1.45, z, -side * (Math.PI / 2)]
+/** Standing just behind the stool on one side of a grill table, facing the table (a resident there sits down). */
+const atGrillTable = ([x, z]: Pt, side: 1 | -1): [number, number, number] => [x + side * 1.45, z, -side * (Math.PI / 2)]
 /** Standing behind the stone stool at angle `a` round a void-deck table, facing the table. */
 const atStone = ([x, z]: Pt, a: number): [number, number, number] => [x + Math.sin(a) * 1.9, z + Math.cos(a) * 1.9, a + Math.PI]
+
+const cornerName = occupants.get(String(BBQ_CORNER.b.id))?.place.name ?? 'Craig Road corner'
 
 const streetSpots: Record<string, Spot> = {
   'tp-cook': { label: 'COOK STREET', blurb: 'Beside the corner awnings', slots: [[67,-144,-1.8]] },
@@ -62,7 +65,7 @@ registerDistrict({
   surface,
   landmarks: [
     { x: TP_PORTAL.x, z: TP_PORTAL.z, r: 6, label: 'PORTAL PLAZA' },
-    { x: KOPI_TABLES[2][0], z: KOPI_TABLES[2][1], r: 8, label: 'SEVEN STOOLS KOPITIAM' },
+    { x: BBQ_TABLES[2][0], z: BBQ_TABLES[2][1], r: 8, label: cornerName },
     { x: STOPS[0].x, z: STOPS[0].z, r: 6, label: `BUS STOP ${STOPS[0].ref}` },
     { x: STOPS[1].x, z: STOPS[1].z, r: 6, label: `BUS STOP ${STOPS[1].ref}` },
     { x: MRT_SIGN.x, z: MRT_SIGN.z, r: 4, label: `TO TANJONG PAGAR MRT · EXIT ${MRT_SIGN.exit.ref}` },
@@ -77,9 +80,9 @@ registerDistrict({
   arrival: { x: TP_PORTAL.x + 6.5, z: TP_PORTAL.z, face: TP_PORTAL.face },
   spots: {
     'tp-kopitiam': {
-      label: 'KOPITIAM',
-      blurb: 'Kopi-O at the corner coffee shop',
-      slots: KOPI_TABLES.slice(0, 4).map((t, i) => atKopi(t, i % 2 ? 1 : -1)),
+      label: cornerName,
+      blurb: 'Meet around the tabletop grills',
+      slots: BBQ_TABLES.slice(0, 4).map((t, i) => atGrillTable(t, i % 2 ? 1 : -1)),
     },
     'tp-fivefoot': {
       label: 'FIVE-FOOT WAY',
@@ -112,15 +115,15 @@ registerDistrict({
     },
     ...streetSpots,
   },
-  breaks: KOPI_TABLES.slice(0, 4).map((t) => {
-    const [x, z, face] = atKopi(t, 1)
+  breaks: BBQ_TABLES.slice(0, 4).map((t) => {
+    const [x, z, face] = atGrillTable(t, 1)
     return { x, z, face }
   }),
   trees: [
     { x: -30, z: 26 },
     { x: -21, z: 41 },
   ],
-  radio: [KOPI_TABLES[3][0], 2.4, KOPI_TABLES[3][1]],
+  radio: [BBQ_TABLES[3][0], 2.4, BBQ_TABLES[3][1]],
   pitchMin: -1.42,
   orbit: [(westKerb + eastKerb) / 2, 3, -20],
 })

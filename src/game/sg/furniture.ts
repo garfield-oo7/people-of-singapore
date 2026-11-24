@@ -6,8 +6,8 @@ import type { Seat } from '../sit/seat'
 // into seats, so a stool you see is a stool you can sit on.
 
 type Stools = { r: number; top: number; angles: readonly number[] }
-/** Kopitiam marble table (KopiTable): four plastic stools round it. */
-export const KOPI_STOOLS: Stools = { r: 0.7, top: 0.46, angles: [0, Math.PI / 2, Math.PI, (3 * Math.PI) / 2] }
+/** Four wooden stools around each barbecue table. */
+export const GRILL_STOOLS: Stools = { r: 0.7, top: 0.46, angles: [0, Math.PI / 2, Math.PI, (3 * Math.PI) / 2] }
 /** Void-deck stone table (StoneTable): four stone stools on the diagonals. */
 export const STONE_STOOLS: Stools = { r: 1.0, top: 0.45, angles: [0.7, 2.27, 3.84, 5.41] }
 /** The bus shelter's bench (BusShelter), in the shelter's frame: +Z faces the road. */

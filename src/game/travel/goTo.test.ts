@@ -67,7 +67,7 @@ describe('walkable', () => {
 
   it('keeps all three Duxton Hill places on the map without a walk-to across the terrace backs', () => {
     const tp = getDistrict('tanjongpagar')
-    const names = ['Sago house', '10 Design', 'Latteria']
+    const names = ['Sago house', '10 Design', 'Casa Latteria']
     const places = placesOf(tp.id).filter(p => names.includes(p.name))
     const pins = pinsOf(places, tp.portal, WALK_RECT[tp.id], walkable).filter(pin => pin.place)
     expect(pins.map(pin => pin.label).sort()).toEqual([...names].sort())
