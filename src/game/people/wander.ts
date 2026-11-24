@@ -1,5 +1,5 @@
 import { findPath } from '../nav'
-import { active, type Pose } from '../districts/active'
+import { walkRectOf, active, type Pose } from '../districts/active'
 import { districtOfLocation } from '../districts/registry'
 import { claim, isFree, nearestFree, placesIn, release, standOf } from '../sit/occupancy'
 import type { Place } from '../sit/places'
@@ -75,10 +75,10 @@ export class Wanderer {
     this.facing = facing
     // residents roam their whole district; visitors (district not built yet) stay near their spot
     const home = districtOfLocation(neighbourhood)
-    const full = active.def.bounds - 3
+    const r = walkRectOf(active.def)
     this.area =
       home.built && home.id === active.def.id
-        ? { minX: -full, maxX: full, minZ: -full, maxZ: full }
+        ? { minX: r.minX + 3, maxX: r.maxX - 3, minZ: r.minZ + 3, maxZ: r.maxZ - 3 }
         : { minX: x - VISITOR_RADIUS, maxX: x + VISITOR_RADIUS, minZ: z - VISITOR_RADIUS, maxZ: z + VISITOR_RADIUS }
     // a spot beside a stool or a bench (the kopitiam, the void deck): they are sitting there when you arrive
     const seat = nearestFree(x, z, START_SEATED_R, this)

@@ -50,3 +50,13 @@ it('blocks all four corners of the rotated sculpture plinth', () => {
     }
   }
 })
+
+it('blocks the tapered corner of the tower on the Battery Road approach', () => {
+  const tower = buildings.find((b) => b.id === 325793773)!
+  const corner = tower.poly.reduce((tip, p) => p[0] > tip[0] ? p : tip)
+  const covered = (x: number, z: number) => colliders.some(({ min, max }) =>
+    x >= min[0] - 1e-8 && x <= max[0] + 1e-8 && z >= min[2] - 1e-8 && z <= max[2] + 1e-8 && max[1] > 2)
+  expect(covered(...corner)).toBe(true)
+  expect(covered(-24.56, -60.76)).toBe(true)
+  expect(covered(-23.96, -60.06)).toBe(false)
+})

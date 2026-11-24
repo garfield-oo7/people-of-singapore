@@ -4,8 +4,8 @@ import * as THREE from 'three'
 import { Suspense, useEffect, useMemo, useRef } from 'react'
 import { useFrame, useThree } from '@react-three/fiber'
 import { Html } from '@react-three/drei'
-import { RUN, WALK, WALK_RECT, type RoomDistrict } from '@shared/net/config'
-import { active } from '../districts/active'
+import { RUN, WALK } from '@shared/net/config'
+import { active, walkRectOf } from '../districts/active'
 import { useGame } from '../store'
 import { Avatar, type AvatarState } from '../characters/Avatar'
 import { camRef, installInput, keys, look, stick } from './input'
@@ -312,7 +312,7 @@ export function Player() {
       resolveBodies(s.pos, RADIUS)
       resolveCircle(s.pos, RADIUS)
     }
-    const w = WALK_RECT[active.def.id as RoomDistrict]
+    const w = walkRectOf(active.def)
     s.pos.x = THREE.MathUtils.clamp(s.pos.x, w.minX, w.maxX)
     s.pos.z = THREE.MathUtils.clamp(s.pos.z, w.minZ, w.maxZ)
     s.pos.y = damp(s.pos.y, active.def.ground(s.pos.x, s.pos.z), 20, dt)
@@ -430,6 +430,7 @@ export function Player() {
       v.head.set(s.pos.x, s.pos.y + headY, s.pos.z).addScaledVector(v.right, 0.55)
       v.dir.set(Math.sin(yaw) * Math.cos(pitch), Math.sin(pitch), Math.cos(yaw) * Math.cos(pitch))
       const want = running && speed > 4 ? 4.6 : 3.9
+      // Walking stops at WALK_RECT. The camera can orbit a shoulder beyond it until a wall intervenes.
       const hit = rayDistance(v.head, v.dir, want + 0.4)
       const dist = Math.max(0.9, Math.min(want, hit - 0.35))
       v.goal.copy(v.head).addScaledVector(v.dir, dist)
