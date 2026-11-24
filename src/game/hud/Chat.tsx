@@ -1,20 +1,49 @@
 'use client'
 
-import { useEffect, useLayoutEffect, useRef, useState } from 'react'
+import { Fragment, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { intentOf } from '@/lib/intents'
 import { useConnect, type Conn } from '../connect'
-import { MSG_MAX, blockMember, loadOlder, openThread, reportMember, sendMessage, useChat, type Msg } from '../chat'
+import { MSG_MAX, blockMember, loadOlder, noteOnScreen, openThread, reportMember, sendMessage, sendTyping, useChat, type Msg } from '../chat'
+import { dayKey, dayLabel, isTyping, seenLabel, tickOf, wantsJump, type Tick } from '../chatModel'
 import { getPeople, useDirectory } from '../people/directory'
 import { getCharacter } from '../characters/roster'
 import { placeName } from '../districts/registry'
 import { useGame } from '../store'
 import { goTo } from '../travel/goTo'
 import { isTouch } from '../device'
+import './chat.css'
 
 // CHAT (CLAUDE.md Phase 5G) — one thread per match, inside the Connections panel.
 // design.md §10: ink panel; your lines are saffron slabs, theirs ink-soft; condensed caps for labels.
+// Ticks, seen, typing, day separators and "↓ NEW MESSAGE" (parity U6): the rules are in chatModel.ts.
 
 const EMPTY: Msg[] = []
+/** A message counts as on screen when at least half of it (or half the list, for a long one) shows. */
+const ON_SCREEN = 0.5
+/** Messages from one person less than this far apart read as one run: one time, one tick. */
+const RUN_MS = 5 * 60_000
+
+const TICK_LABEL: Record<Exclude<Tick, 'failed'>, string> = { sending: 'Sending', sent: 'Sent', delivered: 'Delivered', seen: 'Seen' }
+
+/** One check for sent, two for delivered, two in saffron for seen, a small clock while sending. */
+function TickMark({ t }: { t: Tick }) {
+  if (t === 'failed') return null
+  return (
+    <svg className={`ch-tick ch-tick--${t}`} viewBox="0 0 18 12" role="img" aria-label={TICK_LABEL[t]}>
+      {t === 'sending' ? (
+        <g fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round">
+          <circle cx="9" cy="6" r="4.6" />
+          <path d="M9 3.6V6l1.7 1.2" />
+        </g>
+      ) : (
+        <g fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round">
+          <path d={t === 'sent' ? 'M4 6.4l2.8 2.8L13 3' : 'M1.5 6.4l2.8 2.8L10.5 3'} />
+          {t !== 'sent' && <path d="M8.3 8.6l.6.6L15.5 3" />}
+        </g>
+      )}
+    </svg>
+  )
+}
 
 function clock(iso: string) {
   const d = new Date(iso)
@@ -35,6 +64,10 @@ export function Thread({ c, onBack }: { c: Conn; onBack: () => void }) {
   const more = useChat((s) => !!s.more[c.id])
   const loaded = useChat((s) => c.id in s.threads)
   const failed = useChat((s) => !!s.failed[c.id])
+  const typingUntil = useChat((s) => s.typing[c.id] ?? 0)
+  const trayOpen = useGame((s) => s.connectOpen)
+  const [now, setNow] = useState(() => Date.now())
+  const [jump, setJump] = useState(false)
   const [draft, setDraft] = useState('')
   const [menu, setMenu] = useState<Menu>(null)
   const [reason, setReason] = useState('')
@@ -43,13 +76,18 @@ export function Thread({ c, onBack }: { c: Conn; onBack: () => void }) {
   const input = useRef<HTMLTextAreaElement>(null)
   const stick = useRef(true)
   const olderFrom = useRef<number | null>(null)
+  const lastId = useRef<string | null>(null)
+  const onScreen = useRef(new Set<string>())
+  const typing = isTyping(typingUntil, now)
+  const myId = me?.id ?? ''
   const i = intentOf(c.intent)
   const first = c.other.name.split(' ')[0]
   const there = getPeople().some((x) => x.id === c.other.id)
   const accent = getCharacter(c.other.character).accent
   const asker = c.dir === 'out' ? (me?.name ?? 'You') : c.other.name
 
-  // stay at the bottom as messages arrive, unless you've scrolled up to read; keep your place when older ones load
+  // stay at the bottom as messages arrive (and while they type), unless you've scrolled up to read; keep your
+  // place when older ones load
   useLayoutEffect(() => {
     const el = list.current
     if (!el) return
@@ -57,7 +95,58 @@ export function Thread({ c, onBack }: { c: Conn; onBack: () => void }) {
       el.scrollTop = el.scrollHeight - olderFrom.current
       olderFrom.current = null
     } else if (stick.current) el.scrollTop = el.scrollHeight
-  }, [msgs])
+  }, [msgs, typing])
+
+  // their message landed while you were scrolled up: offer the jump
+  useEffect(() => {
+    if (wantsJump(lastId.current, msgs, myId, stick.current)) setJump(true)
+    lastId.current = msgs.length ? msgs[msgs.length - 1].id : null
+  }, [msgs, myId])
+
+  // "typing…" goes when it expires; relative day labels and "seen 5m ago" move on with the clock
+  useEffect(() => {
+    const left = typingUntil - Date.now()
+    if (left <= 0) return
+    setNow(Date.now())
+    const t = setTimeout(() => setNow(Date.now()), left + 20)
+    return () => clearTimeout(t)
+  }, [typingUntil])
+  useEffect(() => {
+    const t = setInterval(() => setNow(Date.now()), 30_000)
+    return () => clearInterval(t)
+  }, [])
+
+  // seen: their messages that are actually on screen, in this chat, with the tray open and the tab visible
+  useEffect(() => {
+    const root = list.current
+    if (!root) return
+    const io = new IntersectionObserver(
+      (entries) => {
+        for (const e of entries) {
+          const id = (e.target as HTMLElement).dataset.mid
+          if (!id) continue
+          const half = Math.min(e.boundingClientRect.height, e.rootBounds?.height ?? Infinity) * ON_SCREEN
+          if (e.isIntersecting && e.intersectionRect.height >= half) onScreen.current.add(id)
+          else onScreen.current.delete(id)
+        }
+        noteOnScreen(c.id, onScreen.current)
+      },
+      { root, threshold: [0, 0.25, 0.5, 0.75, 1] },
+    )
+    root.querySelectorAll<HTMLElement>('[data-mid]').forEach((el) => io.observe(el))
+    const seen = onScreen.current
+    return () => {
+      io.disconnect()
+      seen.clear()
+    }
+  }, [c.id, msgs])
+  // what was already on screen counts once you come back to the tab or reopen the tray
+  useEffect(() => {
+    const again = () => noteOnScreen(c.id, onScreen.current)
+    again()
+    document.addEventListener('visibilitychange', again)
+    return () => document.removeEventListener('visibilitychange', again)
+  }, [c.id, trayOpen])
 
   useEffect(() => {
     if (!isTouch) input.current?.focus()
@@ -78,6 +167,7 @@ export function Thread({ c, onBack }: { c: Conn; onBack: () => void }) {
     const el = list.current
     if (!el) return
     stick.current = el.scrollHeight - el.scrollTop - el.clientHeight < 60
+    if (stick.current) setJump(false)
     if (el.scrollTop < 40 && more && olderFrom.current === null) {
       olderFrom.current = el.scrollHeight
       void loadOlder(c.id).then(() => {
@@ -91,6 +181,7 @@ export function Thread({ c, onBack }: { c: Conn; onBack: () => void }) {
     const body = draft.trim()
     if (!body) return
     stick.current = true
+    setJump(false)
     setDraft('')
     void sendMessage(c.id, body)
   }
@@ -217,22 +308,66 @@ export function Thread({ c, onBack }: { c: Conn; onBack: () => void }) {
         )}
         {loaded && msgs.length === 0 && <p className="ch-empty">Say hi. You both want to {i.verb} — suggest a time and a place.</p>}
         {msgs.map((m, n) => {
-          const mine = m.sender_id === me?.id
+          const mine = m.sender_id === myId
           const prev = msgs[n - 1]
-          const gap = !prev || prev.sender_id !== m.sender_id || Date.parse(m.created_at) - Date.parse(prev.created_at) > 5 * 60_000
+          const next = msgs[n + 1]
+          const gap = !prev || prev.sender_id !== m.sender_id || Date.parse(m.created_at) - Date.parse(prev.created_at) > RUN_MS
+          const runEnd = !next || next.sender_id !== m.sender_id || Date.parse(next.created_at) - Date.parse(m.created_at) > RUN_MS
+          const newDay = !prev || dayKey(prev.created_at) !== dayKey(m.created_at)
+          const tick = mine && runEnd ? tickOf(m) : null
+          // under your very last message, once they've seen it
+          const seen = mine && !next && m.seen_at ? seenLabel(m.seen_at, now) : null
           return (
-            <div key={m.id} className={`ch-msg${mine ? ' ch-msg--me' : ''}${gap ? ' ch-msg--gap' : ''}`}>
-              <div className={`ch-bubble${m.pending ? ' ch-bubble--pending' : ''}${m.failed ? ' ch-bubble--failed' : ''}`}>{m.body}</div>
-              {m.failed ? (
-                <button className="ch-retry" onClick={() => void sendMessage(c.id, m.body, m.id)}>
-                  {m.failed} · RETRY
-                </button>
-              ) : (
-                gap && <small className="ch-time">{m.pending ? 'SENDING…' : clock(m.created_at)}</small>
+            <Fragment key={m.id}>
+              {newDay && (
+                <div className="ch-day" role="separator">
+                  <span>{dayLabel(m.created_at, now)}</span>
+                </div>
               )}
-            </div>
+              <div className={`ch-msg${mine ? ' ch-msg--me' : ''}${gap ? ' ch-msg--gap' : ''}`} data-mid={mine || m.pending ? undefined : m.id}>
+                <div className={`ch-bubble${m.pending ? ' ch-bubble--pending' : ''}${m.failed ? ' ch-bubble--failed' : ''}`}>{m.body}</div>
+                {m.failed ? (
+                  <button className="ch-retry" onClick={() => void sendMessage(c.id, m.body, m.id)}>
+                    {m.failed} · RETRY
+                  </button>
+                ) : (
+                  (gap || tick) && (
+                    <small className="ch-time">
+                      {gap && (m.pending ? 'SENDING…' : clock(m.created_at))}
+                      {tick && <TickMark t={tick} />}
+                      {seen && <span className="ch-seen">{seen}</span>}
+                    </small>
+                  )
+                )}
+              </div>
+            </Fragment>
           )
         })}
+        {typing && (
+          <div className="ch-msg ch-msg--gap ch-typing" aria-live="polite">
+            <div className="ch-bubble">
+              <span className="ch-dots" aria-hidden>
+                <i />
+                <i />
+                <i />
+              </span>
+              <span className="ch-typing-who">{first.toUpperCase()} IS TYPING…</span>
+            </div>
+          </div>
+        )}
+        {jump && (
+          <button
+            className="ch-jump slant"
+            onClick={() => {
+              const el = list.current
+              if (el) el.scrollTop = el.scrollHeight
+              stick.current = true
+              setJump(false)
+            }}
+          >
+            <span className="unslant">↓ NEW MESSAGE</span>
+          </button>
+        )}
       </div>
 
       <div className="ch-compose">
@@ -244,7 +379,10 @@ export function Thread({ c, onBack }: { c: Conn; onBack: () => void }) {
           maxLength={MSG_MAX}
           placeholder={`Message ${first}…`}
           enterKeyHint="send"
-          onChange={(e) => setDraft(e.target.value)}
+          onChange={(e) => {
+            setDraft(e.target.value)
+            if (e.target.value.trim()) sendTyping(c.id)
+          }}
           onKeyDown={(e) => {
             // Enter sends, Shift+Enter is a new line (on a phone keyboard, the send key)
             if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing) {

@@ -2,6 +2,7 @@ import { create } from 'zustand'
 import { supabase } from '@/lib/supabase'
 import type { Intent } from '@/lib/intents'
 import { apply, messageToast, whatsNew, type Conn, type Tab } from './connections'
+import { onScreenThread, type View } from './chatModel'
 import { useDirectory } from './people/directory'
 import { useGame } from './store'
 
@@ -69,10 +70,14 @@ type ConnectState = {
 }
 
 const isMember = () => useDirectory.getState().me?.status === 'approved'
-/** The Connections screen is open and you can see it. */
-const openNow = () => useGame.getState().connectOpen && typeof document !== 'undefined' && document.visibilityState === 'visible'
+/** The tray, the tab and the chat open in the tray, right now. */
+export const viewNow = (): View => ({
+  open: useGame.getState().connectOpen,
+  visible: typeof document !== 'undefined' && document.visibilityState === 'visible',
+  threadId: useConnect.getState().threadId,
+})
 /** The chat on screen right now, if any. */
-const viewing = (): string | null => (openNow() ? useConnect.getState().threadId : null)
+const viewing = (): string | null => onScreenThread(viewNow())
 
 let readTimer: ReturnType<typeof setTimeout> | null = null
 
