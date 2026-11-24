@@ -3,6 +3,7 @@
 // decision is recorded in docs/fidelity/2026-11-24-real-signs-audit.md.
 export type PlaceCorrection = { building: number | null; name?: string; closed?: true }
 export const placeCorrections: Readonly<Record<string, PlaceCorrection | undefined>> = {
+  'osm:n11918907392': { building: null }, // Little Glass Stand, unconfirmed portico entrance
   'osm:n3759784409': { building: 172815297 }, // 5 The Moments Cafe, 73 Tanjong Pagar Road
   'osm:n10135477917': { building: null }, // 5thelement, 73 Duxton Road
   'osm:n10277272612': { building: 172815285 }, // Anju, 62 Tras Street
