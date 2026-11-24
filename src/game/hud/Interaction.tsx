@@ -208,6 +208,8 @@ export function Interaction() {
   const closeProfile = useGame((s) => s.closeProfile)
   const sitOffer = useSit((s) => !!s.near)
   const seated = useSit((s) => s.seated)
+  // a trip stands you up as it sets off and offers no seat on the way (the Player), so no SIT / STAND UP until FOUND
+  const onTrip = useGame((s) => s.trackStage === 'fly' || s.trackStage === 'hold' || s.trackStage === 'walk')
   const busy = useGame((s) => s.searchOpen || s.statusOpen || s.connectOpen || s.invitesOpen || s.profileOpen || s.paused || s.portalOpen || !!s.travel)
   const portalPrompt = useGame(
     (s) => s.nearPortal && !s.focusId && !s.openId && !s.searchOpen && !s.statusOpen && !s.connectOpen && !s.invitesOpen && !s.profileOpen && !s.paused && !s.portalOpen && !s.travel && s.trackStage !== 'fly' && s.trackStage !== 'hold',
@@ -236,7 +238,7 @@ export function Interaction() {
   return (
     <>
       {focus && !open && <Prompt p={focus} onOpen={() => openProfile(focus.id)} />}
-      {(sitOffer || seated) && !focus && !open && !busy && <SitPrompt seated={seated} />}
+      {(sitOffer || seated) && !focus && !open && !busy && !onTrip && <SitPrompt seated={seated} />}
       {portalPrompt && <PortalPrompt onOpen={() => useGame.getState().setPortalOpen(true)} />}
       {open && <Panel key={open.id} p={open} onClose={closeProfile} />}
     </>

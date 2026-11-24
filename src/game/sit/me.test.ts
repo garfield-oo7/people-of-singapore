@@ -1,0 +1,37 @@
+import { afterEach, beforeEach, describe, expect, it } from 'vitest'
+import { active, type DistrictDef } from '../districts/active'
+import { isSeated, isSitting, leaveSeat, pressSit, sitStep } from './me'
+import type { Seat } from './seat'
+
+// A walk-to trip started while you sit stands you up when its walk begins, whatever is open on screen
+// (Find, the map, a profile): otherwise you stay on the seat under HEADING TO for good.
+
+const bench: Seat = { x: 10, z: 5, h: 0.45, yaw: 0, w: 0.6 }
+const frame = (play: boolean, up = false) => sitStep(10, 5.8, 0, 0.05, play, up)
+
+describe('standing up for a trip', () => {
+  beforeEach(() => {
+    active.def = { id: 'raffles', seats: [bench], colliders: [] } as unknown as DistrictDef
+    pressSit()
+    for (let i = 0; i < 20; i++) frame(true)
+    expect(isSeated()).toBe(true)
+  })
+  afterEach(() => leaveSeat())
+
+  it('gets you up even when a menu holds play back on the frame the walk starts', () => {
+    frame(false, true)
+    for (let i = 0; i < 20; i++) frame(false)
+    expect(isSitting()).toBe(false)
+  })
+
+  it('finishes getting up when the walk lasts a single frame', () => {
+    frame(true, true)
+    for (let i = 0; i < 20; i++) frame(true)
+    expect(isSitting()).toBe(false)
+  })
+
+  it('keeps you seated while play is held back and nothing asks you up', () => {
+    for (let i = 0; i < 20; i++) frame(false)
+    expect(isSeated()).toBe(true)
+  })
+})
