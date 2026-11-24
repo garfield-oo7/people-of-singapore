@@ -6,6 +6,8 @@ import { lights } from '../../materials'
 import type { OsmBuilding, Pt } from '../osm'
 import { RAFFLES_OSM } from './osm.generated'
 import { buildings, foot, lobbyOutline, pavilionIds, porticoColumns } from './layout'
+import { streetLamps } from './streets'
+import { southernSkyline } from './southernSkyline'
 import { R } from './palette'
 import { addFrontage, addStreets, chuliaPiers, marketArcadeFins } from './streetMesh'
 import { chevronCrownEastLimit, chuliaPodium, northeastSetbacks, republicGraniteTop, towerOverrides, westPodium } from './overrides'
@@ -66,6 +68,13 @@ function curtainWall() {
             diffuseColor.rgb=mix(vColor.rgb,vColor.rgb*vec3(.33,.49,.40)*slat,shutter);
             lit=0.;
           }
+        }
+        if(skin==8.) lit=1.;
+        if(night>0. && world.y<7.) {
+          float streetLight=0.;
+          ${streetLamps.map(([x,z]) => `streetLight=max(streetLight,1.-smoothstep(1.,10.,distance(world.xz,vec2(${x.toFixed(1)},${z.toFixed(1)}))));`).join('\n')}
+          lit+=streetLight*.21*(1.-world.y/8.);
+          if(skin==9.) lit+=.27;
         }`,
       )
       .replace(
@@ -150,7 +159,7 @@ const pastel = R.QUAY_PASTEL
 function makeCity() {
   const batches = new Map<string, Faces>()
   const terrain = new Faces()
-  for (const b of buildings) {
+  for (const b of [...buildings, ...southernSkyline]) {
     if (pavilionIds.includes(b.id)) continue
     const p = b.poly,
       quay = onQuay(b),
@@ -194,7 +203,7 @@ function makeCity() {
     let upper = ring
     if (b.id === 1157548671) {
       // CapitaLand's design fact sheet gives the City Room opening as 18 m.
-      const lobby = inset(0.81)
+      const lobby = inset(0.55)
       band(lobby, lobby, bottom, 18, new THREE.Color(R.LOBBY_GLASS), true)
       band(ring, ring, 18, wallTop, color, true)
       batch.cap(ring, 18, trim, 'down')

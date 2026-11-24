@@ -1,6 +1,6 @@
 import * as THREE from 'three'
 import type { OsmBuilding, Pt } from '../osm'
-import { frontage, kerbPoint, kerbRuns, nearWindow, roadOffset, streetSignals, streetTrees } from './streets'
+import { frontage, kerbPoint, kerbRuns, nearWindow, roadOffset, streetLamps, streetSignals, streetTrees } from './streets'
 import { RAFFLES_OSM } from './osm.generated'
 import { R } from './palette'
 import { chuliaPodium, westPodium } from './overrides'
@@ -51,7 +51,9 @@ export function addFrontage(batch: Batch, b: OsmBuilding, ring: readonly Pt[]) {
       const mid = at((l + r) / 2, 0, 0)
       if (!nearWindow(mid[0], mid[2], 28)) continue
       face(l, r, 0.13, f.height, 0.06, fascia)
+      batch.skin = 9
       face(l + 0.24, r - 0.24, 0.26, f.height - 0.55, 0.09, glass)
+      batch.skin = 0
       face(l + 0.18, r - 0.18, f.height - 1.25, f.height - 1.13, 0.11, frame)
       face(l + span / 2 - 0.05, l + span / 2 + 0.05, 0.16, f.height - 0.55, 0.12, frame)
       if (j === Math.floor(count / 2)) {
@@ -153,6 +155,18 @@ export function addStreets(batch: Batch) {
       Math.abs(roadOffset(r, p.x, p.z) + r.r) < Math.abs(roadOffset(best, p.x, p.z) + best.r) ? r : best,
     )
     const cross = { ...run, ax: p.x, az: p.z }
+    if (p.kind === 'signals') {
+      for (const t of [-1.65, 1.65]) {
+        for (let u = -run.r + 0.2; u + 0.65 < run.r; u += 1.25) {
+          batch.cap(
+            [kerbPoint(cross, t, u), kerbPoint(cross, t + 0.18, u), kerbPoint(cross, t + 0.18, u + 0.65), kerbPoint(cross, t, u + 0.65)],
+            0.15,
+            paint,
+          )
+        }
+      }
+      continue
+    }
     for (let u = -run.r + 0.35; u < run.r - 0.25; u += 0.85)
       batch.cap(
         [kerbPoint(cross, -1.7, u), kerbPoint(cross, 1.7, u), kerbPoint(cross, 1.7, u + 0.38), kerbPoint(cross, -1.7, u + 0.38)],
@@ -162,11 +176,81 @@ export function addStreets(batch: Batch) {
   }
   for (const [x, z] of streetSignals) {
     post(batch, x, z, 0.1, 0.12, 3.7, metal)
-    post(batch, x, z, 0.24, 2.9, 3.9, metal, 4)
-    post(batch, x, z, 0.25, 3.54, 3.68, color(R.HYDRANT), 4)
+    // The vehicle head faces the approach. The lower pedestrian head faces across it.
+    for (const [bottom, axis] of [
+      [2.8, 0],
+      [1.85, 1],
+    ]) {
+      const at = (u: number, y: number, v: number) => (axis ? [x + v, y, z + u] : [x + u, y, z + v])
+      const h = axis ? 0.55 : 1.05
+      post(batch, x, z, 0.36, bottom, bottom + h, metal, 4)
+      for (let k = 0; k < (axis ? 2 : 3); k++) {
+        const cy = bottom + h - (k + 0.5) * (axis ? 0.26 : 0.32)
+        const lens = k === 0 ? color(R.HYDRANT) : asphaltEdge
+        for (let n = 0; n < 8; n++) {
+          const a = (n * Math.PI) / 4,
+            b = a + Math.PI / 4
+          const center = at(0, cy, 0.37),
+            left = at(Math.cos(a) * 0.11, cy + Math.sin(a) * 0.11, 0.37),
+            right = at(Math.cos(b) * 0.11, cy + Math.sin(b) * 0.11, 0.37)
+          batch.tri(center, left, right, lens)
+          batch.tri(center, right, left, lens)
+        }
+      }
+    }
+  }
+  for (const [x, z] of streetLamps) {
+    post(batch, x, z, 0.1, 0.13, 7.0, metal)
+    const dx = x < -115 ? -1.8 : 0,
+      dz = x < -115 ? 0 : z > 0 ? -1.8 : 1.8
+    const rail: Pt[] = [
+      [x - 0.08, z - 0.08],
+      [x + 0.08, z + 0.08],
+      [x + dx + 0.08, z + dz + 0.08],
+      [x + dx - 0.08, z + dz - 0.08],
+    ]
+    batch.cap(rail, 7, metal)
+    batch.cap(rail, 6.91, metal, 'down')
+    post(batch, x + dx, z + dz, 0.37, 6.82, 7.1, metal)
+    batch.skin = 8
+    const lamp: Pt[] = Array.from({ length: 8 }, (_, n) => [
+      x + dx + 0.36 * Math.cos((n * Math.PI) / 4),
+      z + dz + 0.36 * Math.sin((n * Math.PI) / 4),
+    ])
+    batch.cap(lamp, 6.82, color(R.LAMP_LIGHT), 'down')
+    batch.skin = 0
+  }
+  // Planted strips extend between trees along both Market Street kerbs and
+  // the narrow median on Malacca Street. Leave gaps at junctions.
+  for (const [ax, az, bx, bz] of [
+    [-134, -65, -136, 40],
+    [-119, -69, -122, 35],
+    [-111, 61, -80, 64],
+    [-78, 64, -35, 69],
+    [-91, 54.7, -65, 56.9],
+    [-54, 57.8, -36, 59.3],
+    [-95, -88, -27, -81],
+  ]) {
+    const n = Math.ceil(Math.hypot(bx - ax, bz - az) / 2)
+    for (let i = 0; i < n; i++) {
+      const t = (i + 0.5) / n,
+        x = ax + (bx - ax) * t,
+        z = az + (bz - az) * t
+      const along = Math.abs(bz - az) > Math.abs(bx - ax)
+      const bed: Pt[] = Array.from({ length: 6 }, (_, k) => [
+        x + (along ? 0.65 : 1.35) * Math.cos((k * Math.PI) / 3),
+        z + (along ? 1.35 : 0.65) * Math.sin((k * Math.PI) / 3),
+      ])
+      const leaf = color(i % 3 ? R.STREET_LEAF : R.PLANTER_GREEN)
+      batch.cap(bed, 0.57, leaf)
+      bed.forEach(([a, b], j) => {
+        const [c, d] = bed[(j + 1) % bed.length]
+        panel(batch, [c, 0.14, d], [a, 0.14, b], [a, 0.57, b], [c, 0.57, d], leaf)
+      })
+    }
   }
   for (const [i, [x, z]] of streetTrees.entries()) {
-    post(batch, x, z, 0.18, 0.1, 3.65, asphaltEdge)
+    post(batch, x, z, 0.18, 0.1, 5.9, asphaltEdge)
     // Low shrubs in the planted strips below the canopy (Market and Malacca frames).
     const alongMarket = x < -115
     for (let j = -3; j <= 3; j++) {
@@ -183,14 +267,14 @@ export function addStreets(batch: Batch) {
     }
     // Three overlapping faceted leaf masses form a street canopy with a clear trunk below.
     for (let k = 0; k < 3; k++) {
-      const ox = x + Math.cos(i + k * 2.1) * 1.05,
-        oz = z + Math.sin(i + k * 2.1) * 1.05,
-        h = 4.75 + (i % 3) * 0.36 + k * 0.28
+      const ox = x + Math.cos(i + k * 2.1) * 2.1,
+        oz = z + Math.sin(i + k * 2.1) * 2.1,
+        h = 6.85 + (i % 3) * 0.65 + k * 0.28
       const leaf = color(k % 2 ? R.STREET_LEAF : R.PLANTER_GREEN)
       for (let j = 0; j < 8; j++) {
         const a = (j * Math.PI) / 4,
           b = ((j + 1) * Math.PI) / 4
-        const crown = (angle: number, r: number, y: number) => [ox + Math.cos(angle) * r, y, oz + Math.sin(angle) * r]
+        const crown = (angle: number, r: number, y: number) => [ox + Math.cos(angle) * r * 1.65, y, oz + Math.sin(angle) * r * 1.65]
         const lowA = crown(a, 1.3, h - 0.95),
           lowB = crown(b, 1.3, h - 0.95)
         const aMid = crown(a, 2.05, h + 0.08),
@@ -199,7 +283,7 @@ export function addStreets(batch: Batch) {
           hiB = crown(b, 0.94, h + 1.35)
         panel(batch, lowB, lowA, aMid, bMid, leaf)
         panel(batch, bMid, aMid, hiA, hiB, leaf)
-        batch.tri(hiB, hiA, [ox, h + 1.65, oz], leaf)
+        batch.tri(hiB, hiA, [ox, h + 2.5, oz], leaf)
         batch.tri(lowA, lowB, [ox, h - 1.15, oz], leaf)
       }
     }
@@ -209,6 +293,21 @@ export function addStreets(batch: Batch) {
 // The east frontage opens towards the Market/Malacca turn. In frame
 // 1877793881 the silver fins flare around the sheltered entrance.
 export function marketArcadeFins(batch: Batch, ring: readonly Pt[]) {
+  // Recessed planting behind the flared screen at the 18 m City Room.
+  for (const [x, z] of [
+    [-143, 42],
+    [-143, 57],
+    [-149, 48],
+    [-151, 55],
+  ]) {
+    post(batch, x, z, 0.18, 0.15, 4.0, asphaltEdge)
+    const foliage: Pt[] = Array.from({ length: 8 }, (_, i) => [x + 2.2 * Math.cos((i * Math.PI) / 4), z + 1.8 * Math.sin((i * Math.PI) / 4)])
+    foliage.forEach(([ax, az], i) => {
+      const [bx, bz] = foliage[(i + 1) % foliage.length]
+      batch.tri([bx, 4.8, bz], [ax, 4.8, az], [x, 6.3, z], color(R.PLANTER_GREEN))
+      batch.tri([ax, 4.8, az], [bx, 4.8, bz], [x, 3.8, z], color(R.STREET_LEAF))
+    })
+  }
   for (let i = 0; i < ring.length; i++) {
     const [x, z] = ring[i],
       [bx, bz] = ring[(i + 1) % ring.length]
@@ -234,7 +333,7 @@ export function marketArcadeFins(batch: Batch, ring: readonly Pt[]) {
         const [lo, l] = levels[k - 1],
           [hi, h] = levels[k]
         const v = (a: number, y: number, offset: number) => [fx + ux * a - uz * 0.16, y, fz + uz * a + ux * 0.16 + offset]
-        panel(batch, v(-0.12, lo, l), v(0.12, lo, l), v(0.12, hi, h), v(-0.12, hi, h), frame)
+        panel(batch, v(-0.32, lo, l), v(0.32, lo, l), v(0.32, hi, h), v(-0.32, hi, h), color(R.PAVILION_CORNICE))
       }
     }
   }

@@ -50,6 +50,21 @@ export function kerbPoint(run: KerbRun, t: number, offset: number): Pt {
 // Pocket planting and signals seen along Market Street. Keep the grove on the
 // kerb side, leaving the sheltered building-side footway clear.
 export const streetTrees: Pt[] = [
+  [-137, 47],
+  [-134, 29],
+  [-134, -24],
+  [-131, -46],
+  [-118, -46],
+  [-120, -13],
+  [-122, 19],
+  [-16, -86],
+  [-38, -84],
+  [-59, -87],
+  [-81, -88],
+  [-83, 65],
+  [-70, 66],
+  [-33, 70],
+  [-10, -68],
   [-135, 55],
   [-135, 38],
   [-134, 19],
@@ -79,4 +94,19 @@ export const streetTrees: Pt[] = [
 export const streetSignals: Pt[] = [
   [-115, -82],
   [-125, 45],
+]
+
+// Kerbside standards following the approaches in frames 1877589465, 1877791241,
+// 1877791497 and 1880689961. Spacing and outreach are photographic estimates.
+export const streetLamps: Pt[] = [
+  [-121, -62],
+  [-122, -26],
+  [-124, 12],
+  [-125, 42],
+  [-98, 64],
+  [-62, 68],
+  [-36, 70],
+  [-91, -85],
+  [-54, -81],
+  [-18, -75],
 ]

@@ -11,7 +11,7 @@ export const towerOverrides: Record<number, Tower | undefined> = {
   580002801: { finish: 'glass', color: R.BLUE_GLASS },
   // 88 Market Street: July 2023 KartaView 1877793881 and the architect's
   // CapitaSpring design fact sheet. The OSM tower already has its real 280 m height.
-  1157548671: { finish: 'glass', color: R.DARK_GLASS },
+  1157548671: { finish: 'punched', color: R.PAVILION_CORNICE },
   1157548672: { finish: 'punched', color: R.ALUMINIUM },
   106193385: { finish: 'stone', color: R.UOB_STONE },
   325793773: { finish: 'punched', color: R.ALUMINIUM, height: 280 },

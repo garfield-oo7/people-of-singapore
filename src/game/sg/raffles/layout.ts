@@ -1,4 +1,4 @@
-import { kerbRuns, roadOffset, streetSignals, streetTrees } from './streets'
+import { kerbRuns, roadOffset, streetLamps, streetSignals, streetTrees } from './streets'
 import { WALK_RECT } from '../../../../shared/net/config'
 import { portalColliders, type AABB } from '../../layout'
 import type { Seat } from '../../sit/seat'
@@ -122,7 +122,7 @@ for (const seat of RAFFLES_SEATS) {
     colliders.push({ min: [x - dx, 0, z - dz], max: [x + dx, 0.1 + seat.h, z + dz] })
   }
 }
-for (const [x, z] of streetSignals) colliders.push({ min: [x-.14,0,z-.14], max: [x+.14,3.9,z+.14] })
+for (const [x, z] of [...streetSignals, ...streetLamps]) colliders.push({ min: [x-.14,0,z-.14], max: [x+.14,3.9,z+.14] })
 for (const [x, z] of [...plantedTrees,...streetTrees]) colliders.push({ min: [x - 0.42, 0, z - 0.42], max: [x + 0.42, 3, z + 0.42] })
 export const bronzePlinth = { x: -9, z: 2, yaw: 0.6, width: 1.4 }
 const { x: bronzeX, z: bronzeZ, yaw, width } = bronzePlinth
