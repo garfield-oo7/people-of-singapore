@@ -565,19 +565,36 @@ if __name__ == "__main__":
         small.append(low)
     cub = trimesh.util.concatenate(small)
     cub.vertices *= 0.237
+    cub.vertices[:, 1] += 0.20
     wave_parts = []
     for band in parts[:9]:
         # Preserve the horizontal bands at cub scale with sixteen sectors.
         ids = np.arange(195).reshape(3, 65)[::2, ::4]
-        wave_parts.append(surface(band.vertices[ids] * 0.237, "#648ba2", reverse=True))
+        wave = band.vertices[ids] * [0.237, 0.40, 0.237]
+        wave_parts.append(surface(wave, "#648ba2", reverse=True))
         wave_parts[-1].visual.vertex_colors = band.visual.vertex_colors[ids.ravel()]
     a, row = np.meshgrid(np.linspace(0, TAU, 49), np.arange(6))
     radii = np.array([0, 1.51, 1.53, 1.54, 1.72, 1.74])[row]
     heights = np.array([0.07, 0.07, 0.08, 0.19, 0.19, 0.01])[row]
     pool = np.stack([radii * np.cos(a), heights, radii * np.sin(a)], axis=-1)
-    water = surface(pool[:2], "#405c63")
+    soil = surface(pool[:2], "#514937")
+    foliage = []
+    rng = np.random.default_rng(2411)
+    for i in range(84):
+        angle = i * 2.40
+        radius = rng.uniform(0.73, 1.43)
+        center = np.array([radius * np.cos(angle), 0.09, radius * np.sin(angle)])
+        for j in range(4):
+            axis = angle + j * TAU / 4
+            dx, dz = np.cos(axis), np.sin(axis)
+            tip = center + [0.16 * dx, rng.uniform(0.14, 0.26), 0.16 * dz]
+            mid = (center + tip) / 2
+            spread = np.array([-0.04 * dz, 0, 0.04 * dx])
+            leaf = trimesh.Trimesh([center, mid + spread, tip, mid - spread, mid + [0, 0.04, 0]],
+                                    [[0, 4, 1], [1, 4, 2], [2, 4, 3], [3, 4, 0]], process=False)
+            foliage.append(add(leaf, ["#4f7344", "#688450", "#769453"][i % 3]))
     kerb = surface(pool[1:], "#a59e92")
-    companion = trimesh.util.concatenate([cub, *wave_parts, water, kerb])
+    companion = trimesh.util.concatenate([cub, *wave_parts, soil, kerb, *foliage])
     x, y, z = companion.vertices.T
     tile_material(companion, np.column_stack(((x + 0.66 * z) * 3.8, (y - 0.34 * z) * 3.8)), irregular=True)
     save("merlion-cub.glb", companion)
