@@ -6,6 +6,8 @@ import { shoreField } from './shore'
 import { insidePoly, sample } from '../field'
 import type { Pt } from '../osm'
 import { MB_OSM } from './osm.generated'
+import { footprintColliders } from '../../traffic/footprint'
+import { BRIDGE_WAYS, DRIVE_WAYS, driveDeckSections } from './roadGrade'
 
 // Centre of the mapped fountain (OSM way 182819157) in local metres.
 export const FOUNTAIN: Pt = [5.96, 1.86]
@@ -105,6 +107,12 @@ const box = (x: number, z: number, w: number, d: number, h: number): AABB => ({
 })
 export function colliders() {
   const out = [...portalColliders(portal.x, portal.z, portal.face)]
+  for (const { id, pts, width } of MB_OSM.roads) {
+    if (!DRIVE_WAYS.has(id)) continue
+    for (const { ring, heights, solid } of driveDeckSections(pts, BRIDGE_WAYS.has(id) ? Math.max(6, width) : width)) {
+      if (solid) out.push(...footprintColliders(ring, -0.1, Math.max(...heights)))
+    }
+  }
   // Half-metre sampling keeps a continuous corridor on the two narrow bridge sidewalks.
   const cell = 0.5
   // Horizontal runs of occupied cells keep curved water/building edges tight.
@@ -119,8 +127,7 @@ export function colliders() {
       }
     }
   }
-  // Walkable deck ends stay open. Narrow upright blocks follow the rails while
-  // leaving room to walk beneath the elevated approach on dry ground.
+  // Walkable deck ends stay open. Narrow upright blocks follow the pedestrian rails.
   for (const [path, half, elevated] of [
     [jubilee, 3.05, false], ...driveWalks.map(path => [path, 2.15, true] as const),
   ] as const) {

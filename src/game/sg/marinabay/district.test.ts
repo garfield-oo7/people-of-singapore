@@ -8,9 +8,11 @@ import { buildLane, lanePose } from '../../traffic/lanes'
 import { WALK_RECT } from '../../../../shared/net/config'
 import { mbTraffic } from './traffic'
 import { MB_OSM } from './osm.generated'
-import { approach, findPath, reachable } from '../../nav'
+import { approach, findPath, NAV_CELL, reachable } from '../../nav'
 import { FOUNTAIN, isWater, nearShore } from './layout'
-import { contours, islands, ringArea } from '../field'
+import { contours, insidePoly, islands, ringArea } from '../field'
+import { parkedColliders, VEHICLES } from '../../traffic/simulation'
+import { BRIDGE_WAYS, DECK_DEPTH, DRIVE_WAYS, driveDeckSections } from './roadGrade'
 import './index'
 
 const district = getDistrict('marinabay')
@@ -23,7 +25,8 @@ describe('Merlion Park', () => {
     expect(MB_OSM.buildings.some(b => b.id === 261191086)).toBe(true)
     expect(MB_OSM.roads.some(r => r.name === 'Jubilee Bridge')).toBe(true)
   })
-  it('carries each carriageway to the walk edge at the deck grade and keeps parked cars on land', () => {
+  it('keeps moving traffic off at the open lane ends and preserves the deck grade and crossings', () => {
+    expect(mbTraffic.movingEnabled).toBe(false)
     const [south, north] = mbTraffic.routes.map(({ lane }) => lane)
     const rect = WALK_RECT.marinabay
     expect(lanePose(south, 0)).toMatchObject({ z: rect.minZ, y: 4 })
@@ -35,6 +38,49 @@ describe('Merlion Park', () => {
     for (const { x, z } of mbTraffic.parked) {
       expect(isWater(x, z)).toBe(false)
       expect(blocked(x, z)).toBe(true)
+    }
+  })
+
+  it('leaves no walkable dry point under a low ramp deck', () => {
+    let checked = 0
+    const { minX, minZ } = WALK_RECT.marinabay
+    for (const { id, pts, width } of MB_OSM.roads) {
+      if (!DRIVE_WAYS.has(id)) continue
+      for (const { ring, heights } of driveDeckSections(pts, BRIDGE_WAYS.has(id) ? Math.max(6, width) : width)) {
+        const [[ax, az], [bx, bz]] = ring
+        const dx = bx - ax, dz = bz - az
+        const startX = Math.floor((Math.min(...ring.map(p => p[0])) - minX) / NAV_CELL)
+        const startZ = Math.floor((Math.min(...ring.map(p => p[1])) - minZ) / NAV_CELL)
+        for (let x = minX + (startX + 0.5) * NAV_CELL; x < Math.max(...ring.map(p => p[0])); x += NAV_CELL) {
+          for (let z = minZ + (startZ + 0.5) * NAV_CELL; z < Math.max(...ring.map(p => p[1])); z += NAV_CELL) {
+            if (!insidePoly(x, z, ring) || isWater(x, z)) continue
+            const t = ((x - ax) * dx + (z - az) * dz) / (dx * dx + dz * dz)
+            const ground = district.ground(x, z)
+            const deck = heights[0] + (heights[1] - heights[0]) * t - DECK_DEPTH
+            const clearance = deck - ground
+            if (clearance < 0.3 || clearance >= 2.3) continue
+            expect(approach('marinabay', x, z), `low deck at ${x}, ${z}`).not.toEqual([x, z])
+            expect(district.colliders.some(({ min, max }) => min[0] <= x && x <= max[0] && min[2] <= z && z <= max[2] &&
+              min[1] <= ground + 1.6 && max[1] >= ground + 0.3)).toBe(true)
+            checked++
+          }
+        }
+      }
+    }
+    expect(checked).toBeGreaterThan(100)
+  })
+
+  it('fits parked-car boxes within 0.3 m of the rendered body', () => {
+    for (const car of mbTraffic.parked) {
+      const c = Math.cos(car.yaw), s = Math.sin(car.yaw)
+      for (const { min, max } of parkedColliders([car])) {
+        for (const x of [min[0], max[0]]) for (const z of [min[2], max[2]]) {
+          const side = Math.abs((x - car.x) * c - (z - car.z) * s)
+          const along = Math.abs((x - car.x) * s + (z - car.z) * c)
+          expect(Math.hypot(Math.max(0, side - VEHICLES.car.width / 2), Math.max(0, along - VEHICLES.car.length / 2)))
+            .toBeLessThan(0.3)
+        }
+      }
     }
   })
 

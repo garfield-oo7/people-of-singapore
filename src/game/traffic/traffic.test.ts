@@ -25,6 +25,21 @@ describe('vehicle lanes', () => {
     expect(lanePose(reverse, 0).z).toBe(100)
     expect(lanePose(reverse, reverse.length).z).toBe(0)
   })
+
+  it('registers a kerb-side crossing in both directions and yields to a pedestrian in the far lane', () => {
+    const wide = { ...road, width: 14 }
+    const crossing = { id: 3, x: 6.9, z: 66, kind: 'zebra' } as const
+    for (const reverse of [false, true]) {
+      const lane = buildLane('wide-road', [wide], [{ id: 1, oneway: 'no', reverse }], [crossing], rect)
+      expect(lane.crossings.map(({ id }) => id)).toEqual([3])
+      const direction: TrafficRoute = { ...route, lane }
+      const [car] = spawnTraffic(direction, true)
+      const person = { x: reverse ? 3.5 : -3.5, z: 66, y: 0 }
+      for (let i = 0; i < 600; i++) stepTraffic(direction, [car], [person])
+      expect(car.speed).toBe(0)
+      expect(lane.crossings[0].at - car.at - VEHICLES.car.length / 2).toBeCloseTo(1.95)
+    }
+  })
 })
 
 const route: TrafficRoute = { lane, speed: 7, fleet: ['car', 'taxi', 'bus'], phoneFleet: ['car', 'taxi'] }
@@ -51,7 +66,7 @@ describe('local traffic', () => {
   it('yields in the roadway and ignores the same horizontal position on another level', () => {
     const fleet = spawnTraffic(route, true)
     run(fleet, 5, [{ x: 1.75, y: 0.1, z: 41 }])
-    expect(fleet[0].at).toBeCloseTo(41 - VEHICLES.car.length / 2 - 0.85)
+    expect(fleet[0].at).toBeCloseTo(41 - VEHICLES.car.length / 2 - 0.38, 2)
     run(fleet, 2, [{ x: 1.75, y: 4, z: 41 }])
     expect(fleet[0].at).toBeGreaterThan(41)
   })
@@ -65,6 +80,6 @@ describe('local traffic', () => {
     expect(car.waiting).toBeGreaterThan(0)
     run([car], 1)
     expect(car.waiting).toBe(0)
-    expect(car.at).toBeLessThan(6)
+    expect(car.at).toBeCloseTo(VEHICLES.car.length / 2 + route.speed)
   })
 })

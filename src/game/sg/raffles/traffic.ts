@@ -1,30 +1,27 @@
-import { WALK_RECT } from '../../../../shared/net/config'
 import { buildLane, curbPose, type Way } from '../../traffic/lanes'
 import type { DistrictTraffic } from '../../traffic/simulation'
+import { rafflesWays } from '../../traffic/ways'
 import { RAFFLES_OSM } from './osm.generated'
 
 const { roads, crossings } = RAFFLES_OSM
-const rect = WALK_RECT.raffles
-
-// One-way tags from scripts/osm/data/raffles.snapshot.json.
-const westbound = [479332226, 798221355, 1200991649, 23132204, 747798873]
-  .map((id): Way => ({ id, oneway: 'yes', offset: -1.55, elevation: [0.055, 0.055] }))
-const marketOffset = new Map([[738898808, 1.45], [747798873, 1.85]])
-const market = [747810836, 22921314, 747787066, 747787065, 633419647, 747798875, 747798874, 738898809, 738898808, 747798873]
-  .map((id): Way => ({ id, oneway: 'yes', offset: marketOffset.get(id) ?? 0.4, elevation: [0.055, 0.055] }))
+function lane(id: keyof typeof rafflesWays) {
+  const ways = rafflesWays[id].map((way): Way => ({ ...way, elevation: [0.055, 0.055] }))
+  return buildLane(id, roads, ways, crossings)
+}
 
 // Off-street access south of Malacca. Keep cars away from the yellow-lined through road.
 const access = roads.find((r) => r.id === 878471316)!
 export const rafflesTraffic: DistrictTraffic = {
+  movingEnabled: true,
   routes: [
     {
-      lane: buildLane('battery-chulia', roads, westbound, crossings, rect),
+      lane: lane('battery-chulia'),
       speed: 7.2,
       fleet: ['car', 'taxi', 'bus', 'car'],
       phoneFleet: ['car', 'taxi', 'bus'],
     },
     {
-      lane: buildLane('dalmeida-market', roads, market, crossings, rect),
+      lane: lane('dalmeida-market'),
       speed: 5.9,
       fleet: ['taxi', 'car', 'car', 'car'],
       phoneFleet: ['car', 'car'],

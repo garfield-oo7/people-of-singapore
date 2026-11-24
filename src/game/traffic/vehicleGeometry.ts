@@ -73,8 +73,8 @@ export function vehicleMaterial(night: { value: number }) {
   const material = new MeshStandardMaterial({ vertexColors: true, roughness: 0.62 })
   material.onBeforeCompile = (shader) => {
     shader.uniforms.trafficNight = night
-    shader.vertexShader = 'attribute float lamp; varying float trafficLamp;\n' +
-      shader.vertexShader.replace('#include <color_vertex>', '#include <color_vertex>\ntrafficLamp = lamp;')
+    shader.vertexShader = 'attribute float lamp; attribute float lampEnabled; varying float trafficLamp;\n' +
+      shader.vertexShader.replace('#include <color_vertex>', '#include <color_vertex>\ntrafficLamp = lamp * lampEnabled;')
     shader.fragmentShader = 'uniform float trafficNight; varying float trafficLamp;\n' +
       shader.fragmentShader.replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\ntotalEmissiveRadiance += diffuseColor.rgb * trafficNight * trafficLamp;')
   }

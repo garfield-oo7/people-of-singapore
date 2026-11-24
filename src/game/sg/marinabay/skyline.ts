@@ -4,7 +4,7 @@ import { C } from '@/lib/palette'
 import { Geo, cap, ribbon, walls } from '../build'
 import type { Pt, OsmBuilding } from '../osm'
 import { MB_OSM } from './osm.generated'
-import { ACCESS_WAYS, BRIDGE_WAYS, DRIVE_WAYS, driveHeight, ROAD_Y, roadGradePoints, SIGNAL_CROSSINGS } from './roadGrade'
+import { ACCESS_WAYS, BRIDGE_WAYS, DECK_DEPTH, DRIVE_WAYS, driveDeckSections, driveHeight, ROAD_Y, roadGradePoints, SIGNAL_CROSSINGS } from './roadGrade'
 import { Sculpture, type V } from './sculpt'
 
 const towers = [116801004, 172307472, 172307471]
@@ -276,7 +276,28 @@ export function buildSkyline() {
     const graded = DRIVE_WAYS.has(r.id)
     plain.color(bridge && !graded ? MB.bridge : C.ASPHALT)
     const pts = graded ? roadGradePoints(r.pts) : r.pts
-    ribbon(plain, pts, bridge ? Math.max(6, r.width) : r.width, graded ? driveHeight : h)
+    const width = bridge ? Math.max(6, r.width) : r.width
+    ribbon(plain, pts, width, graded ? driveHeight : h)
+    if (graded) {
+      plain.color(MB.bridge)
+      for (const { ring, heights, solid } of driveDeckSections(r.pts, width)) {
+        const bottom = (i: number) => solid ? -0.1 : heights[i] - DECK_DEPTH
+        const vert = (i: number, y: number): [number, number, number] => [ring[i][0], y, ring[i][1]]
+        if (!solid) {
+          plain.quad(vert(0, bottom(0)), vert(1, bottom(1)), vert(2, bottom(2)), vert(3, bottom(3)), [0, -1, 0])
+        }
+        for (const [a, b] of [[0, 1], [2, 3]]) {
+          const dx = ring[b][0] - ring[a][0], dz = ring[b][1] - ring[a][1]
+          plain.quad(vert(a, bottom(a)), vert(b, bottom(b)), vert(b, heights[b]), vert(a, heights[a]), [-dz, 0, dx])
+        }
+        if (solid) {
+          const highAtEnd = heights[1] > heights[0]
+          const [a, b] = highAtEnd ? [1, 2] : [3, 0]
+          const dx = ring[b][0] - ring[a][0], dz = ring[b][1] - ring[a][1]
+          plain.quad(vert(a, bottom(a)), vert(b, bottom(b)), vert(b, heights[b]), vert(a, heights[a]), [-dz, 0, dx])
+        }
+      }
+    }
     if (bridge) {
       plain.color(MB.bridge)
       for (const side of [-1, 1]) {

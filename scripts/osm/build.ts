@@ -22,6 +22,8 @@ import { setDefaultAutoSelectFamilyAttemptTimeout } from 'node:net'
 import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import type { BuildingKind, OsmArea, OsmBuilding, OsmBusStop, OsmCrossing, OsmDistrict, OsmEntrance, OsmPlace, OsmPlaces, OsmPoint, OsmRoad, Pt, RoadKind } from '../../src/game/sg/osm'
+import type { Way } from '../../src/game/traffic/lanes'
+import { marinaBayWays, rafflesWays, tanjongPagarWays } from '../../src/game/traffic/ways.ts'
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..', '..')
 
@@ -198,6 +200,30 @@ const snapshotPath = (d: District) => join(ROOT, `scripts/osm/data/${d.id}.snaps
 const placesPath = (d: District) => join(ROOT, `scripts/osm/data/${d.id}.places.json`)
 const outPath = (d: District) => join(ROOT, `src/game/sg/${d.id}/osm.generated.ts`)
 const placesOutPath = (d: District) => join(ROOT, `src/game/sg/${d.id}/places.generated.ts`)
+
+const trafficWays: Record<string, Record<string, readonly Way[]>> = {
+  raffles: rafflesWays, tanjongpagar: tanjongPagarWays, marinabay: marinaBayWays,
+}
+
+function checkTraffic(district: District, snapshot: Snapshot) {
+  const routes = trafficWays[district.id]
+  if (!routes) return
+  const rawWays = new Map(snapshot.elements.flatMap((item) => item.type === 'way' ? [[item.id, item]] : []))
+  for (const [lane, ways] of Object.entries(routes)) {
+    let last: number | undefined
+    for (const { id, oneway, reverse } of ways) {
+      const raw = rawWays.get(id)
+      if (!raw || !raw.tags?.highway || raw.nodes.length < 2) throw new Error(`${lane}: missing traffic way ${id}`)
+      const direction = raw.tags.oneway ?? 'no'
+      if (direction !== oneway) throw new Error(`${lane}: way ${id} declares ${oneway}, snapshot has ${direction}`)
+      const backwards = direction === '-1' || (direction === 'no' && reverse)
+      const [start, end] = backwards ? [raw.nodes.at(-1), raw.nodes[0]] : [raw.nodes[0], raw.nodes.at(-1)]
+      if (last !== undefined && last !== start) throw new Error(`${lane}: way ${id} does not start at node ${last}`)
+      last = end
+    }
+    console.log(`${lane}: OSM directions and adjacent nodes match`)
+  }
+}
 
 // --- fetching -------------------------------------------------------------------------------
 
@@ -752,6 +778,7 @@ for (const d of chosen) {
       console.log(`${path}: ${same ? 'matches its snapshots' : 'STALE, rerun the script'}`)
       if (!same) process.exitCode = 1
     }
+    checkTraffic(d, snap)
     continue
   }
   mkdirSync(dirname(outPath(d)), { recursive: true })

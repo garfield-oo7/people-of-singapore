@@ -13,8 +13,8 @@ export type Way = {
 }
 
 type Point = { x: number; z: number; y: number }
-type Segment = { a: Point; b: Point; start: number; end: number; dx: number; dz: number }
-type Crossing = { id: number; at: number }
+type Segment = { a: Point; b: Point; start: number; end: number; dx: number; dz: number; yaw: number; turn: number }
+type Crossing = { id: number; at: number; x: number; z: number; y: number; dx: number; dz: number; halfWidth: number }
 export type Lane = {
   id: string
   segments: readonly Segment[]
@@ -66,12 +66,14 @@ function clip(a: Point, b: Point, rect: WalkRect) {
 }
 
 /** Convert projected OSM ways into one directed, distance-indexed lane. */
-export function buildLane(id: string, roads: readonly OsmRoad[], ways: readonly Way[], crossings: readonly OsmCrossing[], rect: WalkRect): Lane {
+export function buildLane(id: string, roads: readonly OsmRoad[], ways: readonly Way[], crossings: readonly OsmCrossing[], rect?: WalkRect): Lane {
   const spine: Point[] = []
   const offsets: number[] = []
+  const crossingRoads: OsmRoad[] = []
   for (const way of ways) {
     const road = roads.find(({ id }) => id === way.id)
     if (!road || road.kind === 'footway' || road.kind === 'pedestrian') throw new Error(`Invalid road ${way.id} in ${id}`)
+    crossingRoads.push(road)
     const pts = way.oneway === '-1' || (way.oneway === 'no' && way.reverse) ? [...road.pts].reverse() : road.pts
     const grade = way.elevation ?? [0, 0]
     const yAt: (z: number, t: number) => number = typeof grade === 'function' ? grade : (_z: number, t: number) => grade[0] + (grade[1] - grade[0]) * t
@@ -104,25 +106,54 @@ export function buildLane(id: string, roads: readonly OsmRoad[], ways: readonly 
     return { x: p.x + (incoming.dz + outgoing.dz) * left, y: p.y, z: p.z - (incoming.dx + outgoing.dx) * left }
   }))
   let length = 0
-  const segments: Segment[] = []
+  const spans: Omit<Segment, 'yaw' | 'turn'>[] = []
   for (let i = 1; i < lanePoints.length; i++) {
-    const clipped = clip(lanePoints[i - 1], lanePoints[i], rect)
+    const a0 = lanePoints[i - 1], b0 = lanePoints[i]
+    const clipped = rect ? clip(a0, b0, rect) : [a0, b0]
     if (!clipped) continue
     const [a, b] = clipped
-    const last = segments.at(-1)
+    const last = spans.at(-1)
     if (last && distance(last.b, a) > 0.01) throw new Error(`Lane ${id} leaves and re-enters its walk window`)
     const size = distance(a, b)
     if (size < 1e-5) continue
-    segments.push({ a, b, start: length, end: length + size, ...direction(a, b) })
+    spans.push({ a, b, start: length, end: length + size, ...direction(a, b) })
     length += size
   }
   if (length < 12) throw new Error(`Lane ${id} is too short for traffic`)
+  const heading = (a: (typeof spans)[number], b: (typeof spans)[number]) =>
+    Math.atan2(a.dx + b.dx, a.dz + b.dz)
+  const segments = spans.map((span, i) => {
+    const yaw = heading(spans[i - 1] ?? span, span)
+    const delta = heading(span, spans[i + 1] ?? span) - yaw
+    return { ...span, yaw, turn: Math.atan2(Math.sin(delta), Math.cos(delta)) }
+  })
   const lane: Lane = { id, segments, length, crossings: [] }
   return {
     ...lane,
     crossings: crossings.flatMap((c) => {
-      const nearest = projectToLane(lane, c)
-      return nearest.distance < 5 && nearest.at > 2 && nearest.at < length - 2 ? [{ id: c.id, at: nearest.at }] : []
+      // Crossings can be mapped at the kerb. Match the whole carriageway before
+      // projecting onto the individual lane for its stop line.
+      let best: Crossing | undefined
+      let nearest = Infinity
+      for (const { pts, width } of crossingRoads) {
+        for (let i = 1; i < pts.length; i++) {
+          const [ax, az] = pts[i - 1], [bx, bz] = pts[i]
+          const size = Math.hypot(bx - ax, bz - az)
+          if (!size) continue
+          const dx = (bx - ax) / size, dz = (bz - az) / size
+          const along = Math.max(0, Math.min(size, (c.x - ax) * dx + (c.z - az) * dz))
+          const x = ax + along * dx, z = az + along * dz
+          const gap = Math.hypot(x - c.x, z - c.z)
+          if (gap > width / 2 + 1.25 || gap >= nearest) continue
+          const { at, y } = projectToLane(lane, { x, z })
+          if (at <= 2 || at >= length - 2) continue
+          const yaw = lanePose(lane, at).yaw
+          const sign = dx * Math.sin(yaw) + dz * Math.cos(yaw) < 0 ? -1 : 1
+          nearest = gap
+          best = { id: c.id, at, x, z, y, dx: dx * sign, dz: dz * sign, halfWidth: width / 2 }
+        }
+      }
+      return best ? [best] : []
     }),
   }
 }
@@ -140,18 +171,17 @@ export function projectToLane(lane: Lane, point: { x: number; z: number }) {
   return { at, distance: Math.sqrt(best), y }
 }
 
-export function lanePose(lane: Lane, at: number) {
-  const segment = lane.segments.find(({ end }) => at < end) ?? lane.segments[lane.segments.length - 1]
-  const { a, b, start, end } = segment
-  const point = mix(a, b, Math.max(0, Math.min(1, (at - start) / (end - start))))
-  // The wheelbase averages the heading across adjacent short segments.
-  const near = lane.segments.find(({ end }) => at - 1.2 < end) ?? segment
-  const far = lane.segments.find(({ end }) => at + 1.2 < end) ?? segment
+export function segmentPose({ a, b, start, end, yaw, turn }: Segment, at: number) {
+  const t = Math.max(0, Math.min(1, (at - start) / (end - start)))
   return {
-    ...point,
-    yaw: Math.atan2(near.dx + far.dx, near.dz + far.dz),
+    ...mix(a, b, t),
+    yaw: yaw + turn * t,
     pitch: -Math.atan2(b.y - a.y, end - start),
   }
+}
+
+export function lanePose(lane: Lane, at: number) {
+  return segmentPose(lane.segments.find(({ end }) => at < end) ?? lane.segments[lane.segments.length - 1], at)
 }
 
 export function curbPose(road: OsmRoad, start: Pt, metres: number, offset: number, y: number) {
