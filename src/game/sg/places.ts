@@ -96,10 +96,16 @@ const porch = (p: { x: number; z: number; yaw: number }) => ({ x: p.x + Math.sin
 function hand(district: DistrictId): HandPlace[] {
   if (district === 'marinabay') {
     const landmarks = ['w182819157', 'n6283080658', 'n4302905987', 'r14314416', 'w97582570', 'r18007977', 'w230082125']
-    return landmarks.map(key => {
+    const mapped = landmarks.map(key => {
       const p = MB_PLACES.places.find(place => place.id === key)!
-      return { key, name: p.name, kind: 'landmark', rank: 100, x: p.x, z: p.z }
+      return { key, name: p.name, kind: 'landmark' as const, rank: 100, x: p.x, z: p.z }
     })
+    return [
+      ...mapped,
+      { key: 'mb-jubilee', name: 'Jubilee Bridge', kind: 'landmark', rank: 96, x: -12.89, z: -109.61 },
+      { key: 'mb-esplanade-waterfront', name: 'Esplanade Waterfront', kind: 'landmark', rank: 94, x: 58.08, z: -244.45 },
+      { key: 'mb-fullerton-promenade', name: 'One Fullerton Promenade', kind: 'landmark', rank: 92, x: -52, z: 183 },
+    ]
   }
   if (district === 'raffles')
     return [

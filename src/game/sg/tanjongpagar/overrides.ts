@@ -67,7 +67,6 @@ export const towerFinish = new Map<number, string>([
   [171979324, C.WALL_WHITE],
   [171979328, C.WALL_WHITE],
 ])
-export const upperBridges = new Set([325829315, 325829316, 325836605, 325836606, 325836607, 325836608, 325836610])
 
 // OneMap 3D measuredheight, checked 24 Nov 2026. Keep OSM footprint rings.
 // The Orchid ground part ends where its mapped tower part begins.
@@ -87,6 +86,8 @@ export const towerHeights = new Map<number, number>([
 export const extensionFinishes = new Map<number, readonly [string, string]>([
   // 2 Craig Road, Flickr e4206c34 (2012): pale plaster, brown casements.
   [CRAIG_CORNER, [C.WALL_WHITE, C.WOOD]],
+  // The adjoining frontage is pale with blue casements in the later Craig Road Street View.
+  [172814227, [C.WALL_BUTTER, C.WALL_POWDER]],
   // Duxton Road 51–54 and 71–77, frame 1880733513.
   [172814472, [C.WALL_WHITE, C.WALL_WHITE]], [172814476, [C.WALL_WHITE, C.WALL_WHITE]],
   [172814480, [C.WALL_WHITE, C.KERB_BLACK]], [172814483, [C.WALL_WHITE, C.WOOD]],

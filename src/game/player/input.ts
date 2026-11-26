@@ -1,6 +1,6 @@
 import { useGame } from '../store'
 import { active } from '../districts/active'
-import { isTouch } from '../device'
+import { isTouch, freePointerLook } from '../device'
 
 // Keyboard + mouse-look state, read every frame by the player controller.
 
@@ -23,6 +23,7 @@ export const camRef = { current: null as import('three').Camera | null }
 
 
 let installed = false
+let dragPoint: { x: number; y: number } | null = null
 
 export function installInput() {
   if (installed) return () => {}
@@ -38,16 +39,45 @@ export function installInput() {
   const blur = () => {
     for (const k in keys) keys[k] = false
     look.dragging = false
+    dragPoint = null
   }
   const move = (e: MouseEvent) => {
     const g = useGame.getState()
-    if (g.phase !== 'play' || g.searchOpen || g.statusOpen || g.connectOpen || g.invitesOpen || g.profileOpen || g.openId || g.paused) return
+    if (g.phase !== 'play' || g.searchOpen || g.statusOpen || g.connectOpen || g.invitesOpen || g.profileOpen || g.openId || g.paused || g.portalOpen || g.travel) {
+      release()
+      return
+    }
+    if (freePointerLook) {
+      if (isTouch || !document.hasFocus() || e.metaKey || !(e.target instanceof HTMLCanvasElement)
+        || !e.target.closest('#game-world')) {
+        release()
+        return
+      }
+      const previous = dragPoint
+      dragPoint = { x: e.clientX, y: e.clientY }
+      if (previous) {
+        look.yaw -= (e.clientX - previous.x) * 0.0024
+        look.pitch = clampPitch(look.pitch + (e.clientY - previous.y) * 0.0018)
+      }
+      return
+    }
     if (!document.pointerLockElement && !look.dragging) return
-    look.yaw -= e.movementX * 0.0024
-    look.pitch = clampPitch(look.pitch + e.movementY * 0.0018)
+    if (!document.pointerLockElement && !(e.buttons & 1)) {
+      release()
+      return
+    }
+    const dx = dragPoint && !document.pointerLockElement ? e.clientX - dragPoint.x : e.movementX
+    const dy = dragPoint && !document.pointerLockElement ? e.clientY - dragPoint.y : e.movementY
+    if (look.dragging) dragPoint = { x: e.clientX, y: e.clientY }
+    look.yaw -= dx * 0.0024
+    look.pitch = clampPitch(look.pitch + dy * 0.0018)
   }
   const release = () => {
     look.dragging = false
+    dragPoint = null
+  }
+  const leave = (e: MouseEvent) => {
+    if (freePointerLook && e.target instanceof HTMLCanvasElement) release()
   }
   const lockChange = () => useGame.getState().setPointerLocked(!!document.pointerLockElement)
 
@@ -56,6 +86,7 @@ export function installInput() {
   window.addEventListener('blur', blur)
   window.addEventListener('mousemove', move)
   window.addEventListener('mouseup', release)
+  window.addEventListener('mouseout', leave)
   document.addEventListener('pointerlockchange', lockChange)
   return () => {
     installed = false
@@ -64,16 +95,20 @@ export function installInput() {
     window.removeEventListener('blur', blur)
     window.removeEventListener('mousemove', move)
     window.removeEventListener('mouseup', release)
+    window.removeEventListener('mouseout', leave)
     document.removeEventListener('pointerlockchange', lockChange)
   }
 }
 
-/** Ask for pointer lock. `drag` = this came from pressing on the world, so drag-to-look works as a fallback. */
-export function requestLook(drag = false) {
-  if (isTouch) return // touch: the right thumb looks, there's no pointer to lock
+/** Start a canvas drag, or recapture mouse-look on platforms that use pointer lock. */
+export function requestLook(drag?: { x: number; y: number }) {
+  if (isTouch || freePointerLook) return
   const g = useGame.getState()
   if (g.openId || g.searchOpen || g.statusOpen || g.connectOpen || g.invitesOpen || g.profileOpen || g.paused) return
-  if (drag) look.dragging = true
+  if (drag) {
+    dragPoint = drag
+    look.dragging = true
+  }
   const canvas = document.querySelector<HTMLCanvasElement>('.game-root canvas')
   try {
     const p = canvas?.requestPointerLock() as unknown as Promise<void> | undefined

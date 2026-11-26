@@ -7,10 +7,12 @@ import type { OsmBuilding, Pt } from '../osm'
 import { FACADE_BAY, TOWER_TILE } from '../textures'
 import { TP_OSM } from './osm.generated'
 import { ARC, behind, curb, lawnMargin, lawns, inStreetField, streetRect, field, GF, KERB_BEDS, DINING_DEPTH, BBQ_CORNER, nearestRoad, PARKED, TERRACE_CARS, SHOPHOUSES, STOPS, UF, VOID_DECK, VOID_H, ZEBRAS, type Frontage } from './layout'
-import { MODERNIST, PLAZA_DECK, rearRoofChecks, towerFinish, towerHeights, upperBridges } from './overrides'
+import { MODERNIST, PLAZA_DECK, rearRoofChecks, towerFinish, towerHeights } from './overrides'
 import { plantedTower } from './Oasia'
+import { buildPinnacle, pinnacleParts } from './Pinnacle'
 import { streetBlock, towerEntrances } from './Blocks'
 import { terrace } from './Terraces'
+import { craigCanopies, craigVergeBeds } from './Craig'
 import { SG } from '../palette'
 
 // Everything that is built straight from the map, as a handful of big geometries:
@@ -31,6 +33,7 @@ export type CityGeo = {
   fronts: THREE.BufferGeometry
   /** tower and block facades (tower atlas + night mask) */
   towers: THREE.BufferGeometry
+  pinnacle: THREE.BufferGeometry
   /** flat roofs and soffits */
   flats: THREE.BufferGeometry
   pavement: THREE.BufferGeometry
@@ -221,7 +224,10 @@ function plantKerbs(g: Geo) {
 
 export function buildCity(): CityGeo {
   const g = { trellis: new Geo(), blocks: new Geo(), terraces: new Geo(), walls: new Geo(), roofs: new Geo(), fronts: new Geo(), towers: new Geo(), flats: new Geo() }
+  const pinnacle = new Geo()
+  buildPinnacle(pinnacle, g.flats)
   plantKerbs(g.flats)
+  craigVergeBeds(g.flats)
   const arcadeRows = new Map<string, Frontage[]>()
   const distant = {...g, walls: new Geo(), roofs: new Geo()}
   const podium = [...PLAZA_DECK]
@@ -231,12 +237,14 @@ export function buildCity(): CityGeo {
   walls(g.flats, podium, 5.3, () => 6.2)
   const byId = new Map(SHOPHOUSES.map((f) => [f.b.id, f]))
   for (const b of TP_OSM.buildings) {
+    if (pinnacleParts.has(b.id)) continue
     const f = byId.get(b.id)
     const streetLevel = b.minHeight < 2 && b.poly.some(p => inStreetField(p, 4))
     if (b.id === 172815271 || (!f && streetLevel && b.kind !== 'pavilion' && b.id !== 393100847 && (b.height<30 || b.id===171979324 || b.id===171979328))) {
       streetBlock(b, towerHeights.get(b.id) ?? b.height, g.blocks, g.flats, f)
     } else if (f) {
       shophouse(f, f.hero ? g : distant)
+      craigCanopies(g.flats, f)
       // First-floor pantiles over the west pavement, KartaView 1887779193.
       if (b.street === 'Tanjong Pagar Road' && f.out[0]>0.5 && b.levels===2 && f.detailedKit) {
         const p=(u:number,d:number,y:number): [number,number,number] => [f.o[0]+u*f.ux[0]+d*f.out[0],y,f.o[1]+u*f.ux[1]+d*f.out[1]]
@@ -245,8 +253,9 @@ export function buildCity(): CityGeo {
       }
       if (f.hero && !f.detailedKit) terrace(f, g.terraces, g.flats)
       if (f.hero && f.detailedKit && b.id !== MODERNIST) {
-        const midZ = f.o[1] + f.ux[1] * f.width / 2
-        const key = b.street + '/' + Math.floor(midZ / 16)
+        const axis = b.street === 'Craig Road' ? 0 : 1
+        const along = f.o[axis] + f.ux[axis] * f.width / 2
+        const key = b.street + '/' + Math.floor(along / 16)
         const row = arcadeRows.get(key)
         if (row) row.push(f)
         else arcadeRows.set(key, [f])
@@ -258,8 +267,6 @@ export function buildCity(): CityGeo {
       const height = towerHeights.get(b.id) ?? b.height
       tower({ ...b, height }, g)
       if (streetLevel) towerEntrances(b,g.blocks)
-      if (upperBridges.has(b.id)) tower({ ...b, height: 81, minHeight: 77 }, g)
-
     }
   }
 
@@ -397,6 +404,7 @@ export function buildCity(): CityGeo {
     roofs: g.roofs.build(false),
     fronts: g.fronts.build(),
     towers: g.towers.build(),
+    pinnacle: pinnacle.build(),
     flats: g.flats.build(),
     pavement: pave.build(false),
     kerbs: kerbs.build(),

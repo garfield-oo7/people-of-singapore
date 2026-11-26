@@ -4,7 +4,7 @@ import { useLayoutEffect, useRef } from 'react'
 import { Quaternion, Vector3 } from 'three'
 import { useThree } from '@react-three/fiber'
 import { frameBudget } from '../hud/FrameGraph'
-import { flag, qualityPinned, useQuality } from '../device'
+import { flag, profile, qualityPinned, useQuality } from '../device'
 import { hasHeldInput, listenForInput } from '../player/input'
 import { useGame } from '../store'
 import { createQualitySampler } from './qualitySampler'
@@ -19,7 +19,7 @@ export function SceneLoop() {
   const epoch = useRef(performance.now())
 
   useLayoutEffect(() => {
-    const { camera, advance } = get()
+    const { camera, advance, clock, setDpr } = get()
     const clockStart = epoch.current
     const sampleQuality = createQualitySampler()
     const pos = new Vector3()
@@ -29,6 +29,9 @@ export function SceneLoop() {
     let lastActive = start
     let nextIdleFrame = start
     let lastFrame = start
+    let size = get().size
+    let level = useQuality.getState().level
+    let dpr = profile(level).dpr
     let raf = 0
     const wake = () => { lastActive = performance.now() }
     const unlisten = listenForInput(wake)
@@ -46,8 +49,17 @@ export function SceneLoop() {
       if (idle && now + 1 < nextIdleFrame) return
       // Keep the deadline aligned through vsync jitter, without trying to catch up after a stall.
       nextIdleFrame = idle ? Math.max(nextIdleFrame + IDLE_MS, now) : now + IDLE_MS
+      const state = get()
+      const nextLevel = useQuality.getState().level
+      if (size !== state.size || level !== nextLevel) {
+        size = state.size
+        level = nextLevel
+        dpr = profile(level).dpr
+      }
+      // A DPR change clears the canvas. Resize only when this callback will draw into it.
+      if (state.viewport.dpr !== dpr) setDpr(dpr)
       // R3F's manual clock takes seconds. Bring its clock up to date after a hidden tab or a compile.
-      if (now - lastFrame > 100 || lastFrame === start) get().clock.elapsedTime = (now - clockStart - 16) / 1000
+      if (now - lastFrame > 100 || lastFrame === start) clock.elapsedTime = (now - clockStart - 16) / 1000
       lastFrame = now
       advance((now - clockStart) / 1000, false)
       if (watch && !useQuality.getState().locked) {

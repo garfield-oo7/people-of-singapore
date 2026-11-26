@@ -30,7 +30,7 @@ export const BOUNDS: Record<RoomDistrict, number> = { tanjongpagar: 56, raffles:
 
 /** Walking and network limits in the district's local frame, in metres. */
 export type WalkRect = { readonly minX: number; readonly maxX: number; readonly minZ: number; readonly maxZ: number }
-export const WALK_RECT: Record<RoomDistrict, WalkRect> = { marinabay: { minX: -115, maxX: 75, minZ: -95, maxZ: 190 }, tanjongpagar: { minX: -96, maxX: 90, minZ: -152, maxZ: 144 }, raffles: { minX: -130, maxX: 35, minZ: -90, maxZ: 80 } }
+export const WALK_RECT: Record<RoomDistrict, WalkRect> = { marinabay: { minX: -115, maxX: 150, minZ: -270, maxZ: 208 }, tanjongpagar: { minX: -96, maxX: 90, minZ: -152, maxZ: 144 }, raffles: { minX: -130, maxX: 35, minZ: -90, maxZ: 80 } }
 
 /** True when (x, z) lies inside the district's walkable window, grown by `pad` m on every side. */
 export const inWalk = (district: RoomDistrict, x: number, z: number, pad = 0) => {

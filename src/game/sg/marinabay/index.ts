@@ -21,7 +21,11 @@ registerDistrict({
     { x: 6, z: 2, r: 14, label: 'MERLION PARK' },
     { x: 26, z: -22, r: 15, label: 'BAY LOOKOUT' },
     { x: -4, z: -24, r: 9, label: 'JUBILEE BRIDGE' },
+    { x: -12, z: -97, r: 70, label: 'JUBILEE BRIDGE' },
+    { x: 15, z: -195, r: 43, label: 'JUBILEE BRIDGE' },
+    { x: 49, z: -249, r: 20, label: 'ESPLANADE WATERFRONT' },
     { ...spawn, r: 45, label: 'MERLION PARK' },
+    { x: -44, z: 134, r: 72, label: 'ONE FULLERTON PROMENADE' },
   ],
   spots: {
     'mb-plaza': {

@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from 'vitest'
 vi.mock("@/lib/palette", () => import("../../lib/palette"))
 vi.mock("@shared/net/config", () => import("../../../shared/net/config"))
-import { occupants as bay, shopUnits as waterfront } from './marinabay/shopUnits'
+import { esplanadeOccupants, esplanadeShopUnits, occupants as bay, shopUnits as waterfront } from './marinabay/shopUnits'
 import { occupants as raffles, shopUnits as bays } from './raffles/shopUnits'
 import { occupants as tp, marketOccupant, shopUnits as shops } from './tanjongpagar/shopUnits'
 
@@ -17,7 +17,11 @@ const districtBoards = { raffles, tanjongpagar: tp, marinabay: bay }
 const districts = Object.keys(districtBoards) as ShopDistrict[]
 
 describe.each(districts)('%s tenant signs', district => {
-  const joined = [...districtBoards[district].values(), ...(district === 'tanjongpagar' ? [marketOccupant] : [])]
+  const joined = [
+    ...districtBoards[district].values(),
+    ...(district === 'tanjongpagar' ? [marketOccupant] : []),
+    ...(district === 'marinabay' ? esplanadeOccupants.values() : []),
+  ]
   const raw: { elements: { id: number; type: string; tags: Record<string, string> }[] } =
     JSON.parse(readFileSync(`scripts/osm/data/${district}.places.json`, 'utf8'))
   it('paints only the assigned OSM name and its optional Chinese name in one house style', () => {
@@ -41,14 +45,19 @@ describe('facade occupancy', () => {
   it('accounts for every facade once, including unnamed ones', () => {
     expect(raffles.size).toBe(bays.length)
     expect(bay.size).toBe(waterfront.length)
-    expect(waterfront).toHaveLength(12)
-    expect(bay.get('407926390/6/0')).toBeNull() // The interior mall pin cannot name this bay.
-    expect(bay.get('407926371/4/0')).toBeNull() // The Pelican pin falls between the glazed fronts.
+    expect(esplanadeOccupants.size).toBe(esplanadeShopUnits.length)
     expect(tp.size).toBe(shops.length)
     expect(tp.get('172814085')).toBeNull() // Fluffy Dessert's former unit
     expect(tp.get('172814091')).toBeNull()
     expect(tp.get('172814080')).toBeNull() // two restaurant pins at 10 Craig Road
     expect([...raffles.values()].some(Boolean)).toBe(true)
+  })
+
+  it('signs evidenced ground-floor tenants and leaves the other waterfront bays unlettered', () => {
+    const signed = [...bay.values()].flatMap(o => o ? [o.place.name] : [])
+    expect(signed.sort()).toEqual(['Brewerkz', 'MOS Burger', 'OverEasy Bar and Diner', 'Palm Beach', 'Starbucks'])
+    expect(bay.get('407926371/4/1')).toBeNull()
+    expect([...esplanadeOccupants.values()].map(o => o?.place.name)).toEqual(["Harry's Esplanade", 'City Scoot @ Esplanade'])
   })
 })
 

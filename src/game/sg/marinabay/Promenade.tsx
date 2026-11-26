@@ -1,20 +1,19 @@
 'use client'
 
-import { tenantSign } from '../shopSigns'
-import { occupants, shopUnits } from './shopUnits'
 import { MB } from './palette'
 import * as T from 'three'
-import { useMemo } from 'react'
+import { useEffect, useMemo, useRef } from 'react'
+import { useFrame } from '@react-three/fiber'
 import { C } from '@/lib/palette'
-import { lampMat } from '../../materials'
+import { lampMat, lights } from '../../materials'
 import { Box, Cyl } from '../../world/kit'
 import { RainTree } from '../../world/Trees'
 import { StaticMerge } from '../../world/StaticMerge'
 import { NightLights, SignBoard, SignGlow } from '../kit'
 import { contours, islands } from '../field'
 import { shoreField } from './shore'
-import { cap, Geo, ribbon, walls } from '../build'
-import { benches, FOUNTAIN, kiosk, nearHalf, driveWalks, approachHeight, jubilee, nearShore, stepSeats, plazaHeight, stepZone, STEP_H, STEP_N, STEP_W, parkSign, railSegments, trees, WATER, waterY } from './layout'
+import { cap, Geo, walls } from '../build'
+import { benches, bridgeEdges, FOUNTAIN, kiosk, nearHalf, driveWalks, approachHeight, jubilee, jubileeHeight, jubileeHalfWidth, nearShore, stepSeats, plazaHeight, stepZone, STEP_H, STEP_N, STEP_W, parkSign, railSegments, trees, WATER, waterY } from './layout'
 import { Sculpture } from './sculpt'
 import type { Pt } from '../osm'
 
@@ -42,11 +41,25 @@ function paving() {
   return t
 }
 
+function bridgeLightFalloff() {
+  const canvas = document.createElement('canvas')
+  canvas.width = canvas.height = 64
+  const context = canvas.getContext('2d')!
+  const gradient = context.createRadialGradient(32, 32, 3, 32, 32, 31)
+  gradient.addColorStop(0, 'rgba(255,255,255,0.85)')
+  gradient.addColorStop(0.5, 'rgba(255,255,255,0.32)')
+  gradient.addColorStop(1, 'rgba(255,255,255,0)')
+  context.fillStyle = gradient
+  context.fillRect(0, 0, 64, 64)
+  return new T.CanvasTexture(canvas)
+}
+
 function groundGeometry() {
   const pave = new Geo(),
     base = new Geo(),
     edge = new Geo(),
-    inlay = new Geo()
+    inlay = new Geo(),
+    bridgePools = new Geo()
   base.color(MB.land)
   const farShore = shoreField(WATER, 1500, 5, { hole: nearHalf - 6, reach: 15 })
   for (const land of islands(contours(farShore, 1.5))) cap(base, land.outer, -0.12, true, undefined, land.holes)
@@ -72,7 +85,11 @@ function groundGeometry() {
   // Leave the north edge of the viewing pier and both sides of the promenade readable
   // from the water: warm coping stone above a darker tide mark.
   const rails = new Sculpture()
-  function balustrade(a: Pt, b: Pt, start = 0, end = start) {
+  const bridgeLenses = new Sculpture()
+  const lightHousing = new T.BoxGeometry(0.16, 0.24, 0.19)
+  const lightLens = new T.BoxGeometry(0.025, 0.09, 0.15)
+  const bridgePosts = { 1: 0, '-1': 0 }
+  function balustrade(a: Pt, b: Pt, start = 0, end = start, lightSide?: 1 | -1) {
     const dx = b[0] - a[0],
       dz = b[1] - a[1],
       len = Math.hypot(dx, dz)
@@ -83,6 +100,20 @@ function groundGeometry() {
         z = a[1] + (dz * i) / count
       rails.rod([x, h, z], [x, h + 1.06, z], 0.086, MB.post, 0.073)
       rails.rod([x, h + 0.02, z], [x, h + 0.095, z], 0.14, MB.postBase)
+      const post = lightSide === undefined ? 0 : bridgePosts[lightSide]++
+      // The first post sits on the landing seam, where the deck and quay heights diverge.
+      if (lightSide && post > 0 && post % 2 === 0) {
+        const nx = lightSide * dz / len, nz = -lightSide * dx / len
+        const rotation: [number, number, number] = [0, -Math.atan2(nz, nx), 0]
+        rails.add(lightHousing, MB.lampHousing, [x - nx * 0.12, h + 0.25, z - nz * 0.12], undefined, rotation)
+        bridgeLenses.add(lightLens, MB.bridgeLamp, [x - nx * 0.207, h + 0.22, z - nz * 0.207], undefined, rotation)
+        const floor = (inward: number, along: number): [number, number, number] => {
+          const px = x - nx * inward + dx / len * along
+          const pz = z - nz * inward + dz / len * along
+          return [px, jubileeHeight(pz) + 0.016, pz]
+        }
+        bridgePools.quad(floor(0.06, -0.62), floor(1.3, -0.62), floor(1.3, 0.62), floor(0.06, 0.62), [0, 1, 0])
+      }
     }
     for (const [y, r, color] of [
       [1.08, 0.075, MB.handrail],
@@ -91,30 +122,51 @@ function groundGeometry() {
     ] as const)
       rails.rod([a[0], start + y, a[1]], [b[0], end + y, b[1]], r, color)
   }
+  function paveStripe(path: Pt[], width: number, y: number, offset = 0) {
+    const inner = bridgeEdges(path, offset - width / 2)
+    const outer = bridgeEdges(path, offset + width / 2)
+    const point = ([x, z]: Pt): [number, number, number] => [x, y, z]
+    for (let i = 1; i < path.length; i++) {
+      inlay.quad(point(inner[i-1][0]), point(inner[i][0]), point(outer[i][0]), point(outer[i-1][0]), [0,1,0])
+    }
+  }
+  const railRuns: Pt[][] = []
   for (const [a, b] of railSegments) {
     balustrade(a, b, plazaHeight(...a), plazaHeight(...b))
-    inlay.color(MB.inlay)
-    ribbon(inlay, [a, b], 0.46, 0.012, -0.2)
-    inlay.color(MB.inlayDark)
-    ribbon(inlay, [a, b], 0.16, 0.015, -0.72)
+    const last = railRuns.at(-1)
+    const end = last?.at(-1)
+    if (end && end[0] === a[0] && end[1] === a[1]) last?.push(b)
+    else railRuns.push([a, b])
   }
-  function deck(path: Pt[], half: number, height: (z: number) => number) {
+  for (const path of railRuns) {
+    inlay.color(MB.inlay)
+    paveStripe(path, 0.46, 0.012, -0.2)
+    inlay.color(MB.inlayDark)
+    paveStripe(path, 0.16, 0.015, -0.72)
+  }
+  function deck(path: Pt[], half: number, height: (z: number) => number, depth: number, isJubilee = false) {
+    const edges = bridgeEdges(path, half)
     for (let i = 1; i < path.length; i++) {
-      const [ax, az] = path[i - 1], [bx, bz] = path[i]
-      const dx = bx - ax, dz = bz - az, len = Math.hypot(dx, dz)
-      const nx = dz / len * half, nz = -dx / len * half
-      const cuts = [0, 1, ...[-12, 12].map(z => (z - az) / dz).filter(t => t > 0 && t < 1)].sort((a, b) => a - b)
-      for (let j = 1; j < cuts.length; j++) {
-        const t = cuts[j-1], u = cuts[j]
-        const x = ax + dx*t, z = az + dz*t, x1 = ax + dx*u, z1 = az + dz*u
-        const y = height(z) + 0.025, y1 = height(z1) + 0.025
-        edge.color(MB.bridgePaving).quad([x+nx,y,z+nz],[x1+nx,y1,z1+nz],[x1-nx,y1,z1-nz],[x-nx,y,z-nz],[0,1,0])
-        for (const side of [-1, 1]) balustrade([x+nx*side,z+nz*side],[x1+nx*side,z1+nz*side],y,y1)
+      const [a, d] = edges[i - 1], [b, c] = edges[i]
+      const ya = height(isJubilee ? a[1] : path[i - 1][1]), yb = height(isJubilee ? b[1] : path[i][1])
+      const yc = isJubilee ? height(c[1]) : yb, yd = isJubilee ? height(d[1]) : ya
+      const vertex = ([x, z]: Pt, y: number): [number, number, number] => [x, y, z]
+      edge.color(MB.bridgePaving).quad(vertex(a, ya), vertex(b, yb), vertex(c, yc), vertex(d, yd), [0, 1, 0])
+      edge.color(MB.bridge).quad(vertex(a, ya-depth), vertex(b, yb-depth), vertex(c, yc-depth), vertex(d, yd-depth), [0,-1,0])
+      for (const [from, to, side, start, end] of [[a, b, 1, ya, yb], [d, c, -1, yd, yc]] as const) {
+        const normal: [number, number, number] = [side * (to[1] - from[1]), 0, side * (from[0] - to[0])]
+        edge.color(MB.trim).quad(vertex(from, start), vertex(to, end), vertex(to, end-depth), vertex(from, start-depth), normal)
+        balustrade(from, to, start, end, isJubilee ? side : undefined)
       }
     }
   }
-  deck(jubilee, 3.05, () => 0)
-  for (const path of driveWalks) deck(path, 2.15, approachHeight)
+  deck(jubilee, jubileeHalfWidth, jubileeHeight, 0.48, true)
+  lightHousing.dispose()
+  lightLens.dispose()
+  for (const path of driveWalks) deck(path, 2.15, (z) => approachHeight(z) + 0.025, 0.16)
+  for (const [x, z] of [[-13.49, -86.78], [3.98, -179.58]]) {
+    rails.rod([x, waterY - 0.5, z], [x, jubileeHeight(z) - 0.48, z], 0.8, MB.bridge, 0.65)
+  }
   const drum: Pt[] = Array.from({ length: 72 }, (_, i) => {
     const theta = i * Math.PI / 36
     return [FOUNTAIN[0] + 5 * Math.cos(theta), FOUNTAIN[1] + 5 * Math.sin(theta)]
@@ -138,15 +190,18 @@ function groundGeometry() {
       return [FOUNTAIN[0] + r * Math.cos(t), FOUNTAIN[1] + r * Math.sin(t)]
     })
     inlay.color(r === 5.39 ? MB.arcLight : MB.arcDark)
-    ribbon(inlay, arc, r === 5.2 ? 0.16 : 0.08, 0.008)
+    paveStripe(arc, r === 5.2 ? 0.16 : 0.08, 0.008)
   }
-  return { base: base.build(), pave: pave.build(false), edge: edge.build(), inlay: inlay.build(), rails: rails.finish() }
+  return {
+    base: base.build(), pave: pave.build(false), edge: edge.build(), inlay: inlay.build(),
+    rails: rails.finish(), bridgeLenses: bridgeLenses.finish(), bridgePools: bridgePools.build(false),
+  }
 }
 
 function Kiosk() {
   return (
     <group position={[kiosk.x, 0, kiosk.z]} rotation={[0, kiosk.yaw, 0]}>
-      <Box s={[3.75, 2.62, 8.4]} p={[0, 1.31, 0]} c={MB.kiosk} />
+      <Box s={[kiosk.width, kiosk.height, kiosk.length]} p={[0, kiosk.height / 2, 0]} c={MB.kiosk} />
       <Box s={[3.95, 0.27, 8.65]} p={[0, 0.16, 0]} c={C.CONCRETE_AGED} />
       <Box s={[4.2, 0.45, 8.85]} p={[0, 2.83, 0]} c={C.WALL_BUTTER} />
       <Box s={[4.45, 0.18, 9.05]} p={[0, 3.13, 0]} c={MB.kioskCap} />
@@ -190,6 +245,18 @@ function Bench({ p }: { p: Pt }) {
 export function Promenade() {
   const g = useMemo(groundGeometry, [])
   const tex = useMemo(paving, [])
+  const bridgeLamps = useRef<T.MeshStandardMaterial>(null)
+  const bridgePools = useRef<T.MeshBasicMaterial>(null)
+  const falloff = useMemo(bridgeLightFalloff, [])
+  useEffect(() => () => {
+    falloff.dispose()
+    g.bridgeLenses.dispose()
+    g.bridgePools.dispose()
+  }, [falloff, g])
+  useFrame(() => {
+    if (bridgeLamps.current) bridgeLamps.current.emissiveIntensity = lights.value * 4
+    if (bridgePools.current) bridgePools.current.opacity = lights.value * 0.55
+  })
   return (
     <>
       <mesh geometry={g.base} receiveShadow>
@@ -207,17 +274,15 @@ export function Promenade() {
       <mesh geometry={g.rails} receiveShadow>
         <meshStandardMaterial vertexColors roughness={0.39} metalness={0.48} />
       </mesh>
+      <mesh name="Jubilee bridge rail lights" geometry={g.bridgeLenses}>
+        <meshStandardMaterial ref={bridgeLamps} vertexColors emissive={MB.bridgeLamp} emissiveIntensity={0} />
+      </mesh>
+      <mesh name="Jubilee bridge light pools" geometry={g.bridgePools}>
+        <meshBasicMaterial ref={bridgePools} color={MB.bridgeLamp} transparent opacity={0} map={falloff} depthWrite={false} />
+      </mesh>
       <StaticMerge>
         {stepSeats.map(seat => <Box key={seat.z} s={[0.58, seat.h, seat.w]} p={[seat.x, plazaHeight(seat.x, seat.z) + seat.h / 2, seat.z]} c={MB.treadLight} />)}
         <Kiosk />
-        {shopUnits.map(s => {
-          const sign = tenantSign(occupants.get(s.key))
-          return <group key={s.key} position={[s.x, 0, s.z]} rotation={[0, s.yaw, 0]}>
-            <Box s={[s.w + 0.3, 2.85, 0.18]} p={[0, 1.43, 0]} c={MB.kioskGlass} />
-            <Box s={[s.w + 0.5, 0.12, 1.05]} p={[0, 2.9, 0.42]} c={MB.trim} />
-            {sign && <SignBoard spec={sign} w={s.w} h={0.64} p={[0, 3.34, 0.12]} />}
-          </group>
-        })}
         {benches.map((p, i) => (
           <Bench key={i} p={p} />
         ))}

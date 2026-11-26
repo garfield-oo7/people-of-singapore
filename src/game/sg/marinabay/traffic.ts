@@ -5,7 +5,8 @@ import { marinaBayWays } from '../../traffic/ways'
 import { MB_OSM } from './osm.generated'
 import { driveHeight, PARKING_WAY, ROAD_Y, roadGradePoints } from './roadGrade'
 
-const rect = WALK_RECT.marinabay
+// The pedestrian extension goes beyond the traffic lanes' original coverage.
+const rect = { ...WALK_RECT.marinabay, maxX: 75, minZ: -95, maxZ: 190 }
 const { crossings } = MB_OSM
 const south = 'esplanade-fullerton-south'
 const north = 'fullerton-esplanade-north'

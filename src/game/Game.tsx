@@ -2,7 +2,7 @@
 
 import './districts' // registers every built district (must load first)
 import * as THREE from 'three'
-import { Suspense, useEffect } from 'react'
+import { Suspense, useEffect, useState } from 'react'
 import { Canvas } from '@react-three/fiber'
 import { Lighting } from './scene/Lighting'
 import { daylight } from './scene/time'
@@ -42,21 +42,24 @@ import { TouchControls } from './hud/TouchControls'
 import { GAME_GL } from './hud/BootCheck'
 
 export default function Game() {
-  const level = useQuality((s) => s.level)
+  const [initialDpr] = useState(() => profile(useQuality.getState().level).dpr)
   useEffect(startAvatarPreloads, [])
   return (
     <div
       className="game-root"
       onMouseDown={(e) => {
         // only the canvas grabs the mouse — HUD buttons must stay clickable
-        if (!isTouch && e.target instanceof HTMLCanvasElement && useGame.getState().phase === 'play') requestLook(true)
+        if (!isTouch && e.button === 0 && e.target instanceof HTMLCanvasElement && useGame.getState().phase === 'play') {
+          requestLook({ x: e.clientX, y: e.clientY })
+        }
       }}
     >
       <Canvas
+        id="game-world"
         frameloop="never"
         shadows={{ type: THREE.PCFShadowMap }}
         flat
-        dpr={profile(level).dpr}
+        dpr={initialDpr}
         gl={GAME_GL}
         camera={{ fov: 56, near: 0.2, far: 1200, position: [40, 16, 30] }}
       >

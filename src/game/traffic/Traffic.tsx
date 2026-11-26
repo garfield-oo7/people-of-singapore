@@ -7,6 +7,7 @@ import { C } from '@/lib/palette'
 import { isTouch } from '../device'
 import { lights } from '../materials'
 import { bodies, player } from '../people/bodies'
+import { registerMovingVehicleBodies, type MovingVehicleBody } from './collision'
 import { lanePose } from './lanes'
 import { spawnTraffic, STEP, stepTraffic, VEHICLES, type DistrictTraffic, type VehicleKind } from './simulation'
 import { vehicleGeometry, vehicleMaterial } from './vehicleGeometry'
@@ -19,6 +20,7 @@ export function Traffic({ plan }: { plan: DistrictTraffic }) {
     ? plan.routes.map((route) => ({ route, fleet: spawnTraffic(route, isTouch) }))
     : [], [plan])
   const clock = useRef(0)
+  const movingBodies = useMemo<MovingVehicleBody[]>(() => [], [plan])
   const batches = useMemo(() => KINDS.flatMap((kind) => {
     const moving = runs.flatMap(({ route, fleet }) => fleet.filter((v) => v.kind === kind).map((v) => ({ lane: route.lane, v })))
     const parked = kind === 'car' ? plan.parked : []
@@ -45,6 +47,7 @@ export function Traffic({ plan }: { plan: DistrictTraffic }) {
     for (const batch of batches) batch.geometry.dispose()
   }, [batches])
   useLayoutEffect(() => () => material.dispose(), [material])
+  useLayoutEffect(() => registerMovingVehicleBodies(movingBodies), [movingBodies])
 
   useFrame(({ camera }, delta) => {
     if (runs.length) clock.current += Math.min(delta, 0.15)
@@ -59,6 +62,7 @@ export function Traffic({ plan }: { plan: DistrictTraffic }) {
     night.value = lights.value
     const { pose, sphere, frustum, view } = scratch
     frustum.setFromProjectionMatrix(view.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse))
+    movingBodies.length = 0
     for (const { kind, moving, parked, lamps } of batches) {
       const mesh = meshes.current.get(kind)
       if (!mesh) continue
@@ -78,7 +82,10 @@ export function Traffic({ plan }: { plan: DistrictTraffic }) {
       }
       for (const [i, p] of parked.entries()) write(p, i, false)
       for (const [i, { lane, v }] of moving.entries()) {
-        if (!v.waiting) write(lanePose(lane, v.at), i + parked.length, true)
+        if (v.waiting) continue
+        const vehiclePose = lanePose(lane, v.at)
+        movingBodies.push({ kind, pose: vehiclePose })
+        write(vehiclePose, i + parked.length, true)
       }
       mesh.count = n
       mesh.visible = n > 0
@@ -86,7 +93,7 @@ export function Traffic({ plan }: { plan: DistrictTraffic }) {
       lamps.needsUpdate = true
       if (mesh.instanceColor) mesh.instanceColor.needsUpdate = true
     }
-  })
+  }, -1)
   return (
     <group name="Traffic">
       {batches.map(({ kind, count, geometry }) => (

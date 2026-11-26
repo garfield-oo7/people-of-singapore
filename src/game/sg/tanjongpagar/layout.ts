@@ -523,6 +523,15 @@ export const PARK_TREES: Pt[] = [
 ].filter((p): p is Pt => curb(p[0], p[1]) > 0.5 && !TP_OSM.buildings.some(b => insidePoly(p[0], p[1], b.poly)))
 for (const [x, z] of PARK_TREES) box(x, z, 0.24, 0.24)
 
+// Street View shows low planted pockets behind the Craig Road pavement on the HDB side.
+export const CRAIG_VERGE = [
+  { x: -40.6, z: 21.7, hx: 1.42, hz: 0.95, height: 0.75 },
+  { x: -47.1, z: 20.2, hx: 1.7, hz: 0.97, height: 0.9 },
+  { x: -56.4, z: 18.9, hx: 1.2, hz: 0.92, height: 0.65 },
+  { x: -64.9, z: 17.7, hx: 1.6, hz: 1.0, height: 0.85 },
+]
+for (const { x, z, hx, hz, height } of CRAIG_VERGE) box(x, z, hx, hz, BASE + height)
+
 export const TP_SEATS: (Seat & { parkBench?: true })[] = [
   ...BBQ_TABLES.flatMap(([x, z]) => stoolsAround(x, z, GRILL_STOOLS)),
   ...STONE_TABLES.flatMap(([x, z]) => stoolsAround(x, z, STONE_STOOLS)),

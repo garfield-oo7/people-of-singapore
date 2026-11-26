@@ -6,20 +6,24 @@ import type { Pt, OsmBuilding } from '../osm'
 import { MB_OSM } from './osm.generated'
 import { ACCESS_WAYS, BRIDGE_WAYS, DECK_DEPTH, DRIVE_WAYS, driveDeckSections, driveHeight, ROAD_Y, roadGradePoints, SIGNAL_CROSSINGS } from './roadGrade'
 import { Sculpture, type V } from './sculpt'
+import { esplanadePodium, streetWalls } from './frontage'
 
 const towers = [116801004, 172307472, 172307471]
 const deck = 116800998
 const domes = [256163011, 256163012]
 const center = (ring: Pt[]): Pt => ring.reduce<Pt>((a, p) => [a[0] + p[0] / ring.length, a[1] + p[1] / ring.length], [0, 0])
 
-function dome(s: Sculpture, g: Geo, b: OsmBuilding) {
+const domeShell = new T.SphereGeometry(1, 16, 9, 0, Math.PI * 2, 0, Math.PI / 2)
+
+function dome(s: Sculpture, g: Geo, glow: Geo, b: OsmBuilding) {
   const poly = b.poly,
     [cx, cz] = center(poly)
   const xs = poly.map((p) => p[0]),
     zs = poly.map((p) => p[1])
   const rx = (Math.max(...xs) - Math.min(...xs)) * 0.49,
     rz = (Math.max(...zs) - Math.min(...zs)) * 0.49
-  s.oval([cx, 12, cz], [rx, 24, rz], MB.dome)
+  esplanadePodium(g, glow, b, [cx, cz])
+  s.add(domeShell, MB.dome, [cx, 12, cz], [rx, 24, rz])
   // Staggered triangular aluminium shades stand proud of the dark oval shell.
   for (let row = 0; row < 9; row++) {
     const phi = ((row + 0.48) * Math.PI) / 19,
@@ -41,10 +45,18 @@ function dome(s: Sculpture, g: Geo, b: OsmBuilding) {
   }
 }
 
-function lotus(g: Geo, s: Sculpture) {
+function lotus(g: Geo, plain: Geo, s: Sculpture) {
   const [cx, cz] = center(MB_OSM.buildings.find((b) => b.id === 261191086)!.poly)
-  s.add(new T.CylinderGeometry(17, 20, 6, 32), MB.podium, [cx, 3, cz])
-  s.oval([cx, 6, cz], [17, 8, 17], MB.podiumTop)
+  s.add(new T.CylinderGeometry(11, 11.5, 5.8, 12, 1, true), MB.kioskGlass, [cx, 2.9, cz])
+  s.add(new T.CylinderGeometry(14, 16, 2.6, 16), MB.podium, [cx, 6.9, cz])
+  for (let k = 0; k < 6; k++) {
+    const angle = k * Math.PI / 3
+    const crown: V = [cx + Math.cos(angle) * 14, 6.3, cz + Math.sin(angle) * 14]
+    for (const spread of [-0.24, 0.24]) {
+      const foot: V = [cx + Math.cos(angle + spread) * 16, 0, cz + Math.sin(angle + spread) * 16]
+      s.rod(foot, crown, 0.46, MB.podiumTop)
+    }
+  }
   for (let k = 0; k < 10; k++) {
     const angle = (k * Math.PI) / 5,
       high = 0.73 + 0.27 * Math.cos(angle + 1.7)
@@ -72,12 +84,6 @@ function lotus(g: Geo, s: Sculpture) {
             [Math.cos(angle), inner ? 1 : -1, Math.sin(angle)],
           )
         }
-        if (i === 6)
-          g.color(MB.petalRim).quad(point(t, v), point(t, w), point(t, w, true), point(t, v, true), [
-            Math.cos(angle),
-            0.1,
-            Math.sin(angle),
-          ])
         if (j === 0 || j === 5) {
           const edge = j === 0 ? v : w,
             side = j === 0 ? -1 : 1
@@ -88,6 +94,25 @@ function lotus(g: Geo, s: Sculpture) {
           ])
         }
       }
+    const outward: V = [Math.cos(angle), 0, Math.sin(angle)]
+    const recess = ([x, y, z]: V, lift: number): V => [
+      x - outward[0] * 0.35, y + lift, z - outward[2] * 0.35,
+    ]
+    for (let j = 0; j < 6; j++) {
+      const v = j / 3 - 1, w = (j + 1) / 3 - 1
+      const a = point(1, v), b = point(1, w), c = point(1, w, true), d = point(1, v, true)
+      if (k < 4 || k > 7 || j === 0 || j === 5) {
+        g.color(MB.petalRim).quad(a, b, c, d, outward)
+        continue
+      }
+      const lowA = recess(a, 0.22), lowB = recess(b, 0.22)
+      const highC = recess(c, -0.22), highD = recess(d, -0.22)
+      g.color(C.WALL_WHITE).quad(a, b, lowB, lowA, outward)
+      g.quad(highD, highC, c, d, outward)
+      if (j === 1) g.quad(a, lowA, highD, d, [-outward[2], 0, outward[0]])
+      if (j === 4) g.quad(lowB, b, c, highC, [outward[2], 0, -outward[0]])
+      plain.color(MB.dome).quad(lowA, lowB, highC, highD, outward)
+    }
   }
 }
 const stoneTrim = MB.trim
@@ -146,7 +171,7 @@ export function buildSkyline() {
     if (b.id >= 492119925 && b.id <= 492119974) continue // vertical slices of the observation wheel
     const [cx, cz] = center(b.poly)
     if (domes.includes(b.id)) {
-      dome(s, plain, b)
+      dome(s, plain, glow, b)
       continue
     }
     if (b.id >= 827847264 && b.id <= 827847308) {
@@ -235,7 +260,7 @@ export function buildSkyline() {
       continue
     }
     glass.color(b.height > 42 ? [MB.towerBlue, MB.towerGreen, MB.towerSilver][b.id % 3] : MB.lowWall)
-    walls(glass, b.poly, b.minHeight, () => b.height, { uv: (u, y) => [u / 108, y / 128] })
+    streetWalls(plain, glass, glow, b)
     roofs.color(b.height < 25 ? MB.lowRoof : MB.highRoof)
     cap(roofs, b.poly, b.height, true, undefined, b.holes)
     if (b.minHeight > 1) cap(roofs, b.poly, b.minHeight, false, undefined, b.holes)
@@ -262,7 +287,7 @@ export function buildSkyline() {
     s.add(crown, tree.id % 2 ? MB.foliageA : MB.foliageB, [tree.x, 6.2, tree.z], [width, 2.6, width])
     s.rod([tree.x, 0, tree.z], [tree.x, 5, tree.z], 0.37, MB.bark)
   }
-  lotus(petals, s)
+  lotus(petals, plain, s)
   helix(s)
   for (const r of MB_OSM.roads.filter((r) => r.name === 'The Helix' || r.name === 'Waterfront Promenade')) {
     glow.color(r.name === 'The Helix' ? MB.helixLight : MB.walkwayLight)

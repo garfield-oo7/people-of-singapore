@@ -61,9 +61,9 @@ export function Travel() {
       id = setTimeout(() => {
         setTravelStage(null)
         requestLook()
-        if (travel.then) setTimeout(() => goTo(travel.then!), 350)
+        if (travel.then) goTo(travel.then)
         else useGame.getState().showToast(`WELCOME TO ${districtInfo(travel.to).title}`, 'info')
-      }, REVEAL)
+      }, REVEAL + (travel.then ? 350 : 0))
     return () => clearTimeout(id)
   }, [travel, setTravelStage])
 

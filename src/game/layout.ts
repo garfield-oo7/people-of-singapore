@@ -2,7 +2,7 @@
 
 export const BASE = 0.15 // sidewalk / lot height
 
-export type AABB = { min: [number, number, number]; max: [number, number, number] }
+export type AABB = { min: [number, number, number]; max: [number, number, number]; movementOnly?: true }
 
 /** The portal ring's two side pillars block; walk through the middle. */
 export function portalColliders(px: number, pz: number, face: number): AABB[] {

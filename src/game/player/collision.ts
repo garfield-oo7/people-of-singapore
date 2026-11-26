@@ -5,6 +5,7 @@ import { active } from '../districts/active'
 // Each bucket includes a six-metre apron for the player radius and follow camera.
 const CELL_SIZE = 10
 const APRON = 6
+export const CAMERA_CLEARANCE = 0.35
 const buckets = new WeakMap<AABB[], Map<string, number[]>>()
 const empty: number[] = []
 export function nearbyColliderIds(boxes: AABB[], x: number, z: number) {
@@ -90,6 +91,7 @@ export function rayDistance(o: THREE.Vector3, d: THREE.Vector3, max: number) {
   }
   for (const id of ids) {
     const b = boxes[id]
+    if (b.movementOnly) continue
     let tmin = 0
     let tmax = best
     let hit = true
@@ -116,4 +118,16 @@ export function rayDistance(o: THREE.Vector3, d: THREE.Vector3, max: number) {
     if (hit && tmin > 0.05 && tmin < best) best = tmin
   }
   return best
+}
+
+/** Keep the smoothed follow camera on the player's side of the first wall. */
+export function constrainFollowCamera(anchor: THREE.Vector3, position: THREE.Vector3, direction: THREE.Vector3) {
+  direction.subVectors(position, anchor)
+  const length = direction.length()
+  if (length === 0) return
+  direction.multiplyScalar(1 / length)
+  const hit = rayDistance(anchor, direction, length + CAMERA_CLEARANCE)
+  if (hit < length + CAMERA_CLEARANCE) {
+    position.copy(anchor).addScaledVector(direction, Math.max(0, hit - CAMERA_CLEARANCE))
+  }
 }

@@ -3,7 +3,8 @@ import { join } from 'node:path'
 import ts from 'typescript'
 import { expect, it, vi } from 'vitest'
 import { tenantSign } from './shopSigns'
-import { occupants as bay } from './marinabay/shopUnits'
+import { esplanadeIdentity, esplanadeOccupants, occupants as bay } from './marinabay/shopUnits'
+import { MB } from './marinabay/palette'
 import { occupants as raffles } from './raffles/shopUnits'
 import { occupants as tp, marketOccupant } from './tanjongpagar/shopUnits'
 import { STOPS } from './tanjongpagar/layout'
@@ -46,10 +47,12 @@ it('allows literal sign text only for civic and transport plates', () => {
 
 it('fits the district tenants, market and civic plates in distinct atlas cells', () => {
   const specs: SgSign[] = []
-  for (const occupant of [...tp.values(), ...raffles.values(), ...bay.values(), marketOccupant]) {
+  for (const occupant of [...tp.values(), ...raffles.values(), ...bay.values(), ...esplanadeOccupants.values(), marketOccupant]) {
     const sign = tenantSign(occupant)
     if (sign) specs.push(sign)
   }
+  expect(esplanadeIdentity.name).toBe('Esplanade Theatres on the Bay')
+  if (esplanadeIdentity.name) specs.push({ en: esplanadeIdentity.name, bg: MB.signBacking, fg: MB.signText })
   // One separate cell per literal occurrence (including translations) is an upper bound
   // for civic plates. The two poles get their numbers from the stop data.
   const plate = (en: string): SgSign => ({ en, fg: '#fff', bg: '#000' })

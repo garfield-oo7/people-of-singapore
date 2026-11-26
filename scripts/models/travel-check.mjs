@@ -122,7 +122,7 @@ try {
     }
     await page.evaluate(([x, z]) => window.__dob.teleport(x + 1.5, z, 0), stop.portal)
     await page.locator('.prompt--portal').click()
-    await page.locator('.warp-row', { hasText: next.title }).click()
+    await page.locator('.warp-tile', { hasText: next.title }).click()
     await page.locator('.warp-overlay--card').waitFor()
   }
   assert.deepEqual(errors, [])

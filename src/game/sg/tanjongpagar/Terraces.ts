@@ -3,6 +3,7 @@ import { C } from '@/lib/palette'
 import { Geo } from '../build'
 import { SG } from '../palette'
 import { ARC, GF, BBQ_CORNER, type Frontage } from './layout'
+import { CRAIG_CORNER } from './overrides'
 
 // The upper bays and shop doors repeat along the photographed terraces. Paint each
 // shutter colour once into the atlas, then share it across the street meshes.
@@ -134,7 +135,8 @@ export function terrace(f: Frontage, faces: Geo, stone: Geo) {
   }
   const bays = Math.max(2, Math.round(width / 2.05))
   const storey = (f.eave - GF) / Math.max(1, f.b.levels - 1)
-  const arched = f.b.street === 'Duxton Road' || f.b.street === 'Tanjong Pagar Road' || f.b.levels > 2
+  const arched = f.b.id !== CRAIG_CORNER &&
+    (f.b.street === 'Duxton Road' || f.b.street === 'Tanjong Pagar Road' || f.b.levels > 2)
   faces.color(f.wall)
   for (let i = 0; i < bays; i++) {
     const a = (i * width) / bays,

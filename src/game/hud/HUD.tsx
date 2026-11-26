@@ -1,5 +1,7 @@
 'use client'
 
+import { freePointerLook } from '../device'
+
 import { useEffect } from 'react'
 import { useGame } from '../store'
 import { refreshDirectory } from '../people/directory'
@@ -13,6 +15,7 @@ import { Missions } from './Missions'
 import { useClock } from '../scene/time'
 import { clockText, phaseAt } from '../scene/daylight'
 import { Minimap } from '../map/Minimap'
+import { TravelHud } from './PortalPicker'
 
 function useFreshPeople() {
   useEffect(() => {
@@ -74,6 +77,7 @@ export function HUD() {
             </span>
           </button>
         </div>
+        <TravelHud />
         <div className="slant hud-weather" title="Time in Singapore">
           <span className="unslant">
             {phaseAt(hour) === 'night' ? '☾' : '☀'} {clockText(hour)}
@@ -101,6 +105,9 @@ export function HUD() {
           <Keycap k="M" /> MAP
         </div>
         <div className="hud-key">
+          <Keycap k="T" /> TRAVEL
+        </div>
+        <div className="hud-key">
           <Keycap k="ESC" wide /> PAUSE
         </div>
       </div>
@@ -116,7 +123,7 @@ export function HUD() {
 
       {!locked && !talking && (
         <div className="hud-hint slant">
-          <span className="unslant">CLICK TO LOOK AROUND</span>
+          <span className="unslant">{freePointerLook ? 'MOVE POINTER TO LOOK AROUND' : 'CLICK TO LOOK AROUND'}</span>
         </div>
       )}
     </div>

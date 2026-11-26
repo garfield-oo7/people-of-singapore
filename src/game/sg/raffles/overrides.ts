@@ -57,7 +57,8 @@ export const northeastSetbacks = new Set([580002798, 580002800, 580002797, 58000
 export const towerPartBase: Record<number, number | undefined> = { 580002800: 43 }
 
 // Local metre estimates from the photographed elevations and mapped parts.
-export const westPodium = { minFrontage: 65, parkSideX: -40, sailCentreZ: -13 } // R8
+// R8 and Wenhong Ni's October 2021 park sphere. The gable is near the central cross-path.
+export const westPodium = { minFrontage: 65, parkSideX: -40, sailCentreZ: -13, entryCentreZ: 3 }
 export const chevronCrownEastLimit = 40 // R13: radial louvres on the curved park-facing end
 export const republicGraniteTop = 67 // R11: approximate transition from granite to glass
 

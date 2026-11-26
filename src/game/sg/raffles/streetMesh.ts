@@ -231,19 +231,24 @@ export function addStreets(batch: Batch) {
     [-54, 57.8, -36, 59.3],
     [-95, -88, -27, -81],
   ]) {
-    const n = Math.ceil(Math.hypot(bx - ax, bz - az) / 2)
+    const runX = bx - ax, runZ = bz - az
+    const length = Math.hypot(runX, runZ)
+    const n = Math.ceil(length / 2)
+    const point = (t: number, offset: number): Pt => [
+      ax + runX * t - (runZ / length) * offset,
+      az + runZ * t + (runX / length) * offset,
+    ]
     for (let i = 0; i < n; i++) {
-      const t = (i + 0.5) / n,
-        x = ax + (bx - ax) * t,
-        z = az + (bz - az) * t
-      const along = Math.abs(bz - az) > Math.abs(bx - ax)
-      const bed: Pt[] = Array.from({ length: 6 }, (_, k) => [
-        x + (along ? 0.65 : 1.35) * Math.cos((k * Math.PI) / 3),
-        z + (along ? 1.35 : 0.65) * Math.sin((k * Math.PI) / 3),
-      ])
+      const start = i / n, mid = (i + 0.5) / n, end = (i + 1) / n
+      // Each cap meets the next at a shared edge, without overlapping top faces.
+      const bed = [
+        point(start, -0.38), point(mid, -0.65), point(end, -0.38),
+        point(end, 0.38), point(mid, 0.65), point(start, 0.38),
+      ]
       const leaf = color(i % 3 ? R.STREET_LEAF : R.PLANTER_GREEN)
       batch.cap(bed, 0.57, leaf)
       bed.forEach(([a, b], j) => {
+        if ((j === 2 && i < n - 1) || (j === 5 && i > 0)) return
         const [c, d] = bed[(j + 1) % bed.length]
         panel(batch, [c, 0.14, d], [a, 0.14, b], [a, 0.57, b], [c, 0.57, d], leaf)
       })

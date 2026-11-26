@@ -21,12 +21,13 @@ import { trellisTexture } from './Oasia'
 import { blockAtlas } from './Blocks'
 import { terraceAtlas } from './Terraces'
 import { buildCity } from './city'
+import { pinnacleTexture } from './Pinnacle'
 import { occupants, marketOccupant } from './shopUnits'
 import { tenantSign } from '../shopSigns'
 import { Mural } from './Mural'
 import { TP_OSM } from './osm.generated'
 import { ARC, TP_SEATS, PARK_TREES, streetRect, GF, HEROES, BANQUETTES, CORNER_GABLE, DINING_DEPTH, BBQ_TABLES, BBQ_CORNER, MRT_SIGN, PALMS, PARKED, TERRACE_CARS, PODIUM_PIERS, STONE_TABLES, STOPS, stopPose, inWindow, TP_PORTAL, UF, VOID_COLUMNS, VOID_CORE, VOID_H, ZEBRAS, curb, kerbsAt, type Frontage } from './layout'
-import { HeritageShelter, ModernistFront, ParkedCar, ParkTree, StopPole, StreetPalm } from './Street'
+import { CraigVergeShrubs, HeritageShelter, ModernistFront, ParkedCar, ParkTree, StopPole, StreetPalm } from './Street'
 import { CRAIG_CORNER, MODERNIST, SPAWN_SHOP } from './overrides'
 import { DebugCam } from '../DebugCam'
 import { SG } from '../palette'
@@ -71,6 +72,7 @@ function useCityMaterials() {
     const painted = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.85 })
     applyGroundGrade(painted)
     const towers = new THREE.MeshStandardMaterial({ vertexColors: true, map: towerTex(false), emissive: SG.EMISSIVE_BASE, emissiveMap: towerTex(true), emissiveIntensity: 0, roughness: 0.8 })
+    const pinnacle = new THREE.MeshStandardMaterial({ vertexColors: true, map: pinnacleTexture(false), emissive: SG.EMISSIVE_BASE, emissiveMap: pinnacleTexture(true), emissiveIntensity: 0, roughness: 0.85 })
     const fronts = new THREE.MeshStandardMaterial({ vertexColors: true, map: facadeTex(), roughness: 0.85 })
     const roofs = new THREE.MeshStandardMaterial({ map: roofTileTex(), color: SG.ROOF_TINT, roughness: 0.8 })
     const flats = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.9 })
@@ -83,7 +85,7 @@ function useCityMaterials() {
     const terraces = new THREE.MeshStandardMaterial({ vertexColors: true, map: terraceAtlas(), emissive: SG.EMISSIVE_BASE, emissiveMap: terraceAtlas(true), emissiveIntensity: 0, roughness: 0.85 })
     const blocks = new THREE.MeshStandardMaterial({ map: blockAtlas(), emissive: SG.EMISSIVE_BASE, emissiveMap: blockAtlas(true), emissiveIntensity: 0, roughness: 0.78 })
     const trellis = new THREE.MeshStandardMaterial({ map: trellisTexture(), alphaTest: 0.18, side: THREE.DoubleSide, roughness: 0.85 })
-    return { trellis, blocks, terraces, grass, painted, towers, fronts, roofs, flats, plain, paint, pavers, asphalt, outer }
+    return { trellis, blocks, terraces, grass, painted, towers, pinnacle, fronts, roofs, flats, plain, paint, pavers, asphalt, outer }
   }, [])
 }
 
@@ -233,11 +235,6 @@ function CraigCorner({ f }: { f: Frontage }) {
       <Box s={[f.width - 1.4, 2.3, 0.08]} p={[f.width / 2, 1.36, -ARC + 0.12]} c={UI.INK_SOFT} />
       {[0.28, f.width - 0.28].map(x =>
         <Box key={x} s={[0.52, GF - 0.5, 0.52]} p={[x, (GF - 0.5) / 2, -0.28]} c={C.WALL_MINT} />)}
-      <group position={[0, GF - 0.16, 0.44]} rotation={[0.23, 0, 0]}>
-        <Box s={[f.width, 0.13, 1.06]} p={[f.width / 2, 0, 0]} c={C.RAIL_GREEN} />
-        {Array.from({ length: Math.floor(f.width / 0.22) }, (_, i) =>
-          <Cyl key={i} rt={0.075} h={1.08} p={[(i + 0.5) * 0.22, 0.05, 0]} r={[Math.PI / 2, 0, 0]} c={C.RAIL_GREEN} seg={6} />)}
-      </group>
     </group>
   </>
 }
@@ -298,6 +295,7 @@ export function TanjongPagarWorld() {
       <mesh geometry={city.terraces} material={m.terraces} receiveShadow />
       <mesh geometry={city.fronts} material={m.fronts} receiveShadow />
       <mesh geometry={city.towers} material={m.towers} intersectsFrustum={towerCulling} castShadow receiveShadow />
+      <mesh name="Pinnacle@Duxton towers" geometry={city.pinnacle} material={m.pinnacle} />
       <mesh geometry={city.flats} material={m.flats} receiveShadow />
       {city.arcades.map(({ fronts, centre, facade, trim }) => (
         <ArcadeDetail key={fronts[0].b.id} centre={centre} near={
@@ -306,6 +304,17 @@ export function TanjongPagarWorld() {
               {fronts.map(f => (
                 <group key={f.b.id} position={[f.o[0],0,f.o[1]]} rotation={[0,f.yaw,0]}>
                   <ShophouseFacade s={specs.get(f)!} />
+                  {f.b.id === CRAIG_CORNER && (
+                    <group position={[f.width / 2, GF + 0.41, 0.08]}>
+                      <Box s={[f.width / 7.2 + 0.22, 0.37, 0.15]} c={f.trim} />
+                      {[-1, 1].map(side => <Box
+                        key={side}
+                        s={[f.width / 14.4 - 0.03, 0.3, 0.06]}
+                        p={[side * f.width / 28.8, 0, 0.07]}
+                        c={f.shutter}
+                      />)}
+                    </group>
+                  )}
                 </group>
               ))}
             </LiteKit.Provider>
@@ -355,6 +364,7 @@ export function TanjongPagarWorld() {
           {marketSign && <SignBoard spec={marketSign} w={9.5} h={1} p={[-23.48,5.55,101.88]} r={[0,1.452,0]} frame={null}/>}
           <VoidDeck />
           <Plaza />
+          <CraigVergeShrubs />
           {PARK_TREES.map(([x,z], i) => <group key={x} position={[x,BASE,z]} scale={0.86+i%3*0.12}><ParkTree seed={i%4} /></group>)}
           {TP_SEATS.filter(s => s.parkBench).map(bench =>
             <group key={bench.z} position={[bench.x, BASE, bench.z]} rotation={[0, bench.yaw, 0]}>
@@ -381,6 +391,7 @@ export function TanjongPagarWorld() {
       <NightLights />
       <SignGlow />
       <TowerNight m={m.towers} />
+      <TowerNight m={m.pinnacle} />
       <TowerNight m={m.terraces} />
       <TowerNight m={m.blocks} />
       <Portal pose={TP_PORTAL} />

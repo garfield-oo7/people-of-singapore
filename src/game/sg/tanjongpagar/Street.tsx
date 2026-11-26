@@ -1,11 +1,12 @@
 import { useMemo } from 'react'
 import { canopyGeo } from '../../geometry'
+import { BASE } from '../../layout'
 import { leafMat, mat, roomGlassMat } from '../../materials'
 import { Geo } from '../build'
 import { C } from '@/lib/palette'
 import { Box, Cyl } from '../../world/kit'
 import { SignBoard, TileFloor } from '../kit'
-import { ARC, GF, type Frontage } from './layout'
+import { ARC, CRAIG_VERGE, GF, type Frontage } from './layout'
 
 export function StopPole({ code }: { code: string }) {
   return (
@@ -219,4 +220,14 @@ export function ParkTree({seed}: {seed:number}) {
     {[-1,1].map(s=><Cyl key={s} rt={0.1} rb={0.17} h={2.9} p={[s*.75,4.5,0]} r={[0,0,-s*.65]} c={C.TRUNK} seg={7}/>)}
     <mesh geometry={crown} material={leafMat()} receiveShadow />
   </>
+}
+
+export function CraigVergeShrubs() {
+  const foliage = useMemo(() => CRAIG_VERGE.map((_, i) => canopyGeo(
+    [[-0.49, 0.21, -0.05, 0.37], [-0.1, 0.31, 0.19, 0.47], [0.39, 0.23, -0.15, 0.46], [0.21, 0.13, 0.35, 0.35]],
+    { seed: 5900 + i, deep: C.LEAF_DEEP, mid: C.LEAF_MID, light: C.LEAF_LIGHT, detail: 1, flat: 0.85 },
+  )), [])
+  return CRAIG_VERGE.map(({ x, z, hx, hz, height }, i) =>
+    <mesh key={x} geometry={foliage[i]} material={leafMat()} position={[x, BASE + 0.035, z]} scale={[hx, height, hz]} receiveShadow />,
+  )
 }

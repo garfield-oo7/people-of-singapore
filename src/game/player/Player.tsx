@@ -9,7 +9,7 @@ import { active, walkRectOf } from '../districts/active'
 import { useGame } from '../store'
 import { Avatar, type AvatarState } from '../characters/Avatar'
 import { camRef, installInput, keys, look, stick } from './input'
-import { rayDistance, resolveCircle } from './collision'
+import { CAMERA_CLEARANCE, constrainFollowCamera, rayDistance, resolveCircle } from './collision'
 import { bodies, player, resolveBodies } from '../people/bodies'
 import { routeTo } from '../nav'
 import { FLY, HOLD, REPATH, legEnd, nextStage, type Trip } from '../travel/trip'
@@ -24,6 +24,7 @@ import { footstep } from '../audio/footsteps'
 import { isMapOpen } from '../map/state'
 import { isSeated, isSitting, leaveSeat, sitStep, useSit, type SitFrame } from '../sit/me'
 import { perfHooks } from '../device'
+import { resolveMovingVehicles } from '../traffic/collision'
 
 const RADIUS = 0.38
 /** Set through window.__dob.camOverride (perfHooks only). */
@@ -160,6 +161,7 @@ export function Player() {
       right: new THREE.Vector3(),
       wish: new THREE.Vector3(),
       target: new THREE.Vector3(),
+      anchor: new THREE.Vector3(),
       head: new THREE.Vector3(),
       dir: new THREE.Vector3(),
       goal: new THREE.Vector3(),
@@ -328,6 +330,7 @@ export function Player() {
     } else {
       s.pos.addScaledVector(s.vel, dt)
       resolveBodies(s.pos, RADIUS)
+      resolveMovingVehicles(s.pos, RADIUS)
       resolveCircle(s.pos, RADIUS)
     }
     const w = walkRectOf(active.def)
@@ -449,16 +452,18 @@ export function Player() {
       const pitch = Math.max(-0.2, look.pitch)
       // seated, the camera settles down to your head on the seat
       const headY = seat ? THREE.MathUtils.lerp(1.5, seat.h + 0.85, seat.k) : 1.5
-      v.head.set(s.pos.x, s.pos.y + headY, s.pos.z).addScaledVector(v.right, 0.55)
+      v.anchor.set(s.pos.x, s.pos.y + headY, s.pos.z)
+      v.head.copy(v.anchor).addScaledVector(v.right, 0.55)
       v.dir.set(Math.sin(yaw) * Math.cos(pitch), Math.sin(pitch), Math.cos(yaw) * Math.cos(pitch))
       const want = running && speed > 4 ? 4.6 : 3.9
       // Walking stops at WALK_RECT. The camera can orbit a shoulder beyond it until a wall intervenes.
       const hit = rayDistance(v.head, v.dir, want + 0.4)
-      const dist = Math.max(0.9, Math.min(want, hit - 0.35))
+      const dist = Math.max(0.9, Math.min(want, hit - CAMERA_CLEARANCE))
       v.goal.copy(v.head).addScaledVector(v.dir, dist)
       v.goal.y = Math.max(v.goal.y, s.pos.y + 0.4)
       v.head.y += dist * Math.tan(pitch - look.pitch)
       s.camPos.lerp(v.goal, 1 - Math.exp(-rate * dt))
+      constrainFollowCamera(v.anchor, s.camPos, v.dir)
       s.lookAt.lerp(v.head, 1 - Math.exp(-Math.max(rate, 6) * 1.4 * dt))
       camera.fov = damp(camera.fov, running && speed > 4 ? 60 : 56, 4, dt)
       camera.updateProjectionMatrix()

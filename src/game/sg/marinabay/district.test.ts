@@ -1,5 +1,6 @@
 import { readFileSync } from 'node:fs'
 import { describe, expect, it, vi } from 'vitest'
+import { Vector3 } from 'three'
 
 vi.mock('@shared/net/config', () => import('../../../../shared/net/config'))
 import { active, getDistrict } from '../../districts/active'
@@ -9,7 +10,9 @@ import { WALK_RECT } from '../../../../shared/net/config'
 import { mbTraffic } from './traffic'
 import { MB_OSM } from './osm.generated'
 import { approach, findPath, NAV_CELL, reachable } from '../../nav'
-import { FOUNTAIN, isWater, nearShore } from './layout'
+import { FOUNTAIN, isWater, nearShore, plazaHeight } from './layout'
+import { fullertonFrontages } from './frontageLayout'
+import { resolveCircle } from '../../player/collision'
 import { contours, insidePoly, islands, ringArea } from '../field'
 import { parkedColliders, VEHICLES } from '../../traffic/simulation'
 import { BRIDGE_WAYS, DECK_DEPTH, DRIVE_WAYS, driveDeckSections } from './roadGrade'
@@ -29,10 +32,10 @@ describe('Merlion Park', () => {
     expect(mbTraffic.movingEnabled).toBe(false)
     const [south, north] = mbTraffic.routes.map(({ lane }) => lane)
     const rect = WALK_RECT.marinabay
-    expect(lanePose(south, 0)).toMatchObject({ z: rect.minZ, y: 4 })
-    expect(lanePose(south, south.length).z).toBeCloseTo(rect.maxZ)
+    expect(lanePose(south, 0)).toMatchObject({ z: -95, y: 4 })
+    expect(lanePose(south, south.length).z).toBeCloseTo(190)
     expect(lanePose(north, 0).x).toBeCloseTo(rect.minX)
-    expect(lanePose(north, north.length)).toMatchObject({ z: rect.minZ, y: 4 })
+    expect(lanePose(north, north.length)).toMatchObject({ z: -95, y: 4 })
     expect(south.crossings.map(({ id }) => id)).toEqual([2466494350])
     expect(north.crossings.map(({ id }) => id)).toEqual([5136107116])
     for (const { x, z } of mbTraffic.parked) {
@@ -112,6 +115,27 @@ describe('Merlion Park', () => {
     expect(isWater(-6, -32)).toBe(false)
     expect(blocked(-6.1, -32.2)).toBe(false)
   })
+  it('collides at the rotated kiosk end and leaves no floating sidewalk past the deck', () => {
+    expect(blocked(6.51, 36.5)).toBe(true)
+    expect(plazaHeight(-21.38, -109)).toBe(0)
+  })
+  it('lets the player climb the recessed Fullerton terrace and stops at the shopfront', () => {
+    active.def = district
+    const edge = fullertonFrontages[0]
+    const along = edge.length * 1.5 / edge.bayCount
+    const [x, z] = edge.at(along, 0.75)
+    const player = new Vector3(x, 0, z)
+    for (let i = 0; i < 32; i++) {
+      player.x -= 0.1 * Math.sin(edge.yaw)
+      player.z -= 0.1 * Math.cos(edge.yaw)
+      resolveCircle(player, 0.38)
+      player.y = plazaHeight(player.x, player.z)
+    }
+    const [glassX, glassZ] = edge.at(along, -1.45)
+    expect(player.y).toBeCloseTo(0.54)
+    expect(Math.hypot(player.x - glassX, player.z - glassZ)).toBeLessThan(0.7)
+    expect(Math.hypot(player.x - glassX, player.z - glassZ)).toBeGreaterThan(0.15)
+  })
   it('lets a visitor stand up from every waterfront seat and reach the fountain', () => {
     active.def = district
     for (const place of district.seats!.flatMap(placesOn)) {
@@ -130,6 +154,21 @@ describe('Merlion Park', () => {
     }
     expect(reachable('marinabay', -38, -60)).toBe(false)
     expect(isWater(-38, -60)).toBe(true)
+  })
+  it('lets a visitor reach the far Jubilee Bridge landing from Merlion Park', () => {
+    active.def = district
+    for (const [x, z] of [[-13.49, -86.78], [3.98, -179.58], [43.7, -244.15], [58.08, -244.45], [102.41, -232.01], [-56.01, 197.78]]) {
+      expect(approach('marinabay', x, z)).toEqual([x, z])
+      expect(findPath(district.spawn.x, district.spawn.z, x, z)).not.toBeNull()
+    }
+  })
+  it('raises the walkable Jubilee deck between its low landings', () => {
+    const entry = plazaHeight(-3.6, -18)
+    const crest = plazaHeight(-11.9, -126)
+    const exit = plazaHeight(42.7, -243)
+    expect(entry).toBeLessThan(0.2)
+    expect(crest).toBeGreaterThan(3)
+    expect(exit).toBeLessThan(0.2)
   })
   it('has clear paths from the arrival to the portal and every resident slot', () => {
     active.def = district

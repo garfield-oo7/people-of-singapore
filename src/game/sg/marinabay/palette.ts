@@ -21,6 +21,7 @@ export const MB = {
   inlay: '#D8C8AC',
   inlayDark: '#988F7F',
   bridgePaving: '#E3DCCC',
+  bridgeLamp: '#FFDA94',
   plinthRiser: '#46494A',
   plinthEdge: '#5D5F5F',
   arcLight: '#BAA689',

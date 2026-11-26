@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest'
-import { Vector3 } from 'three'
+import { Mesh, MeshBasicMaterial, Raycaster, Vector3 } from 'three'
 
 // this repo's vitest has no path aliases; point them at the real modules
 vi.mock('@/lib/palette', () => import('../../../lib/palette'))
@@ -13,10 +13,13 @@ import { spawnTraffic, STEP, stepTraffic, VEHICLES } from '../../traffic/simulat
 import { tpTraffic } from './traffic'
 import { WALK_RECT } from '../../../../shared/net/config'
 import { TP_OSM } from './osm.generated'
+import type { Pt } from '../osm'
+import { Geo } from '../build'
 import { insidePoly } from '../field'
+import { buildPinnacle } from './Pinnacle'
 import { occupants, marketOccupant } from './shopUnits'
 import { TP_ID } from '.'
-import { HEROES, PARKED, TERRACE_CARS, BANQUETTES, DINING_DEPTH, BBQ_CORNER, SHOPHOUSES, STOPS, TP_SEATS, behind, curb, inWindow, stopPose } from './layout'
+import { CRAIG_VERGE, HEROES, PARKED, TERRACE_CARS, BANQUETTES, DINING_DEPTH, BBQ_CORNER, SHOPHOUSES, STOPS, TP_SEATS, behind, curb, inWindow, stopPose } from './layout'
 
 const parkBenches = TP_SEATS.filter(s => s.parkBench)
 const tp = getDistrict(TP_ID)
@@ -36,6 +39,49 @@ describe('Tanjong Pagar', () => {
   it('builds its shophouse rows from the map', () => {
     expect(SHOPHOUSES.length).toBeGreaterThan(300)
     expect(HEROES.length).toBeGreaterThan(30)
+  })
+
+  it('renders a continuous deck between each adjacent pair of Pinnacle towers at both levels', () => {
+    const flats = new Geo()
+    buildPinnacle(new Geo(), flats)
+    const geometry = flats.build()
+    const material = new MeshBasicMaterial()
+    const mesh = new Mesh(geometry, material)
+    const straightRuns: [from: string, to: string, a: Pt, b: Pt][] = [
+      ['1A', '1B', [-283.9, -29.6], [-256.5, -30.6]],
+      ['1B', '1C', [-232.1, -12], [-223, 4.5]],
+      ['1C', '1D', [-208, 30.9], [-215.4, 70.8]],
+      ['1D', '1E', [-242.4, 85.6], [-258.6, 98.2]],
+      ['1E', '1F', [-271.6, 126.4], [-259.1, 165.5]],
+      ['1F', '1G', [-248.9, 194.8], [-246.3, 212.5]],
+    ]
+    const check = new Raycaster(new Vector3(), new Vector3(0, -1, 0), 0, 0.11)
+    try {
+      for (const [from, to, [ax, az], [bx, bz]] of straightRuns) {
+        const a = TP_OSM.buildings.find(b => b.street === 'Cantonment Road' && b.no === from)
+        const b = TP_OSM.buildings.find(b => b.street === 'Cantonment Road' && b.no === to)
+        if (!a || !b) throw new Error(`Expected mapped towers ${from} and ${to}`)
+        const length = Math.hypot(bx - ax, bz - az)
+        const dx = (bx - ax) / length, dz = (bz - az) / length
+        const samples = Math.ceil(length / 1.5)
+        const label = `${from} to ${to}`
+        for (const across of [-2.8, 0, 2.8]) {
+          const x = dz * across, z = -dx * across
+          expect(insidePoly(ax + x, az + z, a.poly), label).toBe(true)
+          expect(insidePoly(bx + x, bz + z, b.poly), label).toBe(true)
+          for (let sample = 1; sample < samples; sample++) {
+            const t = sample / samples
+            for (const top of [79, 150.35]) {
+              check.ray.origin.set(ax + (bx - ax) * t + x, top + 0.08, az + (bz - az) * t + z)
+              expect(check.intersectObject(mesh), `${label} at ${top} m, sample ${sample}`).not.toHaveLength(0)
+            }
+          }
+        }
+      }
+    } finally {
+      geometry.dispose()
+      material.dispose()
+    }
   })
 
   it('puts the narrow front of 101 on Tanjong Pagar Road and keeps the barbecue restaurant open to Craig Road', () => {
@@ -190,6 +236,17 @@ describe('Tanjong Pagar', () => {
     const [ax, az] = at(f.width / 2, 1.0)
     expect(blocked(ax, az)).toBe(false)
     expect(tp.surface(ax, az)).toBe('kota')
+  })
+
+  it('leaves a clear strip of pavement between the Craig Road kerb and the planting', () => {
+    for (const { x, z, hx, hz } of CRAIG_VERGE) {
+      expect(blocked(x, z)).toBe(true)
+      for (const dx of [-hx, 0, hx]) {
+        const pavementZ = z - hz - 1.05
+        expect(curb(x + dx, pavementZ)).toBeGreaterThan(0)
+        expect(blocked(x + dx, pavementZ)).toBe(false)
+      }
+    }
   })
 
   it('can walk from the spawn to every hangout spot', () => {

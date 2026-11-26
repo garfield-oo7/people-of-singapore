@@ -4,6 +4,7 @@ import * as THREE from 'three'
 import { useMemo, useEffect } from 'react'
 import { lights } from '../../materials'
 import type { OsmBuilding, Pt } from '../osm'
+import { SG } from '../palette'
 import { RAFFLES_OSM } from './osm.generated'
 import { buildings, foot, lobbyOutline, pavilionIds, porticoColumns } from './layout'
 import { streetLamps } from './streets'
@@ -57,10 +58,13 @@ function curtainWall() {
           diffuseColor.rgb *= mix(1., .36, night);
           lit=smoothstep(.40,.49,stack)*pane*mix(.12,.84,stack);
           if(abs(skin-6.)<.25) {
-            // Transoms and sky reflections across the mall's green glass sail.
-            float seam=smoothstep(.014,.034,min(cell.x,1.-cell.x))*smoothstep(.018,.04,min(cell.y,1.-cell.y));
-            diffuseColor.rgb=mix(vColor.rgb*1.75,vColor.rgb*(.85+.25*reflection),seam);
-            lit=.05;
+            vec2 seam=min(cell,1.-cell);
+            float mullion=smoothstep(.012-aa.x,.02+aa.x,seam.x);
+            float transom=smoothstep(.022-aa.y,.05+aa.y,seam.y);
+            vec3 paneColor=vColor.rgb*(.76+.39*reflection+.17*stack);
+            vec3 frameColor=mix(vec3(.40,.46,.47),vColor.rgb*1.35,transom);
+            diffuseColor.rgb=mix(frameColor,paneColor,mullion*transom)*mix(1.,.42,night);
+            lit=.13*stack*mullion*transom;
           }
           if(abs(skin-4.)<.25) {
             float shutter=smoothstep(.16,.2,min(cell.x,1.-cell.x))*smoothstep(.15,.21,min(cell.y,1.-cell.y));
@@ -270,45 +274,95 @@ function makeCity() {
         const [x, z] = ring[i],
           [ex, ez] = ring[(i + 1) % ring.length]
         if (Math.abs(ez - z) < westPodium.minFrontage || x < westPodium.parkSideX || ex < westPodium.parkSideX) continue
-        const at = (t: number, y: number, out: number) => [x + (ex - x) * t + out, y, z + (ez - z) * t]
-        const shop = new THREE.Color(R.SEA_GLASS)
-        const front = [at(0, 0, 0.08), at(1, 0, 0.08), at(1, 3.9, 0.08), at(0, 3.9, 0.08)]
-        batch.tri(front[0], front[1], front[2], shop, [0, 0, 28, 0, 28, 1])
-        batch.tri(front[0], front[2], front[3], shop, [0, 0, 28, 1, 0, 1])
-        const green = new THREE.Color(R.PODIUM_GLASS)
-        // R8 shows one bay of the long podium: vertical glazing in a silver V frame.
-        // Locate it towards T1 at the north end of the park frontage.
-        const center = (westPodium.sailCentreZ - z) / (ez - z)
-        const span = 15 / Math.abs(ez - z)
-        const left = at(center - span, 23, 0.14),
-          tip = at(center, 4.4, 0.14),
-          right = at(center + span, 23, 0.14)
+        const length = Math.hypot(ex - x, ez - z)
+        const ux = (ex - x) / length, uz = (ez - z) / length
+        const at = (u: number, y: number, out: number) => [x + ux * u - uz * out, y, z + uz * u + ux * out]
+        const fromZ = (localZ: number) => (localZ - z) / uz
+        const face = (l: number, r: number, lo: number, hi: number, out: number, paint: THREE.Color, glazing = false) => {
+          const a = at(l, lo, out), b = at(r, lo, out), c = at(r, hi, out), d = at(l, hi, out)
+          batch.tri(a, b, c, paint, glazing ? [l / 2.2, lo / 1.8, r / 2.2, lo / 1.8, r / 2.2, hi / 1.8] : undefined)
+          batch.tri(a, c, d, paint, glazing ? [l / 2.2, lo / 1.8, r / 2.2, hi / 1.8, l / 2.2, hi / 1.8] : undefined)
+        }
+        const canopyBottom = 4.1, canopyTop = 4.42
+        const recess = new THREE.Color(SG.ONE_RAFFLES_SHOP_RECESS)
+        const silver = new THREE.Color(R.PAVILION_CORNICE)
+        const lobbyGlass = new THREE.Color(SG.ONE_RAFFLES_PODIUM_GLASS)
+        const cladding = new THREE.Color(SG.ONE_RAFFLES_CANOPY_TRIM)
+        const northStart = length - 13
+        const entry = fromZ(westPodium.entryCentreZ)
+        const entryLeft = entry - 4.8, entryRight = entry + 4.8
+
+        face(0, length, 0, canopyTop, 0.035, recess)
         batch.skin = 6
-        batch.tri(left, tip, right, green, [0, 6, 5, 0, 10, 6])
-        batch.tri(right, tip, left, green, [10, 6, 5, 0, 0, 6])
+        face(0, entryLeft, 0.28, canopyBottom, 0.12, lobbyGlass, true)
+        face(entryRight, northStart, 0.28, canopyBottom, 0.12, lobbyGlass, true)
+        face(northStart, length, 0.16, canopyBottom, 0.06, new THREE.Color(R.SEA_GLASS), true)
+        face(entryLeft, entryRight, 0.16, 3.6, 0.06, new THREE.Color(SG.ONE_RAFFLES_ENTRY_GLASS), true)
+        face(0, length, canopyTop, wallTop, 0.045, lobbyGlass, true)
+        // Keep the transom grid aligned across the glass V.
+        const center = fromZ(westPodium.sailCentreZ)
+        const span = 15, sailTop = 23, sailTip = 4.55, sailTrim = 0.37
+        const sailLeft = Math.max(sailTrim / 2, center - span)
+        const sailRight = Math.min(length - sailTrim / 2, center + span)
+        const left = at(sailLeft, sailTop, 0.08)
+        const tip = at(center, sailTip, 0.08)
+        const right = at(sailRight, sailTop, 0.08)
+        batch.tri(left, tip, right, new THREE.Color(R.PODIUM_GLASS), [
+          sailLeft / 2.2, sailTop / 1.8, center / 2.2, sailTip / 1.8, sailRight / 2.2, sailTop / 1.8,
+        ])
         batch.skin = 0
-        for (const side of [-1, 1]) {
-          const a = at(center + side * span, 23, 0.21),
-            b = at(center, 4.4, 0.21)
-          const c = at(center + side * 0.0035, 4.4, 0.21),
-            d = at(center + side * (span + 0.0035), 23, 0.21)
-          for (const [v1, v2, v3] of [
-            [a, b, c],
-            [a, c, d],
-          ]) {
-            batch.tri(v1, v2, v3, trim)
-            batch.tri(v3, v2, v1, trim)
+        face(entry - 2.1, entry + 2.1, 3.12, 3.23, 0.075, cladding)
+        for (const offset of [-2.1, 0, 2.1]) {
+          face(entry + offset - 0.06, entry + offset + 0.06, 0.16, 3.23, 0.075, cladding)
+        }
+        const diagonal = (a: number, ay: number, b: number, by: number, width: number, depth: number, paint: THREE.Color) => {
+          const v0 = at(a - width / 2, ay, depth), v1 = at(a + width / 2, ay, depth)
+          const v2 = at(b - width / 2, by, depth), v3 = at(b + width / 2, by, depth)
+          batch.tri(v0, v1, v3, paint)
+          batch.tri(v0, v3, v2, paint)
+        }
+        diagonal(center, sailTip, sailLeft, sailTop, sailTrim, 0.11, silver)
+        diagonal(center, sailTip, sailRight, sailTop, sailTrim, 0.11, silver)
+        face(sailLeft, sailRight, sailTop - 0.11, sailTop + 0.11, 0.11, silver)
+
+        const along = (u: number, out: number): Pt => [x + ux * u - uz * out, z + uz * u + ux * out]
+        const northDepth = 3.7, canopyDepth = 2.5
+        const awning: Pt[] = [
+          along(0, 0), along(0, canopyDepth), along(northStart, canopyDepth),
+          along(northStart, northDepth), along(length, northDepth), along(length, 0),
+        ]
+        batch.cap(awning, canopyTop, cladding)
+        batch.cap(awning, canopyBottom, cladding, 'down')
+        band(awning, awning, canopyBottom, canopyTop, cladding)
+        const panel = new THREE.Color(SG.ONE_RAFFLES_SOFFIT_PANEL)
+        batch.skin = 8
+        for (let column = 0; column < 12; column++) {
+          const l = northStart + (column * 13) / 12, r = l + 13 / 12
+          for (let row = 0; row < 3; row++) {
+            const inner = (row * northDepth) / 3, outer = ((row + 1) * northDepth) / 3
+            batch.cap([along(l + 0.045, inner + 0.045), along(l + 0.045, outer - 0.045),
+              along(r - 0.045, outer - 0.045), along(r - 0.045, inner + 0.045)], canopyBottom - 0.025, panel, 'down')
           }
         }
-        const awning: Pt[] = [
-          [x, z],
-          [ex, ez],
-          [ex + 2.5, ez],
-          [x + 2.5, z],
-        ]
-        batch.cap(awning, 4.2, trim)
-        batch.cap(awning, 3.9, trim, 'down')
-        band(awning, awning, 3.9, 4.2, trim)
+        batch.skin = 0
+
+        const gableY = canopyBottom + 0.04, apexY = 10.1, gableOut = canopyDepth + 0.18
+        const gable = new THREE.Color(SG.ONE_RAFFLES_ENTRY_GABLE)
+        const a = at(entryLeft, gableY, gableOut), b = at(entryRight, gableY, gableOut), peak = at(entry, apexY, gableOut)
+        batch.tri(a, b, peak, gable)
+        const courseJoint = gable.clone().multiplyScalar(0.67)
+        for (let y = gableY + 0.28; y < apexY - 0.2; y += 0.28) {
+          const halfWidth = (entryRight - entry) * (apexY - y - 0.04) / (apexY - gableY)
+          face(entry - halfWidth, entry + halfWidth, y, y + 0.04, gableOut + 0.012, courseJoint)
+        }
+        const back = at(entry, apexY, 0.05)
+        batch.tri(a, peak, back, cladding)
+        batch.tri(a, back, at(entryLeft, gableY, 0.05), cladding)
+        batch.tri(b, back, peak, cladding)
+        batch.tri(b, at(entryRight, gableY, 0.05), back, cladding)
+        diagonal(entryLeft, gableY, entry, apexY, 0.25, gableOut + 0.025, silver)
+        diagonal(entryRight, gableY, entry, apexY, 0.25, gableOut + 0.025, silver)
+        face(entryLeft, entryRight, gableY - 0.14, gableY, gableOut + 0.025, silver)
       }
     }
     addFrontage(batch, b, ring)

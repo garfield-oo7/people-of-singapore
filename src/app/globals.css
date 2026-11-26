@@ -2674,18 +2674,6 @@ textarea {
   box-shadow: inset 0 0 0 3px rgba(255, 246, 229, 0.6);
 }
 
-.warp-list {
-  gap: 8px;
-}
-
-.warp-row {
-  padding: 16px 16px 16px 18px;
-}
-
-.warp-row .find-name {
-  font-size: 28px;
-}
-
 /* Chinese inside a line of display type (the display face has no CJK glyphs) */
 .zh {
   font-family: var(--font-zh), sans-serif;
@@ -2700,18 +2688,297 @@ textarea {
   color: rgba(255, 246, 229, 0.55);
 }
 
-.warp-row--off {
-  opacity: 0.5;
-  cursor: var(--cur-no);
-  border-left-color: rgba(255, 246, 229, 0.2);
+
+/* HUD: TRAVEL [T] under FIND SOMEONE. Ink with a saffron edge and the portal ring, so it reads as its own action */
+.hud-travel {
+  background: var(--ink);
+  color: var(--cream);
+  box-shadow:
+    inset 0 0 0 2px var(--saffron),
+    0 4px 0 rgba(12, 14, 22, 0.55);
 }
 
-.warp-row--off .find-place {
+.hud-travel .warp-ring {
+  width: 14px;
+  height: 14px;
+  color: var(--saffron);
+  box-shadow: inset 0 0 0 2px rgba(255, 246, 229, 0.6);
+}
+
+.find-card.warp {
+  width: min(1040px, 100%);
+}
+
+.warp-close {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  color: var(--ink);
+}
+
+.warp-close-x {
+  font-size: 20px;
+  font-weight: 800;
+  line-height: 1;
+}
+
+.touch .warp-close-x {
+  display: none;
+}
+
+.warp-scroll {
+  gap: 0;
+}
+
+.warp-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 14px;
+  padding-top: 8px;
+}
+
+.warp-tile {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  padding: 0;
+  border: 0;
+  border-bottom: 5px solid var(--accent);
+  background: var(--ink-soft);
+  color: var(--cream);
+  text-align: left;
+  cursor: var(--cur-link);
+  font-family: var(--font-display), sans-serif;
+  transition:
+    background 0.12s,
+    transform 0.14s cubic-bezier(0.2, 1.5, 0.4, 1);
+}
+
+.warp-tile:focus {
+  outline: none;
+}
+
+.warp-tile--sel,
+.warp-tile--sel:focus,
+.warp-tile:enabled:hover {
+  background: #343a50;
+  outline: 3px solid var(--saffron);
+  outline-offset: -3px;
+}
+
+.warp-tile--here {
+  cursor: var(--cur-default);
+}
+
+.warp-photo {
+  position: relative;
+  display: block;
+  aspect-ratio: 16 / 10;
+  overflow: hidden;
+  background: var(--accent);
+}
+
+.warp-photo img {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+  transition: transform 0.3s ease;
+}
+
+.warp-photo img[hidden] {
+  display: none;
+}
+
+.warp-tile--sel .warp-photo img,
+.warp-tile:enabled:hover .warp-photo img {
+  transform: scale(1.04);
+}
+
+.warp-tile--here .warp-photo img {
+  filter: saturate(0.55) brightness(0.7);
+}
+
+.warp-here {
+  position: absolute;
+  left: 10px;
+  top: 10px;
+  background: var(--cream);
+  color: var(--ink);
+  font-size: 13px;
+  font-weight: 800;
+  font-style: italic;
+  letter-spacing: 0.1em;
+  padding: 4px 12px;
+  clip-path: polygon(6px 0, 100% 0, calc(100% - 6px) 100%, 0 100%);
+}
+
+.warp-info {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 0;
+  padding: 12px 14px 14px;
+}
+
+.warp-tile .find-name {
+  flex-wrap: wrap;
+  gap: 2px 8px;
+  font-size: 24px;
+}
+
+.warp-meta {
+  display: flex;
+  align-items: baseline;
+  gap: 10px;
+  margin-top: 4px;
+  font-size: 13px;
+  font-weight: 800;
+  letter-spacing: 0.08em;
+}
+
+.warp-tile--here .find-place {
   color: rgba(255, 246, 229, 0.7);
 }
 
-.warp-soon {
-  letter-spacing: 0.14em;
+.warp-tile-go {
+  position: absolute;
+  right: 10px;
+  top: 10px;
+  background: var(--saffron);
+  color: var(--ink);
+  font-size: 16px;
+  font-weight: 800;
+  font-style: italic;
+  letter-spacing: 0.04em;
+  padding: 6px 14px;
+  clip-path: polygon(6px 0, 100% 0, calc(100% - 6px) 100%, 0 100%);
+  opacity: 0;
+  transform: translateY(-4px);
+  transition:
+    opacity 0.15s,
+    transform 0.15s;
+}
+
+/* touch has no hover or selection to reveal it: the tap cue always shows */
+.warp-tile--sel .warp-tile-go,
+.warp-tile:enabled:hover .warp-tile-go,
+.touch .warp-tile-go {
+  opacity: 1;
+  transform: none;
+}
+
+.warp-later .find-label {
+  display: block;
+  margin-top: 20px;
+}
+
+.warp-later-list {
+  list-style: none;
+  margin: 8px 0 0;
+  padding: 0;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.warp-later-list li {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  background: var(--ink-soft);
+  border-left: 4px solid var(--accent);
+  padding: 6px 12px;
+  color: rgba(255, 246, 229, 0.7);
+  font-size: 15px;
+  font-weight: 800;
+  font-style: italic;
+  letter-spacing: 0.04em;
+}
+
+.warp-later-list .warp-zh {
+  font-size: 13px;
+}
+
+.warp-later-n {
+  font-style: normal;
+  font-size: 12px;
+  letter-spacing: 0.08em;
+  color: rgba(255, 246, 229, 0.5);
+}
+
+@media (max-width: 820px), (max-height: 520px) {
+  .find-card.warp {
+    animation: none;
+  }
+
+  .warp-grid {
+    grid-template-columns: 1fr;
+    gap: 8px;
+    padding: 4px;
+  }
+
+  .warp-tile {
+    flex-direction: row;
+    align-items: stretch;
+    border-bottom: 0;
+    border-left: 5px solid var(--accent);
+  }
+
+  .warp-photo {
+    flex: none;
+    width: 112px;
+    min-height: 76px;
+    aspect-ratio: auto;
+  }
+
+  .warp-here {
+    left: 6px;
+    top: 6px;
+    font-size: 10px;
+    padding: 3px 8px;
+  }
+
+  .warp-info {
+    flex: 1;
+    justify-content: center;
+    gap: 2px;
+    padding: 8px 10px;
+  }
+
+  .warp-tile .find-name {
+    font-size: 20px;
+  }
+
+  .warp-meta {
+    margin-top: 2px;
+    font-size: 11px;
+  }
+
+  .warp-tile-go {
+    position: static;
+    align-self: center;
+    flex: none;
+    margin-right: 10px;
+    font-size: 14px;
+    padding: 6px 10px;
+  }
+
+  .warp-later .find-label {
+    margin-top: 12px;
+  }
+
+  .warp-later-list {
+    gap: 6px;
+  }
+
+  .warp-later-list li {
+    font-size: 13px;
+    padding: 4px 10px;
+  }
 }
 
 /* --- Travel transition: panels wipe in, title card, panels wipe out --------- */
@@ -3291,10 +3558,6 @@ html.touch .find-chips {
 
   .find-dir b {
     font-size: 13px;
-  }
-
-  .warp-row .find-name {
-    font-size: 20px;
   }
 
   .warp-zh {

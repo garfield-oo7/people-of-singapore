@@ -10,6 +10,8 @@ export const VEHICLES = {
 }
 
 export type VehicleKind = keyof typeof VEHICLES
+export type VehiclePose = ReturnType<typeof lanePose>
+type VehicleSize = (typeof VEHICLES)[VehicleKind]
 export type Pedestrian = { x: number; y: number; z: number }
 export type ParkedCar = Pedestrian & { yaw: number }
 export type TrafficRoute = {
@@ -38,22 +40,30 @@ export function spawnTraffic(route: TrafficRoute, phone: boolean): Vehicle[] {
   }))
 }
 
-function pedestrianClearance(
-  { x, y, z, yaw, pitch }: ReturnType<typeof lanePose>,
-  { width, length, height }: (typeof VEHICLES)[VehicleKind],
-  p: Pedestrian,
-) {
+export function vehicleBodyBounds({ y, pitch }: VehiclePose, { width, length, height }: VehicleSize) {
+  const tilt = height * Math.sin(pitch)
+  const half = length / 2 * Math.cos(pitch)
+  const lift = Math.abs(length / 2 * Math.sin(pitch))
+  return {
+    halfWidth: width / 2,
+    rear: -half + Math.min(0, tilt),
+    front: half + Math.max(0, tilt),
+    bottom: y - lift,
+    top: y + lift + height * Math.cos(pitch),
+  }
+}
+
+function pedestrianClearance(pose: VehiclePose, size: VehicleSize, p: Pedestrian) {
+  const { x, z, yaw } = pose
   const dx = p.x - x, dz = p.z - z
   const side = dx * Math.cos(yaw) - dz * Math.sin(yaw)
   const forward = dx * Math.sin(yaw) + dz * Math.cos(yaw)
-  const tilt = height * Math.sin(pitch)
-  const half = length / 2 * Math.cos(pitch)
+  const { halfWidth, rear, front, bottom, top } = vehicleBodyBounds(pose, size)
   const horizontal = Math.hypot(
-    Math.max(0, Math.abs(side) - width / 2),
-    Math.max(0, forward - half - Math.max(0, tilt), -forward - half + Math.min(0, tilt)),
+    Math.max(0, Math.abs(side) - halfWidth),
+    Math.max(0, forward - front, rear - forward),
   ) - PEDESTRIAN_RADIUS
-  const lift = Math.abs(length / 2 * Math.sin(pitch))
-  const vertical = Math.max(y - lift - p.y - PEDESTRIAN_HEIGHT, p.y - (y + lift + height * Math.cos(pitch)))
+  const vertical = Math.max(bottom - p.y - PEDESTRIAN_HEIGHT, p.y - top)
   return Math.max(horizontal, vertical)
 }
 

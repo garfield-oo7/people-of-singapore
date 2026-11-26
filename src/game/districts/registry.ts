@@ -1,5 +1,5 @@
 import { C } from '@/lib/palette'
-import { DEFAULT_DISTRICT, type RoomDistrict } from '@shared/net/config'
+import { DEFAULT_DISTRICT, ROOM_DISTRICTS, type RoomDistrict } from '@shared/net/config'
 
 // The districts of the city (CLAUDE.md Phase 6). Built one at a time —
 // unbuilt districts show as "coming soon" at the portal.
@@ -28,6 +28,16 @@ export const DISTRICTS: DistrictInfo[] = [
 ]
 
 export const districtInfo = (id: DistrictId) => DISTRICTS.find((d) => d.id === id)!
+
+/** A district with a room, i.e. one you can travel to. */
+export const isRoomDistrict = (id: DistrictId): id is RoomDistrict => ROOM_DISTRICTS.some((r) => r === id)
+
+/** The travel card photo for each built district (public/ui). */
+export const DISTRICT_PHOTO: Record<RoomDistrict, string> = {
+  raffles: '/ui/raffles-still.webp',
+  tanjongpagar: '/ui/tanjongpagar-portal.webp',
+  marinabay: '/ui/marinabay-portal.webp',
+}
 
 /** The default district (Raffles Place): shared/net/config.ts holds it, so the room server agrees. */
 export { DEFAULT_DISTRICT }
