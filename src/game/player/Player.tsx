@@ -8,7 +8,7 @@ import { RUN, WALK } from '@shared/net/config'
 import { active, walkRectOf } from '../districts/active'
 import { useGame } from '../store'
 import { Avatar, type AvatarState } from '../characters/Avatar'
-import { advancePointerLook, camRef, installInput, keys, look, stick } from './input'
+import { camRef, installInput, keys, look, stick } from './input'
 import { CAMERA_CLEARANCE, constrainFollowCamera, rayDistance, resolveCircle } from './collision'
 import { bodies, player, resolveBodies } from '../people/bodies'
 import { routeTo } from '../nav'
@@ -249,7 +249,6 @@ export function Player() {
       iz += stick.y
     }
     let running = play && (keys.ShiftLeft || keys.ShiftRight || stick.run)
-    advancePointerLook(dt, mapOpen)
     const yaw = look.yaw
     v.fwd.set(-Math.sin(yaw), 0, -Math.cos(yaw))
     v.right.set(Math.cos(yaw), 0, -Math.sin(yaw))

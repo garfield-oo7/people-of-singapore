@@ -1,8 +1,7 @@
 // Whether the city map is open and what's selected on it. Its own store, so the game store stays as it is:
 // other code asks isMapOpen(), and the map closes itself when anything else takes the screen.
 import { create } from 'zustand'
-import { look, releaseMacLook, requestLook } from '../player/input'
-import { freePointerLook } from '../device'
+import { releaseDrag, requestLook } from '../player/input'
 import { bodies, player } from '../people/bodies'
 import { useGame } from '../store'
 import { useRoute } from '../travel/route'
@@ -39,9 +38,8 @@ export function openMap() {
   if (mapBlocked()) return
   // open first: letting go of the mouse below must not read as "pause"
   useMap.setState({ open: true, sel: null })
-  look.dragging = false
-  if (freePointerLook) releaseMacLook()
-  else if (typeof document !== 'undefined' && document.pointerLockElement) document.exitPointerLock()
+  releaseDrag()
+  if (typeof document !== 'undefined' && document.pointerLockElement) document.exitPointerLock()
 }
 
 /** `relook`: the player closed it themselves, so hand the mouse back to the camera. */

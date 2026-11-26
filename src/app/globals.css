@@ -268,13 +268,6 @@ html.standalone .game-root {
   box-shadow: var(--hard);
 }
 
-button.hud-hint {
-  border: 0;
-  color: var(--cream);
-  pointer-events: auto;
-  cursor: var(--cur-link);
-}
-
 /* --- Intro -------------------------------------------------------------- */
 
 .intro {
@@ -2274,10 +2267,6 @@ a.pp-btn:active {
 
 html {
   cursor: var(--cur-default);
-}
-
-#game-world canvas.free-look {
-  cursor: none;
 }
 
 input,

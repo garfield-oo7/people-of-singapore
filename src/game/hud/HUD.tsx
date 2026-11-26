@@ -1,6 +1,6 @@
 'use client'
 
-import { freePointerLook } from '../device'
+import { isMac } from '../device'
 
 import { useEffect } from 'react'
 import { useGame } from '../store'
@@ -16,7 +16,6 @@ import { useClock } from '../scene/time'
 import { clockText, phaseAt } from '../scene/daylight'
 import { Minimap } from '../map/Minimap'
 import { TravelHud } from './PortalPicker'
-import { requestMacLook } from '../player/input'
 
 function useFreshPeople() {
   useEffect(() => {
@@ -94,7 +93,7 @@ export function HUD() {
           <Keycap k="SHIFT" wide /> RUN
         </div>
         <div className="hud-key">
-          <Keycap k="MOUSE" wide /> LOOK
+          <Keycap k={isMac ? 'DRAG' : 'MOUSE'} wide /> LOOK
         </div>
         <div className="hud-key">
           <Keycap k="E" /> INTERACT
@@ -109,7 +108,7 @@ export function HUD() {
           <Keycap k="T" /> TRAVEL
         </div>
         <div className="hud-key">
-          <Keycap k="ESC" wide /> {freePointerLook && locked ? 'RELEASE CURSOR' : 'PAUSE'}
+          <Keycap k="ESC" wide /> PAUSE
         </div>
       </div>
 
@@ -122,13 +121,11 @@ export function HUD() {
         © OpenStreetMap contributors
       </a>
 
-      {!locked && !talking && (freePointerLook ? (
-        <button type="button" className="hud-hint slant" onClick={requestMacLook}>
-          <span className="unslant">START MOUSE LOOK</span>
-        </button>
-      ) : (
-        <div className="hud-hint slant"><span className="unslant">CLICK TO LOOK AROUND</span></div>
-      ))}
+      {!locked && !talking && (
+        <div className="hud-hint slant">
+          <span className="unslant">{isMac ? 'DRAG TO LOOK AROUND' : 'CLICK TO LOOK AROUND'}</span>
+        </div>
+      )}
     </div>
   )
 }
