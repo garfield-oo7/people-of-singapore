@@ -23,8 +23,8 @@ import {
 export type AvatarState = {
   mode: 'idle' | 'walk' | 'run'
   speed: number
-  /** performance.now() until which the character waves (when idle). */
-  waveUntil: number
+  /** Set to ask for one wave (when idle); the avatar clears it. A wave already under way isn't restarted. */
+  wave: boolean
   /** Sitting down: 0 standing, 1 seated. */
   sit?: number
   /** The seat's height above their feet, m (while sit > 0). */
@@ -32,6 +32,8 @@ export type AvatarState = {
 }
 
 const HEIGHT = 1.75
+/** Seconds to blend between clips. */
+const FADE = 0.22
 
 // Heroic proportion push (design.md §4.1): bigger head, hands and feet.
 // The modular rig's clips only animate rotation/translation, so bone scale sticks.
@@ -543,9 +545,10 @@ function AnimatedAvatar({ built, animations, rig, state, onStep }: AvatarMotion 
     const wave = actions[clips.wave]
     if (wave) {
       wave.setLoop(THREE.LoopOnce, 1)
-      wave.clampWhenFinished = false
+      // the wave hands back to idle before its last frame; holding that frame covers a late hand-off
+      wave.clampWhenFinished = true
       // say hello whenever a character steps up on the select screen
-      if (useGame.getState().phase === 'create') state.current.waveUntil = performance.now() + wave.getClip().duration * 950
+      if (useGame.getState().phase === 'create') state.current.wave = true
     }
   }, [actions, clips, state])
 
@@ -561,14 +564,21 @@ function AnimatedAvatar({ built, animations, rig, state, onStep }: AvatarMotion 
     const sit = st.sit ?? 0
     // after the mixer has posed the clip (useAnimations runs first): bend the legs onto the seat
     if (legs) group.current.position.y = built.offset - seatLegs(group.current, legs, sit, st.seat ?? 0)
-    const waving = st.mode === 'idle' && performance.now() < st.waveUntil
-    const next = clips.sit && sit > 0.5 ? clips.sit : waving ? clips.wave : clips[st.mode]
+    // one wave per request, played to (nearly) its end; walking, running or a sitting clip cut it short
+    const wave = actions[clips.wave]
+    const free = st.mode === 'idle' && !(clips.sit && sit > 0.5)
+    const waving = current.current === clips.wave
+    const fading = !!wave && wave.isScheduled() && wave.enabled && wave.getEffectiveWeight() > 0
+    const startWave = st.wave && free && !!wave && !waving && !fading
+    st.wave = false
+    const keepWaving = waving && free && !!wave && wave.time < wave.getClip().duration - FADE
+    const next = clips.sit && sit > 0.5 ? clips.sit : startWave || keepWaving ? clips.wave : clips[st.mode]
     if (next !== current.current) {
       const from = actions[current.current]
       const to = actions[next]
       if (to) {
-        from?.fadeOut(0.22)
-        to.reset().fadeIn(0.22).play()
+        from?.fadeOut(FADE)
+        to.reset().fadeIn(FADE).play()
         current.current = next
       }
     }

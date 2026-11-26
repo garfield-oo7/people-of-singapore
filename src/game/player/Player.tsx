@@ -10,8 +10,9 @@ import { useGame } from '../store'
 import { Avatar, type AvatarState } from '../characters/Avatar'
 import { camRef, installInput, keys, look, stick } from './input'
 import { CAMERA_CLEARANCE, constrainFollowCamera, rayDistance, resolveCircle } from './collision'
-import { bodies, player, resolveBodies } from '../people/bodies'
+import { bodies, player, PLAYER_R, resolveBodies } from '../people/bodies'
 import { routeTo } from '../nav'
+import { talkTo } from './talk'
 import { FLY, HOLD, REPATH, legEnd, nextStage, type Trip } from '../travel/trip'
 import { useRoute } from '../travel/route'
 import { useDirectory } from '../people/directory'
@@ -26,11 +27,9 @@ import { isSeated, isSitting, leaveSeat, sitStep, useSit, type SitFrame } from '
 import { perfHooks } from '../device'
 import { resolveMovingVehicles } from '../traffic/collision'
 
-const RADIUS = 0.38
 /** Set through window.__dob.camOverride (perfHooks only). */
 let camOverride: { pos: [number, number, number]; at: [number, number, number] } | null = null
 const spawnOf = () => new THREE.Vector3(active.def.spawn.x, 0, active.def.spawn.z)
-const TALK_RANGE = 2.7
 /** Seconds the camera takes, at FOUND, to turn round to the place you walked to. */
 const FOUND_TURN = 0.9
 const ease = (t: number) => (t < 0.5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2)
@@ -41,27 +40,6 @@ function dampAngle(a: number, b: number, rate: number, dt: number) {
   while (d > Math.PI) d -= Math.PI * 2
   while (d < -Math.PI) d += Math.PI * 2
   return a + d * (1 - Math.exp(-rate * dt))
-}
-
-/** The person you'd talk to: the closest one roughly in front of you, within TALK_RANGE. */
-function talkTo(pos: THREE.Vector3, facing: number) {
-  let best: { id: string; d: number } | null = null
-  let bestScore = Infinity
-  const fx = Math.sin(facing)
-  const fz = Math.cos(facing)
-  for (const [id, b] of bodies) {
-    if (id === 'portal') continue
-    const dx = b.x - pos.x
-    const dz = b.z - pos.z
-    const d = Math.hypot(dx, dz)
-    if (d > TALK_RANGE) continue
-    const score = d - ((dx * fx + dz * fz) / Math.max(d, 0.001)) * 0.9
-    if (score < bestScore) {
-      bestScore = score
-      best = { id, d }
-    }
-  }
-  return best
 }
 
 export function Player() {
@@ -85,7 +63,7 @@ export function Player() {
   const avatarLook = phase === 'create' ? undefined : profileRowLook(me)
   const charRef = useRef(characterId)
   charRef.current = characterId
-  const avatar = useRef<AvatarState>({ mode: 'idle', speed: 0, waveUntil: 0, sit: 0, seat: 0 })
+  const avatar = useRef<AvatarState>({ mode: 'idle', speed: 0, wave: false, sit: 0, seat: 0 })
 
   const st = useRef({
     pos: spawnOf(),
@@ -98,6 +76,8 @@ export function Player() {
     stage: null as string | null,
     phase: '' as string,
     manual: false,
+    /** The last resident offered for interaction, kept while offers are suspended. */
+    talk: null as string | null,
     repathT: 0,
     pathCheck: new THREE.Vector3(),
     /** The walk's waypoints, world XZ; [0] follows you. Published to useRoute when they change. */
@@ -313,7 +293,8 @@ export function Player() {
     // --- sitting: E near a free seat, up again on E, a fresh move or the trip's walk (whatever is open) ---
     const held = !!(ix || iz)
     const offer = play && !onTrip
-    const person = offer ? talkTo(s.pos, s.facing) : null
+    const person = offer ? talkTo(s.pos, s.facing, bodies, s.talk) : null
+    if (offer) s.talk = person?.id ?? null
     const seat: SitFrame | null = sitStep(s.pos.x, s.pos.z, s.facing, dt, offer, (held && !s.moveHeld) || stage === 'walk', person?.d)
     s.moveHeld = held
     if (seat) v.wish.set(0, 0, 0)
@@ -330,9 +311,9 @@ export function Player() {
       s.pos.z = seat.z
     } else {
       s.pos.addScaledVector(s.vel, dt)
-      resolveBodies(s.pos, RADIUS)
-      resolveMovingVehicles(s.pos, RADIUS)
-      resolveCircle(s.pos, RADIUS)
+      resolveBodies(s.pos, PLAYER_R)
+      resolveMovingVehicles(s.pos, PLAYER_R)
+      resolveCircle(s.pos, PLAYER_R)
     }
     const w = walkRectOf(active.def)
     s.pos.x = THREE.MathUtils.clamp(s.pos.x, w.minX, w.maxX)
