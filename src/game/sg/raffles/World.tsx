@@ -13,6 +13,7 @@ import { grassTex, repeated } from '../../textures'
 import { C } from '@/lib/palette'
 import { DebugCam } from '../DebugCam'
 import { SignBoard, SignGlow } from '../kit'
+import { placesOf } from '../places'
 import { tenantSign } from '../shopSigns'
 import { occupants, shopUnits } from './shopUnits'
 import { City } from './City'
@@ -21,6 +22,9 @@ import { bronzePlinth, inPark, RAFFLES_SEATS, lawnBeds, parkYaw, pavilions, plan
 import type { Pt } from '../osm'
 import { RAFFLES_OSM } from './osm.generated'
 import { R } from './palette'
+
+const cimbPlaza = placesOf('raffles').find(({ id }) => id === 'osm:w171999336')?.name
+const changeAlley = RAFFLES_OSM.roads.find(({ id }) => id === 679922633)?.name
 
 function graniteSlabs() {
   const canvas = document.createElement('canvas')
@@ -214,6 +218,12 @@ export function RafflesWorld() {
             return <SignBoard key={key} spec={sign} w={Math.hypot(b[0] - a[0], b[1] - a[1]) - 0.4}
               h={0.45} p={[x, height - 0.45, z]} r={[0, yaw, 0]} frame={null} />
           })}
+          <group position={[22.72, 0, -11.225]} rotation-y={Math.atan2(-13.65, -1.3)}>
+            {cimbPlaza && <SignBoard spec={{ en: cimbPlaza.toUpperCase(), bg: R.IRON, fg: C.WALL_WHITE, style: 'plate' }}
+              w={3.84} h={1.2} p={[0, 4.85, 0.05]} frame={R.IRON} />}
+            {changeAlley && <SignBoard spec={{ en: changeAlley, bg: R.PAVILION_SLATE, fg: C.WALL_WHITE, style: 'plate' }}
+              w={2.24} h={0.7} p={[3.15, 2.25, 0.16]} frame={R.IRON} />}
+          </group>
           <Park />
           <Sculptures />
           <group position={[8.7, 0.1, -23.4]}>
