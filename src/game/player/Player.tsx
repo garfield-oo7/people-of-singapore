@@ -8,7 +8,7 @@ import { RUN, WALK } from '@shared/net/config'
 import { active, walkRectOf } from '../districts/active'
 import { useGame } from '../store'
 import { Avatar, type AvatarState } from '../characters/Avatar'
-import { camRef, installInput, keys, look, stick } from './input'
+import { advancePointerLook, camRef, installInput, keys, look, stick } from './input'
 import { CAMERA_CLEARANCE, constrainFollowCamera, rayDistance, resolveCircle } from './collision'
 import { bodies, player, resolveBodies } from '../people/bodies'
 import { routeTo } from '../nav'
@@ -186,7 +186,8 @@ export function Player() {
     const tripTo = game.trip?.target
     const inside =
       tracking && tripTo?.kind === 'place' && !game.trip?.via && Math.hypot(tripTo.place.x - tracking.x, tripTo.place.z - tracking.z) > 0.5 ? tripTo.place : null
-    const play = game.phase === 'play' && !talking && !game.searchOpen && !game.paused && !cinematic && !game.portalOpen && !game.travel && !isMapOpen()
+    const mapOpen = isMapOpen()
+    const play = game.phase === 'play' && !talking && !game.searchOpen && !game.paused && !cinematic && !game.portalOpen && !game.travel && !mapOpen
     const select = game.phase === 'create'
     if (game.district !== s.district) {
       // arrived in a district: step out of its portal (or start at its spawn)
@@ -248,6 +249,7 @@ export function Player() {
       iz += stick.y
     }
     let running = play && (keys.ShiftLeft || keys.ShiftRight || stick.run)
+    advancePointerLook(dt, mapOpen)
     const yaw = look.yaw
     v.fwd.set(-Math.sin(yaw), 0, -Math.cos(yaw))
     v.right.set(Math.cos(yaw), 0, -Math.sin(yaw))

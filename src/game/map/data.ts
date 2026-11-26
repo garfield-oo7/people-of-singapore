@@ -3,6 +3,7 @@ import { WALK_RECT, type RoomDistrict, type WalkRect } from '@shared/net/config'
 import { getDistrict } from '../districts/active'
 import type { DistrictId } from '../districts/registry'
 import type { OsmArea, OsmDistrict, Pt } from '../sg/osm'
+import { coastMap } from '../sg/eastcoastpark/layout'
 import { placesOf } from '../sg/places'
 import { MB_OSM } from '../sg/marinabay/osm.generated'
 import { RAFFLES_OSM } from '../sg/raffles/osm.generated'
@@ -11,7 +12,7 @@ import type { MapPlace } from '../travel/target'
 import { FIXTURE_PLACES } from './fixtures'
 import { inRect, reachBox, type Box } from './model'
 
-const OSM: Partial<Record<DistrictId, OsmDistrict>> = { marinabay: MB_OSM, raffles: RAFFLES_OSM, tanjongpagar: TP_OSM }
+const OSM: Partial<Record<DistrictId, OsmDistrict>> = { marinabay: MB_OSM, raffles: RAFFLES_OSM, tanjongpagar: TP_OSM, eastcoastpark: coastMap }
 
 export type MapGeom = {
   id: DistrictId

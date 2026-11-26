@@ -3,6 +3,7 @@ import type { MapPlace } from '../travel/target'
 import { FIXTURE_PLACES } from './fixtures'
 import type { WalkRect } from '../../../shared/net/config'
 import {
+  allBox,
   clampView,
   easeInOut,
   lerpView,
@@ -80,6 +81,15 @@ describe('walkable window', () => {
       expect(b.z1).toBeGreaterThanOrEqual(w.maxZ)
     }
   })
+
+  it('frames a featured landmark outside the walking window and leaves smaller places to pan and zoom', () => {
+    const building: MapPlace = { ...place('building', 110, 0, 120), featured: true }
+    const shop = place('shop', 130, 0)
+    const pins = pinsOf([building, shop], PORTAL, SQ)
+    const view = allBox(SQ, pins)
+    expect(view.x1).toBeGreaterThan(building.x)
+    expect(view.x1).toBeLessThan(shop.x)
+  })
 })
 
 describe('zoom and pan', () => {
@@ -143,7 +153,7 @@ describe('labels', () => {
 
   it('gives the portal its name first, then the highest rank', () => {
     const pins = pinsOf([place('low', -20, 39, 1), place('high', -20, 39, 9)], PORTAL, SQ)
-    const ls = layoutPins(pins, close, SIZE, l)
+    const ls = layoutPins(pins, { ...close, cx: PORTAL.x, cz: PORTAL.z }, SIZE, l)
     expect(ls[0].pin.id).toBe('portal')
     expect(ls[0].side).toBe('up')
     expect(ls.find((x) => x.pin.id === 'high')!.side).toBe('down')

@@ -1,8 +1,5 @@
 // Map data © OpenStreetMap contributors, ODbL. The projected map layer supplies the name
 // and position. Its source snapshot also holds name:zh, which the map projection omits.
-import baySnapshot from '../../../scripts/osm/data/marinabay.places.json'
-import rafflesSnapshot from '../../../scripts/osm/data/raffles.places.json'
-import tpSnapshot from '../../../scripts/osm/data/tanjongpagar.places.json'
 import { C, UI } from '../../lib/palette'
 import type { SgSign } from './textures'
 import type { MapPlace } from '../travel/target'
@@ -11,10 +8,10 @@ import { placesOf } from './places'
 import { insidePoly } from './field'
 import type { Pt } from './osm'
 
-const snapshots = { raffles: rafflesSnapshot, tanjongpagar: tpSnapshot, marinabay: baySnapshot }
-export type ShopDistrict = keyof typeof snapshots
+export type ShopDistrict = 'raffles' | 'tanjongpagar' | 'marinabay'
 export type ShopUnit = { key: string; poly: readonly Pt[]; a: Pt; b: Pt }
 export type Occupant = { place: MapPlace; zh?: string }
+type PlaceSnapshot = { elements: readonly { type: string; id: number; tags: Record<string, string | undefined> }[] }
 
 /** OSM level 0 is ground level. Singapore postal units and storey numbers start at 1. */
 export function groundFloorShop(tags: Record<string, string | undefined>) {
@@ -26,8 +23,7 @@ export function groundFloorShop(tags: Record<string, string | undefined>) {
   return !/(?:#|\b)(?:B\d+|(?:0?[2-9]|[1-9]\d+))[-–]\d+/i.test(units)
 }
 
-export function joinShopUnits(district: ShopDistrict, units: ShopUnit[]) {
-  const snapshot = snapshots[district]
+export function joinShopUnits(district: ShopDistrict, units: ShopUnit[], snapshot: PlaceSnapshot) {
   const tags = new Map<string, Record<string, string | undefined>>(
     snapshot.elements.map(e => ['osm:' + e.type[0] + e.id, e.tags]),
   )

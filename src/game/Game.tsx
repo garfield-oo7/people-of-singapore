@@ -8,14 +8,14 @@ import { Lighting } from './scene/Lighting'
 import { daylight } from './scene/time'
 import { Clouds, SkyDome } from './scene/Sky'
 import { Effects } from './scene/Effects'
-import { DistrictWorld } from './world/DistrictWorld'
+import { DistrictWorld, loadDistrictScene } from './world/DistrictWorld'
 import { PortalController } from './world/PortalController'
 import { PortalPicker } from './hud/PortalPicker'
 import { Travel } from './hud/Travel'
 import { Player } from './player/Player'
 import { startAvatarPreloads } from './characters/Avatar'
 import { People } from './people/People'
-import { requestLook } from './player/input'
+import { requestLook, requestMacLook } from './player/input'
 import { HUD } from './hud/HUD'
 import { CityMap } from './map/CityMap'
 import { Intro } from './hud/Intro'
@@ -43,18 +43,33 @@ import { GAME_GL } from './hud/BootCheck'
 
 export default function Game() {
   const [initialDpr] = useState(() => profile(useQuality.getState().level).dpr)
+  const [scene, setScene] = useState<'loading' | 'ready' | 'error'>('loading')
+  const [attempt, setAttempt] = useState(0)
   useEffect(startAvatarPreloads, [])
+  useEffect(() => {
+    let cancelled = false
+    void loadDistrictScene(useGame.getState().district).then(
+      () => { if (!cancelled) setScene('ready') },
+      () => { if (!cancelled) setScene('error') },
+    )
+    return () => { cancelled = true }
+  }, [attempt])
   return (
     <div
       className="game-root"
       onMouseDown={(e) => {
         // only the canvas grabs the mouse — HUD buttons must stay clickable
-        if (!isTouch && e.button === 0 && e.target instanceof HTMLCanvasElement && useGame.getState().phase === 'play') {
+        if (!isTouch && e.button === 0 && !e.metaKey && e.target instanceof HTMLCanvasElement && e.target.closest('#game-world')) {
           requestLook({ x: e.clientX, y: e.clientY })
         }
       }}
+      onClick={(e) => {
+        if (!e.metaKey && !e.altKey && !e.ctrlKey && e.target instanceof HTMLCanvasElement && e.target.closest('#game-world')) {
+          requestMacLook()
+        }
+      }}
     >
-      <Canvas
+      {scene === 'ready' && <Canvas
         id="game-world"
         frameloop="never"
         shadows={{ type: THREE.PCFShadowMap }}
@@ -80,7 +95,7 @@ export default function Game() {
           <Effects />
           <SceneLoop />
         </Suspense>
-      </Canvas>
+      </Canvas>}
       <HUD />
       {/* before Pause and the other panels: its capture-phase keys must run first */}
       <CityMap />
@@ -103,7 +118,7 @@ export default function Game() {
       <Toast />
       <Session />
       <Net />
-      <Intro />
+      <Intro retryScene={scene === 'error' ? () => { setScene('loading'); setAttempt(n => n + 1) } : undefined} />
     </div>
   )
 }

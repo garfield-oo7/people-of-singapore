@@ -1,5 +1,6 @@
 import { ringArea } from '../field'
 import { joinShopUnits, type ShopUnit } from '../shopSigns'
+import snapshot from '../../../../scripts/osm/data/raffles.places.json'
 import type { Pt } from '../osm'
 import { buildings, pavilionIds } from './layout'
 import { chuliaPodium, westPodium } from './overrides'
@@ -24,4 +25,4 @@ export const shopUnits: ShopBay[] = buildings.flatMap(building => {
     })).filter((_, i) => nearWindow(...at(i + 0.5), 28))
   })
 })
-export const occupants = joinShopUnits('raffles', shopUnits)
+export const occupants = joinShopUnits('raffles', shopUnits, snapshot)

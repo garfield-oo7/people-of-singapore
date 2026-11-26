@@ -40,6 +40,12 @@ it('joins the two visible stages of the northeast office tower', () => {
   expect(upper.minHeight).toBe(lower.height)
 })
 
+it('starts Singapore Land Tower at its podium roof', () => {
+  const tower = buildings.find((part) => part.id === 46595418)!
+  const podium = buildings.find((part) => part.id === 939684168)!
+  expect(tower.minHeight).toBe(podium.height)
+})
+
 it('blocks all four corners of the rotated sculpture plinth', () => {
   const { x, z, width, yaw } = bronzePlinth
   for (const dx of [-width / 2, width / 2]) {

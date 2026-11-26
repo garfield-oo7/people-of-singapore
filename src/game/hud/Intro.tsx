@@ -1,6 +1,6 @@
 'use client'
 
-import { useEffect } from 'react'
+import { useEffect, useState } from 'react'
 import { useProgress } from '@react-three/drei'
 import { useGame } from '../store'
 import { useDirectory } from '../people/directory'
@@ -8,15 +8,17 @@ import { districtInfo, homeDistrict } from '../districts/registry'
 import { requestLook } from '../player/input'
 import { useAccess } from '../access'
 import { useOnboarding } from '../onboarding'
+import { loadDistrictScene } from '../world/DistrictWorld'
 import { LegalLinks } from './BootCheck'
 
 /** Title screen over a slow cinematic orbit of the block. */
-export function Intro() {
+export function Intro({ retryScene }: { retryScene?: () => void }) {
   const phase = useGame((s) => s.phase)
   const ready = useGame((s) => s.ready)
   const enter = useGame((s) => s.enter)
   const district = useGame((s) => s.district)
   const me = useDirectory((s) => s.me)
+  const [entering, setEntering] = useState(false)
   const { progress } = useProgress()
   const pct = ready ? 100 : Math.min(99, Math.round(progress))
   // invite landing (?invite=CODE): check the code while the city loads, greet them with who vouched
@@ -32,10 +34,21 @@ export function Intro() {
     void a.checkCode()
   }, [])
 
-  const start = () => {
-    if (!ready) return
-    // signed-in players start in the district they live in
-    if (me) useGame.getState().setDistrict(homeDistrict(me.location))
+  const start = async () => {
+    if (!ready || entering) return
+    const home = me ? homeDistrict(me.location) : district
+    if (home !== district) {
+      setEntering(true)
+      try {
+        await loadDistrictScene(home)
+        useGame.getState().setDistrict(home)
+      } catch {
+        useGame.getState().showToast('COULD NOT LOAD DISTRICT. TRY AGAIN.', 'bad')
+        return
+      } finally {
+        setEntering(false)
+      }
+    }
     enter()
     requestLook()
   }
@@ -72,7 +85,11 @@ export function Intro() {
         </div>
       )}
       <div className="intro-cta">
-        {ready ? (
+        {retryScene ? (
+          <button className="btn-primary slant" onClick={retryScene} autoFocus>
+            <span className="unslant">RETRY LOADING DISTRICT ▸</span>
+          </button>
+        ) : ready ? (
           invited ? (
             <>
               <button className="btn-primary slant" onClick={accept} autoFocus>
@@ -83,8 +100,8 @@ export function Intro() {
               </button>
             </>
           ) : (
-            <button className="btn-primary slant" onClick={start} autoFocus>
-              <span className="unslant">{me ? `ENTER ${districtInfo(homeDistrict(me.location)).title} AS ${me.name.split(' ')[0].toUpperCase()} ▸` : `ENTER ${districtInfo(district).title} ▸`}</span>
+            <button className="btn-primary slant" onClick={start} disabled={entering} autoFocus>
+              <span className="unslant">{entering ? 'LOADING DISTRICT…' : me ? `ENTER ${districtInfo(homeDistrict(me.location)).title} AS ${me.name.split(' ')[0].toUpperCase()} ▸` : `ENTER ${districtInfo(district).title} ▸`}</span>
             </button>
           )
         ) : (

@@ -1,5 +1,5 @@
 import { create } from 'zustand'
-import { claim, nearestFree, release, standOf } from './occupancy'
+import { claim, nearestFree, release } from './occupancy'
 import type { Place } from './places'
 
 // You, sitting. E (or a tap on the prompt) near a free place sits you down; E, a fresh press of a move key
@@ -15,7 +15,7 @@ export const ME = Symbol('me')
 
 type Sitting =
   | { stage: 'down'; place: Place; from: [number, number]; face: number; t: number }
-  | { stage: 'seated'; place: Place }
+  | { stage: 'seated'; place: Place; from: [number, number] }
   | { stage: 'up'; place: Place; to: [number, number]; t: number }
 
 /** What the prompt shows: a free place you would sit on, or that you're sitting. */
@@ -71,9 +71,8 @@ export function sitStep(x: number, z: number, face: number, dt: number, play: bo
   }
   const s = sitting
   if (((play && press) || up) && s.stage !== 'up') {
-    const to = standOf(s.place) ?? [x, z]
-    // getting up halfway down starts from where you are
-    sitting = { stage: 'up', place: s.place, to, t: s.stage === 'down' ? 1 - s.t : 0 }
+    // Reverse the path to the approach point, including when standing up halfway down.
+    sitting = { stage: 'up', place: s.place, to: s.from, t: s.stage === 'down' ? 1 - s.t : 0 }
     useSit.setState({ seated: false })
   }
   const p = sitting.place
@@ -83,7 +82,7 @@ export function sitStep(x: number, z: number, face: number, dt: number, play: bo
       const k = ease(sitting.t)
       const [fx, fz] = sitting.from
       const frame = { x: fx + (p.x - fx) * k, z: fz + (p.z - fz) * k, face: lerpAngle(sitting.face, p.yaw, k), k, h: p.h }
-      if (sitting.t >= 1) sitting = { stage: 'seated', place: p }
+      if (sitting.t >= 1) sitting = { stage: 'seated', place: p, from: sitting.from }
       return frame
     }
     case 'seated':

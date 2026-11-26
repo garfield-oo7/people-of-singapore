@@ -25,6 +25,7 @@ const CY = 114
 const EDGE = 86
 /** Ground drawn past the walkable window, m: more than the minimap shows from its edge (about 65 m). */
 const MARGIN = 70
+const MAX_BITMAP_PIXELS = 6_000_000
 
 type Bitmap = { c: HTMLCanvasElement; x0: number; z0: number; w: number; h: number; dpr: number }
 const bitmaps = new WeakMap<MapGeom, Bitmap>()
@@ -38,14 +39,14 @@ function bitmapOf(g: MapGeom, dpr: number): Bitmap {
   const z0 = minZ - MARGIN
   const w = maxX - minX + 2 * MARGIN
   const h = maxZ - minZ + 2 * MARGIN
-  const k = SCALE * dpr
+  const k = Math.min(SCALE * dpr, Math.sqrt(MAX_BITMAP_PIXELS / (w * h)))
   const c = document.createElement('canvas')
   c.width = Math.ceil(w * k)
   c.height = Math.ceil(h * k)
   const ctx = c.getContext('2d')!
   ctx.fillStyle = MAP.VOID
   ctx.fillRect(0, 0, c.width, c.height)
-  paintMap(ctx, g, { a: k, b: 0, c: 0, d: k, e: -x0 * k, f: -z0 * k }, k, dpr)
+  paintMap(ctx, g, { a: k, b: 0, c: 0, d: k, e: -x0 * k, f: -z0 * k }, k, k / SCALE)
   const bmp = { c, x0, z0, w, h, dpr }
   bitmaps.set(g, bmp)
   return bmp

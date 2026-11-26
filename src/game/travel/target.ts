@@ -29,6 +29,8 @@ export type MapPlace = {
   z: number
   /** Bigger = shown at wider zoom. Landmarks and transit high, shops low. */
   rank: number
+  /** A district landmark that belongs in the opening map view. */
+  featured?: true
 }
 
 /** Where a walk-to trip is headed. */

@@ -39,6 +39,7 @@ import { mapPeople } from './people'
 import { closeMap, isMapOpen, mapBlocked, openMap, useMap } from './state'
 
 const reducedMotion = () => typeof window !== 'undefined' && window.matchMedia('(prefers-reduced-motion: reduce)').matches
+const TOOLS_WIDTH = 66
 
 /** The city map (M): owns the keys that open and close it, and closes itself when anything else takes the screen. */
 export function CityMap() {
@@ -116,7 +117,12 @@ function MapCard() {
 
   const ready = size.w > 0 && size.h > 0
   const limits = useMemo(() => limitsFor(box, ready ? size : { w: 1, h: 1 }), [box, size, ready])
-  const fit = useMemo(() => clampView(fitView(allBox(geom.walk), ready ? size : { w: 1, h: 1 }), limits), [geom, size, ready, limits])
+  const fit = useMemo(() => {
+    const viewport = ready ? size : { w: 1, h: 1 }
+    const inset = viewport.w > TOOLS_WIDTH * 2 && viewport.w < 500 ? TOOLS_WIDTH : 0
+    const view = fitView(allBox(geom.walk, pins), { w: viewport.w - inset, h: viewport.h })
+    return clampView({ ...view, cx: view.cx + inset / (2 * view.s) }, limits)
+  }, [geom, pins, size, ready, limits])
 
   /** Stop any move in progress. Cutting the opening zoom short shows the names straight away. */
   const stop = () => {
@@ -223,7 +229,7 @@ function MapCard() {
     const [mx, my] = me ? [(me.x - view.cx) * view.s + size.w / 2, (me.z - view.cz) * view.s + size.h / 2] : [-99, -99]
     // the zoom buttons, the credit and your arrow stay uncovered
     const keepOut: Rect[] = [
-      [size.w - 66, 8, size.w, 196],
+      [size.w - TOOLS_WIDTH, 8, size.w, 196],
       [size.w - 220, size.h - 28, size.w, size.h],
       [mx - 13, my - 13, mx + 13, my + 13],
     ]

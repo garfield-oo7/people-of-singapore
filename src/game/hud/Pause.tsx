@@ -12,7 +12,7 @@ import { useConnect } from '../connect'
 import { useInvites } from '../invites'
 import { activeStatus, useMyStatus } from '../status'
 import { useCanSetStatus } from './StatusEditor'
-import { isTouch } from '../device'
+import { freePointerLook, isTouch } from '../device'
 import { useMissions } from '../missionsStore'
 import { isMapOpen, openMap, useMap } from '../map/state'
 import { fullscreenMode, iphoneBrowser, isFullscreen, toggleFullscreen, type FullscreenMode } from '../fullscreen'
@@ -96,6 +96,10 @@ export function Pause() {
     // Capture phase: we look at the state *before* the other Esc handlers close their own panels.
     const onKey = (e: KeyboardEvent) => {
       if (e.code !== 'Escape' || e.repeat) return
+      if (freePointerLook && document.pointerLockElement) {
+        document.exitPointerLock()
+        return
+      }
       const g = useGame.getState()
       if (g.paused) {
         // some browsers deliver the Esc that released the mouse as well — don't let it close us instantly
@@ -104,9 +108,9 @@ export function Pause() {
       }
       if (plain()) g.setPaused(true)
     }
-    // Most browsers swallow Esc while the mouse is captured and just drop the lock (also on alt-tab) → pause.
+    // Mac can also release the cursor for a system shortcut while play continues.
     const onLock = () => {
-      if (!document.pointerLockElement && plain()) useGame.getState().setPaused(true)
+      if (!freePointerLook && !document.pointerLockElement && plain()) useGame.getState().setPaused(true)
     }
 
     window.addEventListener('keydown', onKey, true)

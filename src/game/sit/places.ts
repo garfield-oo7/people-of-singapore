@@ -53,8 +53,8 @@ const STAND_AT = [
 ] as const
 
 /**
- * Where you stand to sit down at a place and where you end up when you get up: in front of it, else behind it
- * (a stool faces its table), else beside it (a stool between its table and a wall). Null when walled in.
+ * A clear standing point near a seat for residents. Try the front, back and sides in order.
+ * A stool may face its table, with a wall behind it. Returns null when walled in.
  */
 export function standPoint(p: Place, colliders: AABB[]): [number, number] | null {
   const [fx, fz] = forward(p.yaw)

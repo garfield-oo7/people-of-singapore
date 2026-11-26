@@ -3,11 +3,11 @@ import { join } from 'node:path'
 import { describe, expect, it } from 'vitest'
 
 // Every colour in the Singapore kit and districts is a named token: the shared palette (src/lib/palette.ts) or
-// one of the two local tables (sg/palette.ts, sg/raffles/palette.ts). This reads the sources, so an inline hex
+// a local palette table. This reads the sources, so an inline hex
 // colour anywhere else under src/game/sg fails here.
 
 const ROOT = 'src/game/sg'
-const TABLES = [join(ROOT, 'palette.ts'), join(ROOT, 'raffles', 'palette.ts'), join(ROOT, 'marinabay', 'palette.ts')]
+const TABLES = [join(ROOT, 'palette.ts'), join(ROOT, 'raffles', 'palette.ts'), join(ROOT, 'marinabay', 'palette.ts'), join(ROOT, 'eastcoastpark', 'palette.ts')]
 
 const files = (p: string): string[] =>
   p.endsWith('.ts') || p.endsWith('.tsx') ? [p] : readdirSync(p, { withFileTypes: true }).flatMap((e) => e.isDirectory() || /\.tsx?$/.test(e.name) ? files(join(p, e.name)) : [])

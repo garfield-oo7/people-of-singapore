@@ -1,9 +1,10 @@
-import { occupants } from './shopUnits'
 import { registerDistrict, type Pose, type Spot, type Surface } from '../../districts/active'
 import type { DistrictId } from '../../districts/registry'
 import { portalColliders } from '../../layout'
 import { seatBlocks } from '../../sit/places'
 import type { Pt } from '../osm'
+import { placeCorrections } from '../placeCorrections'
+import { placesOf } from '../places'
 import { behindDuxtonTerraces, curb, lawns, lawnMargin, HEROES, BBQ_TABLES, BBQ_CORNER, kerbsAt, MRT_SIGN, nearestRoad, onArcade, STONE_TABLES, STOPS, stopPose, tpColliders, tpGround, TP_PORTAL, TP_SEATS, TP_TABLES, VOID_CORE } from './layout'
 
 // Tanjong Pagar — the first Singapore district, built from OpenStreetMap.
@@ -42,7 +43,7 @@ const atGrillTable = ([x, z]: Pt, side: 1 | -1): [number, number, number] => [x 
 /** Standing behind the stone stool at angle `a` round a void-deck table, facing the table. */
 const atStone = ([x, z]: Pt, a: number): [number, number, number] => [x + Math.sin(a) * 1.9, z + Math.cos(a) * 1.9, a + Math.PI]
 
-const cornerName = occupants.get(String(BBQ_CORNER.b.id))?.place.name ?? 'Craig Road corner'
+const cornerName = placesOf('tanjongpagar').find(p => placeCorrections[p.id]?.building === BBQ_CORNER.b.id)?.name ?? 'Craig Road corner'
 
 const streetSpots: Record<string, Spot> = {
   'tp-cook': { label: 'COOK STREET', blurb: 'Beside the corner awnings', slots: [[67,-144,-1.8]] },

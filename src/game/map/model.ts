@@ -55,8 +55,10 @@ export function pinsOf(places: readonly MapPlace[], portal: { x: number; z: numb
   return pins
 }
 
-/** What ALL and the opening zoom frame: where you can walk, plus PAD. */
-export const allBox = (walk: WalkRect): Box => grow(walk, PAD)
+/** The opening frame includes the walkable area and the featured district landmarks. */
+export function allBox(walk: WalkRect, pins: readonly Pin[]): Box {
+  return regionBox(walk, pins.filter(pin => pin.place?.featured))
+}
 
 /** How far the map pans and zooms out: the walkable window plus PAD, grown to take in every pin. */
 export function regionBox(walk: WalkRect, pins: readonly Pin[]): Box {
@@ -166,7 +168,7 @@ const DOT = 7
 
 /** Zoomed right out, the lowest-ranked share of places has no dot, and a larger share has no name. */
 export const DOT_HIDE = 0.5
-export const NAME_HIDE = 0.6
+export const NAME_HIDE = 0.78
 
 /**
  * Lay out the pins on screen. Off-stage pins and those below the dot floor are left out; the rest get a dot.
@@ -193,7 +195,7 @@ export function layoutPins(pins: readonly Pin[], v: View, size: Size, l: Limits,
       const w = labelWidth(pin.label)
       for (const s of SIDES) {
         const { r, dx: d } = labelRect(s, sx, sy, w, size)
-        if ((s === 'right' || s === 'left') && (r[0] < 2 || r[2] > size.w - 2)) continue
+        if (r[0] < 2 || r[1] < 2 || r[2] > size.w - 2 || r[3] > size.h - 2) continue
         if (placed.some((p) => overlaps(p, r)) || dots.some((p, i) => i !== me && onStage[i].pin.rank >= pin.rank && overlaps(p, r))) continue
         placed.push(r)
         side = s

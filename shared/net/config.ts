@@ -2,7 +2,7 @@
 // Plain TypeScript only: no `@/` imports, no DOM, no Node — both builds compile this folder.
 
 /** Districts that have rooms (the built ones, src/game/districts/registry.ts). */
-export const ROOM_DISTRICTS = ['tanjongpagar', 'raffles', 'marinabay'] as const
+export const ROOM_DISTRICTS = ['tanjongpagar', 'raffles', 'marinabay', 'eastcoastpark'] as const
 export type RoomDistrict = (typeof ROOM_DISTRICTS)[number]
 
 /**
@@ -26,11 +26,16 @@ export const ROOM_CAP = 150
 export const ROOM_HARD_CAP = 160
 
 /** Legacy square half-sizes, in metres. */
-export const BOUNDS: Record<RoomDistrict, number> = { tanjongpagar: 56, raffles: 46, marinabay: 46 }
+export const BOUNDS: Record<RoomDistrict, number> = { tanjongpagar: 56, raffles: 46, marinabay: 46, eastcoastpark: 426 }
 
 /** Walking and network limits in the district's local frame, in metres. */
 export type WalkRect = { readonly minX: number; readonly maxX: number; readonly minZ: number; readonly maxZ: number }
-export const WALK_RECT: Record<RoomDistrict, WalkRect> = { marinabay: { minX: -115, maxX: 150, minZ: -270, maxZ: 208 }, tanjongpagar: { minX: -96, maxX: 90, minZ: -152, maxZ: 144 }, raffles: { minX: -130, maxX: 35, minZ: -90, maxZ: 80 } }
+export const WALK_RECT: Record<RoomDistrict, WalkRect> = {
+  marinabay: { minX: -115, maxX: 150, minZ: -270, maxZ: 208 },
+  tanjongpagar: { minX: -96, maxX: 90, minZ: -152, maxZ: 144 },
+  raffles: { minX: -130, maxX: 35, minZ: -90, maxZ: 80 },
+  eastcoastpark: { minX: -358, maxX: 426, minZ: -57, maxZ: 136 },
+}
 
 /** True when (x, z) lies inside the district's walkable window, grown by `pad` m on every side. */
 export const inWalk = (district: RoomDistrict, x: number, z: number, pad = 0) => {

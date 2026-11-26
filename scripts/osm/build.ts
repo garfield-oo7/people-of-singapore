@@ -27,6 +27,13 @@ import { marinaBayWays, rafflesWays, tanjongPagarWays } from '../../src/game/tra
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..', '..')
 
+// The snapshots describe these stacked volumes with overlapping wall heights.
+const BUILDING_JOINTS = [
+  { lower: 939684168, upper: 46595418, at: 'lower roof' }, // Singapore Land Tower and its podium
+  { lower: 1075240988, upper: 1075553558, at: 'upper base' },
+  { lower: 1225155467, upper: 1225155468, at: 'upper base' },
+] as const
+
 // --- the districts --------------------------------------------------------------------------
 
 type District = {
@@ -550,6 +557,14 @@ function build(d: District, snap: Snapshot, placesSnap: PlacesSnapshot): [OsmDis
       ...(colour ? { colour } : {}),
     })
   }
+  const byBuildingId = new Map(buildings.map(b => [b.id, b]))
+  for (const joint of BUILDING_JOINTS) {
+    const lower = byBuildingId.get(joint.lower), upper = byBuildingId.get(joint.upper)
+    if (!lower || !upper || lower.height <= upper.minHeight) continue
+    const height = joint.at === 'lower roof' ? lower.height : upper.minHeight
+    if (height <= lower.minHeight || height >= upper.height) continue
+    upper.minHeight = lower.height = height
+  }
   buildings.sort((a, b) => a.id - b.id)
   const ids = new Set<number>()
   for (const b of buildings) {
@@ -564,7 +579,7 @@ function build(d: District, snap: Snapshot, placesSnap: PlacesSnapshot): [OsmDis
     residential: 'residential', unclassified: 'residential', living_street: 'residential', service: 'service',
     pedestrian: 'pedestrian', footway: 'footway',
   }
-  const LANE_W: Record<RoadKind, number> = { primary: 3.4, secondary: 3.4, tertiary: 3.3, residential: 3.2, service: 3.0, pedestrian: 3, footway: 2 }
+  const LANE_W: Record<RoadKind, number> = { primary: 3.4, secondary: 3.4, tertiary: 3.3, residential: 3.2, service: 3.0, pedestrian: 3, footway: 2, cycleway: 1.5 }
   const roads: OsmRoad[] = []
   for (const w of ways.values()) {
     const t = w.tags

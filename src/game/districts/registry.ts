@@ -4,7 +4,7 @@ import { DEFAULT_DISTRICT, ROOM_DISTRICTS, type RoomDistrict } from '@shared/net
 // The districts of the city (CLAUDE.md Phase 6). Built one at a time —
 // unbuilt districts show as "coming soon" at the portal.
 
-export type DistrictId = 'tanjongpagar' | 'tiongbahru' | 'onenorth' | 'kampongglam' | 'raffles' | 'marinabay'
+export type DistrictId = RoomDistrict | 'tiongbahru' | 'onenorth' | 'kampongglam'
 
 export type DistrictInfo = {
   id: DistrictId
@@ -21,6 +21,7 @@ export type DistrictInfo = {
 export const DISTRICTS: DistrictInfo[] = [
   { id: 'marinabay', name: 'Marina Bay', title: 'MARINA BAY', zh: '滨海湾', identity: 'Merlion Park · Waterfront', accent: '#478B88', built: true },
   { id: 'tanjongpagar', name: 'Tanjong Pagar', title: 'TANJONG PAGAR', zh: '丹戎巴葛', identity: 'Startup · Design · Founder district', accent: C.FLAME, built: true },
+  { id: 'eastcoastpark', name: 'East Coast Park', title: 'EAST COAST PARK', zh: '东海岸公园', identity: 'Marine Cove · Raintree Cove · Seafront', accent: '#387F76', built: true },
   { id: 'tiongbahru', name: 'Tiong Bahru', title: 'TIONG BAHRU', zh: '中峇鲁', identity: 'Indie · Café · Builder district', accent: '#1F8A70', built: false },
   { id: 'onenorth', name: 'one-north', title: 'ONE-NORTH', zh: '纬壹', identity: 'Tech · Research district', accent: C.BMTC_BLUE, built: false },
   { id: 'kampongglam', name: 'Kampong Glam', title: 'KAMPONG GLAM', zh: '甘榜格南', identity: 'Old meets new', accent: C.TERRACOTTA, built: false },
@@ -32,11 +33,12 @@ export const districtInfo = (id: DistrictId) => DISTRICTS.find((d) => d.id === i
 /** A district with a room, i.e. one you can travel to. */
 export const isRoomDistrict = (id: DistrictId): id is RoomDistrict => ROOM_DISTRICTS.some((r) => r === id)
 
-/** The travel card photo for each built district (public/ui). */
-export const DISTRICT_PHOTO: Record<RoomDistrict, string> = {
+/** Travel card photos from public/ui. A null entry uses the district colour. */
+export const DISTRICT_PHOTO: Record<RoomDistrict, string | null> = {
   raffles: '/ui/raffles-still.webp',
   tanjongpagar: '/ui/tanjongpagar-portal.webp',
   marinabay: '/ui/marinabay-portal.webp',
+  eastcoastpark: null,
 }
 
 /** The default district (Raffles Place): shared/net/config.ts holds it, so the room server agrees. */

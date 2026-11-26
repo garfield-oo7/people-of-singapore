@@ -83,9 +83,23 @@ function shophouse(f: Frontage, g: { walls: Geo; roofs: Geo; fronts: Geo; flats:
       g.flats.color(f.trim)
       cap(g.flats, clipRing(poly, (p) => open - t(p)), GF, false)
       if (f === BBQ_CORNER) {
-        // its inside: walls facing in, and a ceiling
+        // Inset the white lining at the party wall shared with No. 132.
+        const neighbour = TP_OSM.buildings.find(({ id }) => id === 172814110)
+        let lining = ground
+        for (const [i, [ax, az]] of b.poly.entries()) {
+          const [bx, bz] = b.poly[(i + 1) % b.poly.length]
+          const shared = neighbour?.poly.some(([x, z], j, ring) => {
+            const [nextX, nextZ] = ring[(j + 1) % ring.length]
+            return x === bx && z === bz && nextX === ax && nextZ === az
+          })
+          if (!shared) continue
+          const dx = bx - ax, dz = bz - az
+          const length = Math.hypot(dx, dz)
+          lining = clipRing(ground, ([x, z]) => (dx * (z - az) - dz * (x - ax)) / length - 0.02)
+          break
+        }
         g.walls.color(C.WALL_WHITE)
-        walls(g.walls, [...ground].reverse(), 0, () => GF)
+        walls(g.walls, [...lining].reverse(), 0, () => GF)
         cap(g.flats, ground, GF - 0.01, false)
       }
     } else {

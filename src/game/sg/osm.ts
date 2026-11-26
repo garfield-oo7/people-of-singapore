@@ -35,7 +35,7 @@ export type OsmBuilding = {
   colour?: string
 }
 
-export type RoadKind = 'primary' | 'secondary' | 'tertiary' | 'residential' | 'service' | 'pedestrian' | 'footway'
+export type RoadKind = 'primary' | 'secondary' | 'tertiary' | 'residential' | 'service' | 'pedestrian' | 'footway' | 'cycleway'
 
 export type OsmRoad = {
   id: number

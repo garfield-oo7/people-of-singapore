@@ -9,6 +9,7 @@ import { MB_OSM } from './osm.generated'
 import { footprintColliders } from '../../traffic/footprint'
 import { BRIDGE_WAYS, DRIVE_WAYS, driveDeckSections, roadGradePoints } from './roadGrade'
 import { fullertonAprons } from './frontageLayout'
+import { pathEdges } from '../build'
 
 // Centre of the mapped fountain (OSM way 182819157) in local metres.
 export const FOUNTAIN: Pt = [5.96, 1.86]
@@ -117,22 +118,7 @@ export function jubileeHeight(z: number) {
   return 0.035 + 3.5 * 4 * t * (1 - t)
 }
 
-/** One cross-section per centreline vertex, shared by neighbouring deck spans and rails. */
-export function bridgeEdges(path: readonly Pt[], half: number): [Pt, Pt][] {
-  const normal = ([ax, az]: Pt, [bx, bz]: Pt): Pt => {
-    const length = Math.hypot(bx - ax, bz - az)
-    return [(bz - az) / length, (ax - bx) / length]
-  }
-  return path.map(([x, z], i) => {
-    const before = normal(path[Math.max(0, i - 1)], path[Math.max(1, i)])
-    const after = i + 1 < path.length ? normal(path[i], path[i + 1]) : before
-    const scale = half / (1 + before[0] * after[0] + before[1] * after[1])
-    const dx = (before[0] + after[0]) * scale
-    const dz = (before[1] + after[1]) * scale
-    return [[x + dx, z + dz], [x - dx, z - dz]]
-  })
-}
-const jubileeEdges = bridgeEdges(jubilee, jubileeHalfWidth)
+const jubileeEdges = pathEdges(jubilee, jubileeHalfWidth)
 const jubileeFootprint = [...jubileeEdges.map(e => e[0]), ...jubileeEdges.map(e => e[1]).reverse()]
 export const driveWalks = [164881354, 256505618].map(id => roadGradePoints(MB_OSM.roads.find(r => r.id === id)!.pts))
 export const approachHeight = (z: number) => Math.max(0, Math.min(4, (12 - z) / 6))
@@ -146,14 +132,18 @@ function pathDistance(x: number, z: number, path: Pt[]) {
   return distance
 }
 const driveDeckFootprints = driveWalks.map(path => {
-  const edges = bridgeEdges(path, 1.82)
+  const edges = pathEdges(path, 1.82)
   return [...edges.map(e => e[0]), ...edges.map(e => e[1]).reverse()]
 })
 const driveDeckAt = (x: number, z: number) => driveDeckFootprints.some(ring => insidePoly(x, z, ring))
 const {minX, maxX, minZ, maxZ} = WALK_RECT.marinabay
-const front = MB_OSM.buildings.filter(b => b.id !== 1223168029 && b.minHeight < 2 &&
-  Math.max(...b.poly.map(p => p[0])) >= minX && Math.min(...b.poly.map(p => p[0])) <= maxX &&
-  Math.max(...b.poly.map(p => p[1])) >= minZ && Math.min(...b.poly.map(p => p[1])) <= maxZ)
+const front = MB_OSM.buildings.flatMap(b => {
+  if (b.id === 1223168029 || b.minHeight >= 2) return []
+  const xs = b.poly.map(([x]) => x), zs = b.poly.map(([, z]) => z)
+  const x0 = Math.min(...xs), x1 = Math.max(...xs), z0 = Math.min(...zs), z1 = Math.max(...zs)
+  if (x1 < minX || x0 > maxX || z1 < minZ || z0 > maxZ) return []
+  return [{ b, x0, x1, z0, z1 }]
+})
 export function isWater(x: number, z: number) {
   if (sample(nearShore, x, z) > 0.45) return false
   return pathDistance(x, z, jubilee) > 2.5 && !driveDeckAt(x, z)
@@ -176,9 +166,11 @@ export function colliders() {
   for (let z = minZ; z < maxZ; z += cell) {
     let start = minX
     let kind: 'water' | 'building' | null = null
+    const cz = z + cell / 2
+    const row = front.filter(({ z0, z1 }) => cz >= z0 && cz <= z1)
     for (let x = minX; x <= maxX; x += cell) {
-      const cx = x + cell / 2, cz = z + cell / 2
-      const building = x < maxX && front.some(b => insidePoly(cx, cz, b.poly)
+      const cx = x + cell / 2
+      const building = x < maxX && row.some(({ b, x0, x1 }) => cx >= x0 && cx <= x1 && insidePoly(cx, cz, b.poly)
         && !fullertonAprons.some(apron => apron.building === b.id && insidePoly(cx, cz, apron.ring)))
       const next = building ? 'building' : x < maxX && isWater(cx, cz) ? 'water' : null
       if (next === kind) continue
@@ -195,7 +187,7 @@ export function colliders() {
   for (const [path, half, elevated] of [
     [jubilee, jubileeHalfWidth, false], ...driveWalks.map(path => [path, 2.15, true] as const),
   ] as const) {
-    const edges = bridgeEdges(path, half)
+    const edges = pathEdges(path, half)
     for (let i = 1; i < path.length; i++) {
       for (const side of [0, 1] as const) {
         const [ax, az] = edges[i - 1][side], [bx, bz] = edges[i][side]

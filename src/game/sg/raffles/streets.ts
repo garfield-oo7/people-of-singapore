@@ -10,7 +10,7 @@ export const nearWindow = (x: number, z: number, pad = 0) =>
 // Market & Malacca: July 2023 KartaView frames 1877562681, 1877793881 and 1877791241.
 // Battery & Chulia: 1880689961 and 1877791497. Material families are observed;
 // individual mullion spacing and doorway locations are approximate.
-const stoneLobbies = new Set([46595418, 939684168, 743564832, 47345002, 739513983, 106193385])
+const stoneLobbies = new Set([939684168, 743564832, 47345002, 739513983, 106193385])
 const retailPodiums = new Set([171999297, 171999314, 1566589604, 1566589605, 1566589607])
 const marketTowers = new Set([171999341, 182819162, 407705505, 407705559, 852006883])
 export function frontage(b: OsmBuilding) {

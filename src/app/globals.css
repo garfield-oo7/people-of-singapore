@@ -257,21 +257,22 @@ html.standalone .game-root {
 .hud-hint {
   position: absolute;
   left: 50%;
-  bottom: 30px;
+  bottom: 64px;
   translate: -50% 0;
   background: var(--ink);
-  padding: 8px 18px;
+  padding: 6px 16px;
   font-size: 15px;
   font-weight: 800;
+  line-height: 1.15;
   letter-spacing: 0.12em;
   box-shadow: var(--hard);
-  animation: hint 2.4s ease-in-out infinite;
 }
 
-@keyframes hint {
-  50% {
-    opacity: 0.6;
-  }
+button.hud-hint {
+  border: 0;
+  color: var(--cream);
+  pointer-events: auto;
+  cursor: var(--cur-link);
 }
 
 /* --- Intro -------------------------------------------------------------- */
@@ -2269,10 +2270,14 @@ a.pp-btn:active {
   }
 }
 
-/* --- Game cursors (menus only — the mouse is captured while you play) ----- */
+/* --- Game cursors ------------------------------------------------------- */
 
 html {
   cursor: var(--cur-default);
+}
+
+#game-world canvas.free-look {
+  cursor: none;
 }
 
 input,
@@ -2732,7 +2737,7 @@ textarea {
 
 .warp-grid {
   display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
+  grid-template-columns: repeat(auto-fit, minmax(176px, 1fr));
   gap: 14px;
   padding-top: 8px;
 }

@@ -12,8 +12,8 @@ import { StaticMerge } from '../../world/StaticMerge'
 import { NightLights, SignBoard, SignGlow } from '../kit'
 import { contours, islands } from '../field'
 import { shoreField } from './shore'
-import { cap, Geo, walls } from '../build'
-import { benches, bridgeEdges, FOUNTAIN, kiosk, nearHalf, driveWalks, approachHeight, jubilee, jubileeHeight, jubileeHalfWidth, nearShore, stepSeats, plazaHeight, stepZone, STEP_H, STEP_N, STEP_W, parkSign, railSegments, trees, WATER, waterY } from './layout'
+import { cap, Geo, pathEdges, walls } from '../build'
+import { benches, FOUNTAIN, kiosk, nearHalf, driveWalks, approachHeight, jubilee, jubileeHeight, jubileeHalfWidth, nearShore, stepSeats, plazaHeight, stepZone, STEP_H, STEP_N, STEP_W, parkSign, railSegments, trees, WATER, waterY } from './layout'
 import { Sculpture } from './sculpt'
 import type { Pt } from '../osm'
 
@@ -123,8 +123,8 @@ function groundGeometry() {
       rails.rod([a[0], start + y, a[1]], [b[0], end + y, b[1]], r, color)
   }
   function paveStripe(path: Pt[], width: number, y: number, offset = 0) {
-    const inner = bridgeEdges(path, offset - width / 2)
-    const outer = bridgeEdges(path, offset + width / 2)
+    const inner = pathEdges(path, offset - width / 2)
+    const outer = pathEdges(path, offset + width / 2)
     const point = ([x, z]: Pt): [number, number, number] => [x, y, z]
     for (let i = 1; i < path.length; i++) {
       inlay.quad(point(inner[i-1][0]), point(inner[i][0]), point(outer[i][0]), point(outer[i-1][0]), [0,1,0])
@@ -145,7 +145,7 @@ function groundGeometry() {
     paveStripe(path, 0.16, 0.015, -0.72)
   }
   function deck(path: Pt[], half: number, height: (z: number) => number, depth: number, isJubilee = false) {
-    const edges = bridgeEdges(path, half)
+    const edges = pathEdges(path, half)
     for (let i = 1; i < path.length; i++) {
       const [a, d] = edges[i - 1], [b, c] = edges[i]
       const ya = height(isJubilee ? a[1] : path[i - 1][1]), yb = height(isJubilee ? b[1] : path[i][1])

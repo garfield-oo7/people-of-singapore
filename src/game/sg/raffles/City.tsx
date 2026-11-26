@@ -187,6 +187,10 @@ function makeCity() {
     const inset = (s: number): Pt[] => ring.map(([x, z]) => [cx + (x - cx) * s, cz + (z - cz) * s])
     function band(low: readonly Pt[], high: readonly Pt[], y: number, h: number, paint: THREE.Color, windows = false) {
       let offset = b.id % 29
+      const floorsPerMetre = (b.levels || Math.round(b.height / 3.9)) / Math.max(top, 0.1)
+      // Keep the existing window grid aligned above Singapore Land Tower's podium.
+      const v0 = b.id === 46595418 ? y * floorsPerMetre : 0
+      const v = v0 + (h - y) * floorsPerMetre
       for (let i = 0; i < low.length; i++) {
         const j = (i + 1) % low.length
         const a = [low[i][0], y, low[i][1]],
@@ -194,11 +198,10 @@ function makeCity() {
         const c = [high[j][0], h, high[j][1]],
           e = [high[i][0], h, high[i][1]]
         const bays = Math.max(1, Math.round(Math.hypot(a[0] - d[0], a[2] - d[2]) / (quay ? 2 : 3.1)))
-        const v = ((b.levels || Math.round(b.height / 3.9)) * (h - y)) / Math.max(top, 0.1)
         const u = offset,
           w = u + bays
-        batch.tri(a, d, c, paint, windows ? [u, 0, w, 0, w, v] : undefined)
-        batch.tri(a, c, e, paint, windows ? [u, 0, w, v, u, v] : undefined)
+        batch.tri(a, d, c, paint, windows ? [u, v0, w, v0, w, v] : undefined)
+        batch.tri(a, c, e, paint, windows ? [u, v0, w, v, u, v] : undefined)
         offset += bays
       }
     }
@@ -369,7 +372,7 @@ function makeCity() {
     if (quay) {
       batch.pitchedRoof(ring, wallTop, top, new THREE.Color(R.QUAY_ROOF))
     } else {
-      const cap = upper !== ring ? upper : inset(0.985)
+      const cap = upper !== ring || b.id === 939684168 ? upper : inset(0.985)
       band(upper, cap, wallTop, top, trim)
       batch.cap(cap, top, trim)
     }

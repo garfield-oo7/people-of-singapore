@@ -6,10 +6,11 @@ import { getPeople } from '../people/directory'
 import { requestLook } from '../player/input'
 import { useGame } from '../store'
 import { goTo } from '../travel/goTo'
+import { loadDistrictScene } from '../world/DistrictWorld'
 
 // panels: 0.6s each, staggered 0.05s → fully closed at ~0.8s. Swap only once they all are.
 const COVER = 900
-const DRAW_TIMEOUT = 4000
+const ARRIVAL_TIMEOUT = 15_000
 const CARD = 1200 // on-screen time AFTER the new district has finished loading
 const REVEAL = 900
 
@@ -28,15 +29,24 @@ export function Travel() {
     let id: ReturnType<typeof setTimeout>
     if (travel.stage === 'cover') {
       let raf = 0
-      let deadline: ReturnType<typeof setTimeout> | undefined
+      const from = g.district
+      const fail = () => {
+        const current = useGame.getState()
+        if (current.travel !== travel) return
+        if (current.district !== from) g.setDistrict(from)
+        setTravelStage(null)
+        g.showToast('COULD NOT LOAD DISTRICT. TRY AGAIN.', 'bad')
+      }
+      const deadline = setTimeout(fail, ARRIVAL_TIMEOUT)
+      const download = loadDistrictScene(travel.to).then(() => true, () => false)
       id = setTimeout(() => {
         // Paint the closed panels before the swap. SceneLoop advances to the card after the first draw.
         raf = requestAnimationFrame(() => {
-          raf = requestAnimationFrame(() => {
-            deadline = setTimeout(() => {
-              if (useGame.getState().travel === travel) setTravelStage('card')
-            }, DRAW_TIMEOUT)
-            g.setDistrict(travel.to)
+          raf = requestAnimationFrame(async () => {
+            const ready = await download
+            if (useGame.getState().travel !== travel) return
+            if (ready) g.setDistrict(travel.to)
+            else fail()
           })
         })
       }, COVER)

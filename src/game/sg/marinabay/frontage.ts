@@ -1,6 +1,6 @@
 import type { Geo } from '../build'
-import { cap, walls } from '../build'
-import type { OsmBuilding } from '../osm'
+import { cap, clipRing, walls } from '../build'
+import type { OsmBuilding, Pt } from '../osm'
 import { MB } from './palette'
 import type { V } from './sculpt'
 import {
@@ -37,6 +37,8 @@ function oneFullerton(plain: Geo, glow: Geo, edge: Edge) {
   const { vertical, level, end } = face(edge)
   const run = edge.length
   const glassDepth = -FULLERTON_RECESS
+  const frameDepth = glassDepth + 0.04
+  const glassTop = 2.84
   const projection = edge.side === 4 && edge.building.id === 407926390 ? 1.18 : 2.42
   const soffit = 3.76, crown = FULLERTON_CANOPY_Y
   // Aluminium ribbon canopy above a separate, recessed line of shop glazing.
@@ -49,10 +51,10 @@ function oneFullerton(plain: Geo, glow: Geo, edge: Edge) {
   const strips = Math.ceil(run / 1.28)
   for (let i = 1; i < strips; i++) {
     const u = run * i / strips
-    level(plain.color(MB.crossrail), u - 0.026, u + 0.026, glassDepth, projection, soffit - 0.018, false)
+    level(plain.color(MB.crossrail), u - 0.026, u + 0.026, glassDepth, projection, soffit - 0.04, false)
   }
 
-  vertical(plain.color(MB.plinthEdge), 0, run, 2.84, soffit, glassDepth)
+  vertical(plain.color(MB.plinthEdge), 0, run, glassTop, soffit, glassDepth)
   end(plain.color(MB.riser), 0, 0, soffit, glassDepth, 0, -1)
   end(plain, run, 0, soffit, glassDepth, 0, 1)
   for (const [i, bay] of storefronts(edge, FULLERTON_RECESS).entries()) {
@@ -70,31 +72,43 @@ function oneFullerton(plain: Geo, glow: Geo, edge: Edge) {
     } else {
       level(plain.color(MB.treadDark), start, stop, glassDepth, -0.025, floor)
     }
-    vertical(plain.color(i % 2 ? MB.paneA : MB.kioskGlass), start, stop, floor, 2.84, glassDepth)
+    const skirtingTop = floor + 0.11
+    const lightStart = start + 0.18, lightEnd = stop - 0.18
+    vertical(plain.color(i % 2 ? MB.paneA : MB.kioskGlass), start, stop, skirtingTop, 2.68, glassDepth)
+    vertical(plain, start, lightStart, 2.68, 2.76, glassDepth)
+    vertical(plain, lightEnd, stop, 2.68, 2.76, glassDepth)
+    vertical(plain, start, stop, 2.76, glassTop, glassDepth)
+    vertical(glow.color(MB.roomD), lightStart, lightEnd, 2.68, 2.76, glassDepth)
+    vertical(plain.color(MB.plinthRiser), start, stop, floor, skirtingTop, glassDepth)
     const panels = Math.max(3, Math.round(w / 1.65))
+    const railBottom = 2.19, railTop = 2.24
     for (let j = 0; j <= panels; j++) {
       const u = start + (w * j) / panels
-      vertical(plain.color(MB.mullion), u - 0.027, u + 0.027, floor, 2.84, glassDepth + 0.013)
+      vertical(plain.color(MB.mullion), u - 0.027, u + 0.027, skirtingTop, railBottom, frameDepth)
+      vertical(plain, u - 0.027, u + 0.027, railTop, glassTop, frameDepth)
     }
-    vertical(plain.color(MB.mullion), start, stop, 2.19, 2.24, glassDepth + 0.013)
-    vertical(plain.color(MB.plinthRiser), start, stop, floor, floor + 0.11, glassDepth + 0.014)
+    vertical(plain, start - 0.027, stop + 0.027, railBottom, railTop, frameDepth)
     const door = start + w / panels
-    vertical(plain.color(MB.handrail), door + 0.09, door + 0.12, floor + 0.93, floor + 1.22, glassDepth + 0.019)
+    vertical(plain.color(MB.handrail), door + 0.09, door + 0.12, floor + 0.93, floor + 1.22, frameDepth)
     const pierStart = Math.max(0, start - 0.36)
     end(plain.color(MB.riser), start, 0, soffit, glassDepth, -0.25, 1)
-    end(plain, pierStart, 0, soffit, glassDepth, -0.25, -1)
+    if (i > 0) end(plain, pierStart, 0, soffit, glassDepth, -0.25, -1)
     vertical(plain, pierStart, start, 0, soffit, -0.25)
-    vertical(glow.color(MB.roomD), start + 0.18, stop - 0.18, 2.68, 2.76, glassDepth + 0.012)
   }
-  vertical(plain.color(MB.riser), run - 0.18, run, 0, soffit, glassDepth)
+  vertical(plain.color(MB.riser), run - 0.18, run, 0, glassTop, glassDepth)
 }
 
 function esplanadeShops(plain: Geo, glow: Geo, edge: Edge) {
   const { vertical, level, end } = face(edge)
   const { length } = edge
   const recess = -ESPLANADE_RECESS
-  vertical(plain.color(MB.kioskGlass), 0, length, 0.12, 2.83, recess)
-  vertical(plain.color(MB.plinthRiser), 0, length, 2.8, 3.7, recess)
+  const glassTop = 2.8
+  vertical(plain.color(MB.kioskGlass), 0, length, 0.12, 2.57, recess)
+  vertical(plain, 0, 0.12, 2.57, 2.77, recess)
+  vertical(plain, length - 0.12, length, 2.57, 2.77, recess)
+  vertical(plain, 0, length, 2.77, glassTop, recess)
+  vertical(glow.color(MB.roomD), 0.12, length - 0.12, 2.57, 2.77, recess)
+  vertical(plain.color(MB.plinthRiser), 0, length, glassTop, 3.7, recess)
   vertical(plain.color(MB.podium), 0, length, 3.7, ESPLANADE_CANOPY_Y, 0.94)
   vertical(plain.color(MB.trim), 0, length, 3.7, ESPLANADE_CANOPY_Y, 0)
   level(plain.color(MB.trim), 0, length, recess, 0.94, 3.7, false)
@@ -106,9 +120,8 @@ function esplanadeShops(plain: Geo, glow: Geo, edge: Edge) {
   vertical(plain.color(MB.riser), 0, length, 0, 0.12, 0)
   for (let i = 0; i < 3; i++) {
     const u = (length * (i + 1)) / 4
-    vertical(plain.color(MB.mullion), u - 0.035, u + 0.035, 0.12, 2.8, recess + 0.015)
+    vertical(plain.color(MB.mullion), u - 0.035, u + 0.035, 0.12, glassTop, recess + 0.065)
   }
-  vertical(glow.color(MB.roomD), 0.12, length - 0.12, 2.57, 2.77, recess + 0.012)
 }
 
 /** Leave space in the skyline wall for the modelled lower elevation on each selected edge. */
@@ -155,12 +168,20 @@ export function esplanadePodium(plain: Geo, glow: Geo, building: OsmBuilding, ce
     if (len < 3.3) continue
     const panels = Math.ceil(len / 8)
     const normal: V = [dz / len, 0, -dx / len]
-    const at = (t: number, y: number): V => [a[0] + dx * t, y, a[1] + dz * t]
+    const at = ([t, y]: Pt): V => [
+      a[0] + dx * t + normal[0] * 0.1, y, a[1] + dz * t + normal[2] * 0.1,
+    ]
+    const width = 0.26 / len
+    plain.color(MB.trim)
     for (let k = 0; k < panels; k++) {
       const u = k / panels, v = (k + 1) / panels, mid = (u + v) / 2
-      const width = 0.26 / len
-      for (const bottom of [u, v]) {
-        plain.color(MB.trim).quad(at(bottom - width, 0.66), at(bottom + width, 0.66), at(mid + width, 9.35), at(mid - width, 9.35), normal)
+      for (const [bottom, direction] of [[u, 1], [v, -1]]) {
+        // Each half-panel owns its brace up to the shared seams at the apex and foot.
+        const strip = clipRing([
+          [bottom - width, 0.66], [bottom + width, 0.66], [mid + width, 9.35], [mid - width, 9.35],
+        ], ([t]) => (t - bottom) * direction)
+        const brace = clipRing(strip, ([t]) => (mid - t) * direction).map(at)
+        for (let j = 1; j < brace.length - 1; j++) plain.tri(brace[0], brace[j], brace[j + 1], normal)
       }
     }
   }

@@ -143,6 +143,22 @@ export function walls(
   }
 }
 
+/** Mitered cross-sections for paths with distinct consecutive points and no reversals. */
+export function pathEdges(path: readonly Pt[], half: number): [Pt, Pt][] {
+  const normal = ([ax, az]: Pt, [bx, bz]: Pt): Pt => {
+    const length = Math.hypot(bx - ax, bz - az)
+    return [(bz - az) / length, (ax - bx) / length]
+  }
+  return path.map(([x, z], i) => {
+    const before = normal(path[Math.max(0, i - 1)], path[Math.max(1, i)])
+    const after = i + 1 < path.length ? normal(path[i], path[i + 1]) : before
+    const scale = half / (1 + before[0] * after[0] + before[1] * after[1])
+    const dx = (before[0] + after[0]) * scale
+    const dz = (before[1] + after[1]) * scale
+    return [[x + dx, z + dz], [x - dx, z - dz]]
+  })
+}
+
 /** A ribbon along a polyline at a constant height or a grade sampled at each vertex. */
 export function ribbon(g: Geo, pts: readonly Pt[], w: number, y: number | ((z: number) => number), off = 0) {
   for (let i = 0; i < pts.length - 1; i++) {

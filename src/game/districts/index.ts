@@ -2,6 +2,7 @@
 import '../sg/tanjongpagar'
 import '../sg/raffles'
 import '../sg/marinabay'
+import '../sg/eastcoastpark'
 import { activateDistrict } from './active'
 import { START_DISTRICT } from './registry'
 

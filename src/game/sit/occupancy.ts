@@ -16,7 +16,7 @@ export function placesIn(d: DistrictDef = active.def): Place[] {
 }
 
 const stands = new WeakMap<Place, [number, number] | null>()
-/** Where you stand to sit at a place in the active district, and where you get up to. */
+/** A clear approach point for a place in the active district. */
 export function standOf(p: Place): [number, number] | null {
   if (!stands.has(p)) stands.set(p, standPoint(p, active.def.colliders))
   return stands.get(p)!
