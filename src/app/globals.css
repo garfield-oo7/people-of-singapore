@@ -1613,6 +1613,14 @@ dialog.find:not([open]) {
     font-size: 19px;
     line-height: 1.1;
   }
+
+  /* The shorter arrival message fits between the badges. Keep the landmark in view. */
+  @media (width >= 960px) {
+    .tracker--found {
+      top: 24px;
+      max-width: calc(100vw - 660px);
+    }
+  }
 }
 
 .tracker--found {
