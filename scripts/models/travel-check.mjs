@@ -37,7 +37,19 @@ try {
   const context = await browser.newContext(devices['Pixel 7'])
   const page = await context.newPage()
   page.setDefaultTimeout(timeout)
-  await page.addInitScript(() => localStorage.setItem('pos.slowOk', '1'))
+  await page.addInitScript(() => {
+    localStorage.setItem('pos.slowOk', '1')
+    // Track only the backing canvases the live minimap actually composites.
+    // Hold references so that a GC pass cannot mask a missing bitmap release.
+    window.minimapSources = new Set()
+    const draw = CanvasRenderingContext2D.prototype.drawImage
+    CanvasRenderingContext2D.prototype.drawImage = function (image, ...args) {
+      if (this.canvas.classList.contains('mm-canvas') && image instanceof HTMLCanvasElement) {
+        window.minimapSources.add(image)
+      }
+      return draw.call(this, image, ...args)
+    }
+  })
   const errors = []
   const expectedErrors = new Set()
   page.on('pageerror', (error) => {
@@ -118,7 +130,12 @@ try {
       assert.equal(result.statueTriangles, 34528)
       assert.equal(result.cubTriangles, 7282)
     }
-    console.log(stop.id, result)
+    await page.waitForFunction(count => window.minimapSources.size >= count, index + 1)
+    const pixels = await page.evaluate(() => [...window.minimapSources]
+      .map(c => c.width * c.height).filter(Boolean))
+    assert.equal(pixels.length, 1, `${stop.id} retained earlier minimaps`)
+    assert(pixels[0] <= 6_000_000)
+    console.log(stop.id, result, 'minimap pixels', pixels[0])
     await page.screenshot({ path: join(shots, `${index}-${stop.id}.png`) })
 
     const next = order[index + 1]

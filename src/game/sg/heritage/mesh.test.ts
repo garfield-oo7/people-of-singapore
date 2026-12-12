@@ -38,12 +38,13 @@ it('leaves no yellow stubs between the Seng Poh crossing and the lane junction',
   }
 })
 
-it('keeps street sign ends clear of the carriageway and kerb', () => {
-  for (const { paths, signs } of [jooChiat, tiongBahru]) {
+it('keeps street sign ends clear of buildings, the carriageway and kerb', () => {
+  for (const { paths, signs, buildings } of [jooChiat, tiongBahru]) {
     for (const { name, x, z, yaw } of signs) {
       for (const end of [-streetSign.width / 2, streetSign.width / 2]) {
         const a = x + Math.cos(yaw) * end
         const b = z - Math.sin(yaw) * end
+        expect.soft(buildings.some(p => a >= p.x0 && a <= p.x1 && b >= p.z0 && b <= p.z1), name).toBe(false)
         expect.soft(paths.some(road => !road.foot && onStreet(a, b, road, 0.28)), name).toBe(false)
       }
     }

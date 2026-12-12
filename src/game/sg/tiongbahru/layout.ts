@@ -193,7 +193,7 @@ export const lamps: Pt[] = [
 ]
 export const signs = [
   { name: 'Seng Poh Rd', x: 12.2, z: 6, yaw: south },
-  { name: 'Seng Poh Lane', x: 15.3, z: -4.4, yaw: west },
+  { name: 'Seng Poh Lane', x: 12.85, z: -4.4, yaw: west },
   { name: 'Eng Hoon St', x: 12.3, z: -61, yaw: south },
   { name: 'Eng Watt St', x: 13.2, z: 65, yaw: north },
 ]

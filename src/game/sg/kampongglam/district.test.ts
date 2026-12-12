@@ -72,3 +72,15 @@ it('bakes finite, bounded street geometry with a separate night window pass', ()
   }
   expect(triangles).toBeLessThan(40000)
 })
+
+it('opens the mosque forecourt up to the signed arch and keeps the doorway solid', () => {
+  active.def = getDistrict('kampongglam')
+  expect(approach('kampongglam', -3, -14)).toEqual([-3, -14])
+  const p = new Vector3(-3, 0, -14)
+  for (let i = 0; i < 14; i++) {
+    p.z -= 0.1
+    resolveCircle(p, 0.38)
+  }
+  expect(p.z).toBeLessThan(-14.5)
+  expect(p.z).toBeGreaterThan(-15.4)
+})

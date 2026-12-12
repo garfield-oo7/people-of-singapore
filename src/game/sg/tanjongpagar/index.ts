@@ -64,6 +64,7 @@ registerDistrict({
   seats: TP_SEATS,
   surface,
   landmarks: [
+    { x: -17, z: 103, r: 10, label: 'PLAZA MARKET' },
     { x: TP_PORTAL.x, z: TP_PORTAL.z, r: 6, label: 'PORTAL PLAZA' },
     { x: BBQ_TABLES[2][0], z: BBQ_TABLES[2][1], r: 8, label: cornerName },
     { x: STOPS[0].x, z: STOPS[0].z, r: 6, label: `BUS STOP ${STOPS[0].ref}` },

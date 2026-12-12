@@ -318,3 +318,12 @@ it('preserves the stock Tanjong Pagar layout boxes in order', () => {
   expect(tpColliders).toHaveLength(2252)
   expect(createHash('sha256').update(JSON.stringify(tpColliders)).digest('hex')).toBe('c5a65effa6ff2caa35cf0b43a9285a5ad7072ba7216f7f48828d124e95bd5a98')
 })
+
+it('walks to the signed market frontage and frames the bilingual board', () => {
+  const district = getDistrict('tanjongpagar')
+  active.def = district
+  const market = marketOccupant!.place
+  expect(market.arrivalLookAt).toEqual({ x: -23.48, z: 101.88, height: 5.55 })
+  const end = findPath(district.spawn.x, district.spawn.z, market.x, market.z)?.at(-1)
+  expect(end && Math.hypot(end[0] - market.x, end[1] - market.z)).toBeLessThan(0.6)
+})

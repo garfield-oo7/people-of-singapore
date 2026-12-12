@@ -1,5 +1,6 @@
 import type { Surface } from '../../districts/active'
 import { portalColliders, type AABB } from '../../layout'
+import { footprintColliders } from '../../traffic/footprint'
 import { shop } from '../heritage/shops'
 import type { Pt } from '../osm'
 
@@ -171,9 +172,13 @@ export function mosquePoint(x: number, z: number): Pt {
     s = Math.sin(mosque.yaw)
   return [mosque.x + x * c + z * s, mosque.z - x * s + z * c]
 }
+const mosqueBody = [mosquePoint(-16, -25), mosquePoint(16, -25), mosquePoint(16, 25), mosquePoint(-16, 25)]
+const entrance = [mosquePoint(-4.4, 24), mosquePoint(4.4, 24), mosquePoint(4.4, 27.3), mosquePoint(-4.4, 27.3)]
+
 export const buildings = [
   ...terraces.map(({ poly }) => ({ poly })),
-  { poly: [mosquePoint(-16, -25), mosquePoint(16, -25), mosquePoint(16, 25), mosquePoint(-16, 25)] },
+  { poly: mosqueBody },
+  { poly: entrance },
 ]
 export const benches = [
   [-5, 28],
@@ -220,6 +225,7 @@ export const lamps: Pt[] = [
 ]
 export function colliders() {
   const out: AABB[] = portalColliders(portal.x, portal.z, portal.face)
+  out.push(...footprintColliders(mosqueBody, 0, 11), ...footprintColliders(entrance, 0, 13))
   for (const { start, end, back, x } of terraces) {
     for (let z = start; z < end; z += 5) {
       const next = Math.min(z + 5, end)

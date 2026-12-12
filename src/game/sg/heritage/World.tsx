@@ -7,7 +7,7 @@ import { Portal } from '../../world/Portal'
 import { StaticMerge } from '../../world/StaticMerge'
 import { RainTree } from '../../world/Trees'
 import { Box, LiteKit } from '../../world/kit'
-import { cap, dashes, Geo, ribbon } from '../build'
+import { cap, dashes, Geo, pathEdges, ribbon } from '../build'
 import { LampPools, NightLights, SignBoard, SignGlow, StoneTable, StreetLamp } from '../kit'
 import type { Pt } from '../osm'
 import { streetSign, type DistrictLayout } from './layout'
@@ -31,7 +31,11 @@ function pavement(layout: DistrictLayout) {
   for (const road of layout.paths) {
     const { pts, width, foot } = road
     if (foot) {
-      ribbon(g.color(p.lane), pts, width, -0.008)
+      const edges = pathEdges(pts, width / 2)
+      for (let i = 1; i < edges.length; i++) {
+        const [a, b] = edges[i - 1], [c, d] = edges[i]
+        cap(g.color(p.lane), [a, c, d, b], -0.008)
+      }
       continue
     }
     ribbon(g.color(p.kerb), pts, width + 0.56, -0.004)

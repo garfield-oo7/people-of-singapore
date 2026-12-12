@@ -80,7 +80,7 @@ const shopFront = beachShop.z + beachShop.d / 2
 export const destinations = [
   { key: 'palawan-beach', name: 'Palawan Beach', x: 28, z: 4 },
   { key: 'palawan-bridge', name: 'Palawan Suspension Bridge', x: 0, z: -1 },
-  { key: 'palawan-lookout', name: 'Palawan Viewing Towers', x: 0, z: 97 },
+  { key: 'palawan-lookout', name: 'Palawan Viewing Towers', x: 0, z: 92, arrivalLookAt: { x: 0, z: 105, height: 6.5 } },
   { key: 'palawan-point', name: 'Southernmost Point of Continental Asia', x: 1, z: 114 },
   {
     key: 'palawan-7-eleven', name: beachShop.name, kind: 'shop' as const, rank: 25,

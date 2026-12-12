@@ -64,8 +64,10 @@ function buildMosque() {
       }
     }
   }
-  function arch(x: number, y: number, z: number, w: number, h: number, mesh: Geo, color: string) {
-    const v = (u: number, height: number): V3 => [x + u * w, y + height * h, z]
+  function arch(x: number, y: number, z: number, w: number, h: number, mesh: Geo, color: string, side = 0) {
+    const v = (u: number, height: number): V3 => side
+      ? [side * z, y + height * h, x - side * u * w]
+      : [x + u * w, y + height * h, z]
     const edge = [
       [-0.5, 0],
       [0.5, 0],
@@ -104,6 +106,14 @@ function buildMosque() {
     }
   }
   for (const side of [-1, 1]) {
+    // Continue the arched window bays along the elevations seen from Arab Street.
+    for (let z = -18; z <= 18; z += 4) {
+      for (const y of [0.55, 5.7]) {
+        arch(z, y, 16.05, 2.86, 4.5, g, p.limewash, side)
+        arch(z, y, 16.1, 2.36, 4.1, g, p.jade, side)
+        arch(z, y, 16.15, 1.94, 3.84, windows, p.shadow, side)
+      }
+    }
     for (let i = 0; i < 3; i++) {
       const x = side * (5.7 + i * 2.55)
       for (const y of [0.5, 5.7]) {

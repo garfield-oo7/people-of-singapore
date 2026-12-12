@@ -535,7 +535,10 @@ export function Player() {
     s.landmarkT -= dt
     if (s.landmarkT <= 0) {
       s.landmarkT = 0.3
-      const lm = active.def.landmarks.find((l) => Math.hypot(l.x - s.pos.x, l.z - s.pos.z) < l.r)?.label ?? active.def.area
+      const nearEdge = Math.min(s.pos.x - w.minX, w.maxX - s.pos.x, s.pos.z - w.minZ, w.maxZ - s.pos.z) < 1
+      const lm = nearEdge
+        ? 'WALKABLE AREA ENDS HERE'
+        : active.def.landmarks.find((l) => Math.hypot(l.x - s.pos.x, l.z - s.pos.z) < l.r)?.label ?? active.def.area
       if (lm !== game.landmark) game.setLandmark(lm)
     }
   })

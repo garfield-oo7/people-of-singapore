@@ -138,6 +138,15 @@ export function buildTerrace(row: (typeof terraces)[number], index: number) {
       }
       panel(trim, u, 5.41, 0.65, 0.09, 0.11)
     }
+    if (signed) {
+      // Set one entrance apart from the adjacent display glazing.
+      const door = w * 0.145
+      panel(p.limewash, door, 0.05, 1.35, 2.54, 0.08)
+      panel(p.wood, door, 0.1, 1.19, 2.39, 0.095)
+      panel(p.glass, door, 0.42, 1, 1.96, 0.11, windows)
+      panel(p.ochre, door - 0.38, 0.89, 0.065, 0.55, 0.135)
+      panel(p.sandstone, door, 0, 1.44, 0.11, 0.14)
+    }
     // Arab Street textile shops hang lengths of patterned fabric in the doorway.
     if (index >= 3 && index <= 6 && (signed || i % 3 !== 0)) {
       for (let j = 0; j < 3; j++) {

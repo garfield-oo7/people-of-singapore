@@ -27,8 +27,8 @@ const OSM: Partial<Record<DistrictId, OsmPlaces>> = { marinabay: MB_PLACES, raff
 
 const featuredPlaces: Partial<Record<DistrictId, readonly string[]>> = {
   raffles: [
-    'w171999293', 'w106193385', 'w106193390', 'raffles-uob-atrium', 'w171999341', 'w171999336', 'w171999284',
-    'w172915346', 'w46595418', 'w694047464', 'w172916311', 'w171999304', 'n6954896685',
+    'n6954896685', 'w171999293', 'w106193385', 'w106193390', 'raffles-uob-atrium', 'w171999341', 'w171999336', 'w171999284',
+    'w172915346', 'w46595418', 'w694047464', 'w172916311', 'w171999304',
   ],
   tanjongpagar: ['n1931861592', 'w171975666', 'n4302905878', 'w393100849', 'n4302906353'],
   marinabay: ['n4302905987', 'r14314416', 'w97582570', 'w46595395'],
@@ -190,8 +190,7 @@ function build(district: DistrictId): MapPlace[] {
     if (correction?.closed) return []
     const name = correction?.name ?? p.name
     // Route to the public entrance when the building centre is inaccessible.
-    const marina = district === 'marinabay' ? marinaEntrances[p.id] : undefined
-    const door = district === 'raffles' ? rafflesEntrances[p.id] : marina
+    const door = entrances[district]?.[p.id]
     let { x, z } = door ?? p
     const unit = district === 'tanjongpagar' && correction?.building
       ? TP_OSM.buildings.find(b => b.id === correction.building) : undefined
@@ -231,6 +230,14 @@ const rafflesEntrances: typeof marinaEntrances = {
   n4869130651: { x: -102.6, z: -126 }, // the glazed lobby entrance
   w106193385: { x: -110, z: -139 }, // UOB Plaza
 }
+const entrances: Partial<Record<DistrictId, typeof marinaEntrances>> = {
+  marinabay: marinaEntrances,
+  raffles: rafflesEntrances,
+  tanjongpagar: {
+    w171975666: { x: -14, z: 103, arrivalLookAt: { x: -23.48, z: 101.88, height: 5.55 } },
+  },
+}
+
 const cache = new Map<DistrictId, readonly MapPlace[]>()
 
 /** Every named place in the district, most prominent first. Local metres in the district's frame. */

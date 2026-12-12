@@ -79,7 +79,12 @@ function tower(g: Geo, { x, z, width, height }: (typeof towers)[number]) {
   for (let face = 0; face < 4; face++) {
     const corner = (a: number, y: number, b = s - 0.7) => point(face, a, y, b)
     for (const dx of [-s + 0.7, 0]) beam(g.color(p.timber), corner(dx, 0), corner(dx, height - 3.8), 0.46)
-    for (const y of [0.36, 5.1, 9.1]) {
+    // The walk goes between the towers. Close the plinth at the actual edge of the path.
+    const base = (dx: number, y: number) => corner(dx, y, s - 0.1)
+    beam(g.color(p.beam), base(-s, 0.32), base(s, 0.32), 0.2, 0.55)
+    for (let i = -9; i <= 9; i++) beam(g.color(p.timber), base(i / 1.8, 0.55), base(i / 1.8, 1.38), 0.11)
+    beam(g.color(p.trim), base(-s, 1.38), base(s, 1.38), 0.2, 0.13)
+    for (const y of [5.1, 9.1]) {
       beam(g.color(p.beam), corner(-s, y), corner(s, y), 0.75, 0.38)
       for (const dy of [0.32, 1.35]) beam(g.color(p.timber), corner(-s + 0.5, y + dy), corner(s - 0.5, y + dy), 0.16)
       for (let j = -4; j <= 4; j++) beam(g.color(p.beam), corner(j, y), corner(j, y + 1.4), 0.12)
@@ -108,8 +113,8 @@ function tower(g: Geo, { x, z, width, height }: (typeof towers)[number]) {
   for (const y of [5.1, 9.1]) {
     beam(g.color(p.beam), [x, y - 0.07, z - s], [x, y - 0.07, z + s], width, 0.14)
     beam(g.color(p.beam), [x, y, z], [x, y + 3.9, z], 0.6)
-    for (let i = 0; i < 18; i++)
-      beam(g.color(p.timber), [x - 1.2, y - 0.21 * i, z - 3.4 + i * 0.36], [x + 1.2, y - 0.21 * i, z - 3.4 + i * 0.36], 0.38, 0.14)
+    for (let i = 0; i < (y === 5.1 ? 24 : 19); i++)
+      beam(g.color(p.timber), [x - 1.2, y - 0.21 * i, z - 3.4 + i * 0.31], [x + 1.2, y - 0.21 * i, z - 3.4 + i * 0.31], 0.38, 0.14)
   }
   beam(g.color(p.tileDark), [x, height - 0.09, z], [x, height + 0.06, z], 0.42)
 }

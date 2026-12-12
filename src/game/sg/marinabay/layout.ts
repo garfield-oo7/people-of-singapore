@@ -8,7 +8,7 @@ import type { Pt } from '../osm'
 import { MB_OSM } from './osm.generated'
 import { marinaAreas } from './mappedAreas'
 import { footprintColliders } from '../../traffic/footprint'
-import { BRIDGE_WAYS, DRIVE_WAYS, DECK_DEPTH, driveDeckSections, roadGradePoints } from './roadGrade'
+import { BRIDGE_WAYS, DRIVE_WAYS, DECK_DEPTH, driveDeckSections, driveHeight, roadGradePoints } from './roadGrade'
 import { fullertonAprons } from './frontageLayout'
 import { pathEdges } from '../build'
 import { diningApproachHeight, diningFootprints, rampRails, shakeReturn } from './terraceLayout'
@@ -203,7 +203,7 @@ export function cameraObstacles() {
   for (const { id, pts, width } of MB_OSM.roads) {
     if (!DRIVE_WAYS.has(id)) continue
     for (const { ring, solid } of driveDeckSections(pts, BRIDGE_WAYS.has(id) ? Math.max(6, width) : width)) {
-      if (!solid) slab(ring, DECK_DEPTH, approachHeight)
+      if (!solid) slab(ring, DECK_DEPTH, driveHeight)
     }
   }
   for (const path of driveWalks) {

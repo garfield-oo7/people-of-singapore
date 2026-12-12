@@ -1,10 +1,18 @@
 import { registerDistrict } from '../../districts/active'
 import { arrival, benches, colliders, destinations, ground, isWater, portal, spawn, surface, trees } from './layout'
 
+const solids = colliders()
+
 registerDistrict({
   id: 'sentosa',
   area: 'SENTOSA · PALAWAN BEACH',
-  colliders: colliders(),
+  colliders: solids,
+  // Keep the camera inside the suspension cables during a sideways turn.
+  cameraColliders: [
+    ...solids,
+    { min: [-1.52, 0, 16], max: [-1.44, 7.2, 80] },
+    { min: [1.44, 0, 16], max: [1.52, 7.2, 80] },
+  ],
   seats: benches,
   closedToTravel: isWater,
   ground,

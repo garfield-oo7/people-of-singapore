@@ -1601,6 +1601,20 @@ dialog.find:not([open]) {
   max-width: calc(100vw - 48px);
 }
 
+/* Leave both corner controls clear on small laptops and narrow desktop windows. */
+@media (820px < width <= 1440px) and (height > 520px) {
+  .tracker {
+    top: 146px;
+    max-width: calc(100vw - 360px);
+  }
+
+  .tracker .tracker-name {
+    white-space: normal;
+    font-size: 19px;
+    line-height: 1.1;
+  }
+}
+
 .tracker--found {
   background: var(--open);
   color: var(--ink);

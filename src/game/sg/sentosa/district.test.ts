@@ -3,7 +3,7 @@ import { buildStructures } from './structures'
 import { expect, it, vi } from 'vitest'
 import { active, getDistrict } from '../../districts/active'
 import { approach, findPath } from '../../nav'
-import { resolveCircle } from '../../player/collision'
+import { constrainFollowCamera, resolveCircle } from '../../player/collision'
 import { arrival, beachShop, deckLength, destinations, ground, halfDeck, island, isWater, portal, sandY, shore, spawn, surface, towers } from './layout'
 import './index'
 
@@ -100,4 +100,12 @@ it('shows solid lower and upper tower roofs when looking up from the bridge', ()
       expect(hits.some(h => h.face!.normal.y < -0.7)).toBe(true)
     }
   }
+})
+
+it('keeps the follow camera on the deck side of the opposite hanger', () => {
+  active.def = getDistrict('sentosa')
+  const camera = new Vector3(-2.58, 3.93, 48.02)
+  constrainFollowCamera(new Vector3(1.1, ground(1.1, 48) + 1.5, 48), camera, new Vector3())
+  expect(camera.x).toBeGreaterThan(-1.44)
+  expect(camera.x).toBeLessThan(0)
 })

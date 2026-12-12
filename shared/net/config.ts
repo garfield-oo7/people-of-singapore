@@ -37,7 +37,7 @@ export const WALK_RECT: Record<RoomDistrict, WalkRect> = {
   tanjongpagar: { minX: -96, maxX: 90, minZ: -152, maxZ: 144 },
   raffles: { minX: -172, maxX: 35, minZ: -207, maxZ: 80 },
   eastcoastpark: { minX: -358, maxX: 426, minZ: -57, maxZ: 136 },
-  kampongglam: { minX: -112, maxX: 32, minZ: -8, maxZ: 151 },
+  kampongglam: { minX: -112, maxX: 32, minZ: -17, maxZ: 151 },
   joochiat: { minX: -76, maxX: 76, minZ: -98, maxZ: 98 },
   tiongbahru: { minX: -117, maxX: 117, minZ: -110, maxZ: 110 },
   sentosa: { minX: -103, maxX: 103, minZ: -55, maxZ: 125 },

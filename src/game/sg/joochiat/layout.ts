@@ -125,7 +125,7 @@ export const lamps: Pt[] = [
   [-47, -17],
 ]
 export const signs = [
-  { name: 'Koon Seng Park', x: -19, z: -30, yaw: south },
+  { name: 'Koon Seng Park', x: -21.6, z: -29.1, yaw: south },
   { name: 'Koon Seng Rd', x: -6.4, z: 52, yaw: south },
   { name: 'Tembeling Rd', x: 6.8, z: -18.3, yaw: south },
   { name: 'Joo Chiat Rd', x: -6.3, z: 81, yaw: north },

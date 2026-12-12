@@ -3,7 +3,7 @@
 import { useEffect, useMemo, useState } from 'react'
 import { useFrame } from '@react-three/fiber'
 import { Html } from '@react-three/drei'
-import { CanvasTexture, RepeatWrapping, SRGBColorSpace } from 'three'
+import { CanvasTexture, Color, RepeatWrapping, SRGBColorSpace } from 'three'
 import { C } from '@/lib/palette'
 import { useMap } from '../../map/state'
 import { player } from '../../people/bodies'
@@ -66,10 +66,18 @@ function terrainGrain() {
 const coast: Pt[] = [[-1000, shore[0][1]], ...shore, [1000, shore[shore.length - 1][1]]]
 const siglapLightPool: Pt[] = [[siglapLamp.x, siglapLamp.z]]
 
+const shallows = `col = mix(col, vec3(${new Color(ECP.shallows).toArray().join(',')}) * mix(1.,.14,night), .48 * smoothstep(.018,.025,point.y));`
+
 function Coast() {
   const sea = useMemo(() => {
     const geometry = new Geo()
-    cap(geometry, strip(coast, 1000), 0.018)
+    // Blend the shallow fringe into open water across the first 1.8 metres.
+    const edge = pathEdges(coast, 1.8)
+    cap(geometry, strip(edge.map(pair => pair[1]), 1000), 0.018)
+    for (let i = 1; i < edge.length; i++) {
+      const a = coast[i - 1], b = coast[i], c = edge[i][1], d = edge[i - 1][1]
+      geometry.quad([a[0], 0.025, a[1]], [b[0], 0.025, b[1]], [c[0], 0.018, c[1]], [d[0], 0.018, d[1]], [0, 1, 0])
+    }
     return geometry.build(false)
   }, [])
   const ground = useMemo(() => {
@@ -77,7 +85,6 @@ function Coast() {
     const grass: Pt[] = [[-1000, landEdge[0][1]], ...landEdge, [1000, landEdge[landEdge.length - 1][1]]]
     cap(geometry.color(ECP.grass), strip(grass, -340), 0.055)
     cap(geometry.color(ECP.sand), [...grass, ...coast.slice().reverse()], 0.055)
-    ribbon(geometry.color(ECP.shallows), coast, 1.8, 0.025, -1.05)
     for (const { x, z, rx, rz, color, y } of playPads) oval(geometry.color(color), x, z, rx, rz, y)
     for (const { kind, name, pts, width } of paths) {
       const cycle = kind === 'cycleway'
@@ -99,11 +106,36 @@ function Coast() {
   const grain = useMemo(terrainGrain, [])
   useEffect(() => () => { ground.dispose(); sea.dispose(); grain.dispose() }, [grain, ground, sea])
   return <>
-    <mesh name="East Coast Park sea" geometry={sea}><WaterMaterial tint={ECP.water} /></mesh>
+    <mesh name="East Coast Park sea" geometry={sea}><WaterMaterial tint={ECP.water} landmarks={shallows} /></mesh>
     <mesh name="East Coast Park shoreline and paths" geometry={ground} receiveShadow>
       <meshStandardMaterial vertexColors map={grain} roughness={0.94} />
     </mesh>
   </>
+}
+
+// Low-poly landmarks span multiple detail cells. Keep the shells, roofs and supports together.
+function CoastBuildings() {
+  return <StaticMerge>
+    <LiteKit.Provider value>
+      {shopAprons.map(({ x, z, w, d }) =>
+        <Box key={x} s={[w, 0.04, d]} p={[x, 0.05, z]} c={ECP.footway} />)}
+      {shopBuildings.map(({ x, z, w, d }) => (
+        <group key={x} position={[x, 0.06, z]}>
+          <Box s={[w, 3.6, d]} p={[0, 1.8, 0]} c={C.GLASS} />
+          <Box s={[w + 1.2, 0.24, d + 1.2]} p={[0, 3.72, 0]} c={C.STEEL} />
+        </group>
+      ))}
+      <group position={[linkway.x, 0.06, linkway.z]} rotation-y={linkway.yaw}>
+        <Box s={[linkway.length, 0.17, linkway.width]} p={[0, 3.22, 0]} c={C.STEEL} />
+        <Box s={[linkway.length, 0.03, linkway.width]} p={[0, 0.015, 0]} c={ECP.footway} />
+      </group>
+      {linkwayPosts.map(({ x, z }) =>
+        <group key={x} position={[x, 0.06, z]}>
+          <Box s={[0.19, 3.2, 0.19]} p={[0, 1.6, 0]} c={C.STEEL} />
+          <Box s={[0.36, 0.3, 0.36]} p={[0, 0.15, 0]} c={C.WALL_WHITE} />
+        </group>)}
+    </LiteKit.Provider>
+  </StaticMerge>
 }
 
 function CoastDetails({ cell }: { cell: number }) {
@@ -125,14 +157,6 @@ function CoastDetails({ cell }: { cell: number }) {
             {[-0.68, 0.68].map(leg => <Box key={leg} s={[0.075, 0.8, 0.46]} p={[leg, 0.4, -0.03]} c={C.STEEL} />)}
           </group>
         ))}
-        {shopAprons.filter(({ x }) => chunkAt(x) === cell).map(({ x, z, w, d }) =>
-          <Box key={x} s={[w, 0.04, d]} p={[x, 0.05, z]} c={ECP.footway} />)}
-        {shopBuildings.filter(({ x }) => chunkAt(x) === cell).map(({ x, z, w, d }) => (
-          <group key={x} position={[x, 0.06, z]}>
-            <Box s={[w, 3.6, d]} p={[0, 1.8, 0]} c={C.GLASS} />
-            <Box s={[w + 1.2, 0.24, d + 1.2]} p={[0, 3.72, 0]} c={C.STEEL} />
-          </group>
-        ))}
         {shops.filter(({ x }) => chunkAt(x) === cell).map(({ key, name, arrivalLookAt, color, yaw }) => (
           <group key={key} position={[arrivalLookAt.x, 0.06, arrivalLookAt.z]} rotation-y={yaw}>
             {[-6, -3.6, -1.25, 0, 1.25, 3.6, 6].map(x =>
@@ -143,15 +167,6 @@ function CoastDetails({ cell }: { cell: number }) {
               w={Math.min(10, 1 + name.length * 0.41)} h={0.88} p={[0, 3.02, 0.22]} frame={null} />
           </group>
         ))}
-        {chunkAt(linkway.x) === cell && <group position={[linkway.x, 0.06, linkway.z]} rotation-y={linkway.yaw}>
-          <Box s={[linkway.length, 0.17, linkway.width]} p={[0, 3.22, 0]} c={C.STEEL} />
-          <Box s={[linkway.length, 0.03, linkway.width]} p={[0, 0.015, 0]} c={ECP.footway} />
-        </group>}
-        {linkwayPosts.filter(({ x }) => chunkAt(x) === cell).map(({ x, z }) =>
-          <group key={x} position={[x, 0.06, z]}>
-            <Box s={[0.19, 3.2, 0.19]} p={[0, 1.6, 0]} c={C.STEEL} />
-            <Box s={[0.36, 0.3, 0.36]} p={[0, 0.15, 0]} c={C.WALL_WHITE} />
-          </group>)}
         {coveMarkers.filter(({ x }) => chunkAt(x) === cell).map(({ key, name, x, z }) => (
           <group key={key} position={[x, 0.06, z - 2]}>
             <Box s={[4.04, 0.20, 0.64]} p={[0, 0.10, 0]} c={ECP.cycleway} />
@@ -193,6 +208,7 @@ export function EastCoastParkWorld() {
   })
   return <>
     <Coast />
+    <CoastBuildings />
     <SignGlow />
     <NightLights />
     {Math.abs(chunkAt(siglapLamp.x) - cell) <= 1 && <group position-y={0.058}>
