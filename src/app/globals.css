@@ -2366,6 +2366,26 @@ dialog.find:not([open]) {
   }
 }
 
+/* Keep the single guest action between the district and Find controls.
+   The old second row covered the landmark just as Walk To finished. */
+@media (1024px <= width <= 1440px) and (height > 520px) {
+  .ghostbar[data-guest-entry] {
+    top: 22px;
+  }
+
+  .ghostbar[data-guest-entry] .ghostbar-text {
+    flex-direction: column;
+    gap: 0;
+  }
+}
+
+@media (1024px <= width < 1200px) and (height > 520px) {
+  .ghostbar[data-guest-entry] .ghostbar-text span,
+  .ghostbar[data-guest-entry] .ghostbar-icon {
+    display: none;
+  }
+}
+
 @media (max-width: 900px) {
   .ghostbar-text span {
     display: none;

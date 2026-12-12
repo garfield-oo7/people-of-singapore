@@ -27,8 +27,8 @@ export type MapPlace = {
   kind: PlaceKind
   x: number
   z: number
-  /** A verified frontage to face after reaching the public standing point. */
-  arrivalLookAt?: { x: number; z: number }
+  /** Face this point on arrival. Optional height above ground frames a tall landmark. */
+  arrivalLookAt?: { x: number; z: number; height?: number }
   /** Bigger = shown at wider zoom. Landmarks and transit high, shops low. */
   rank: number
   /** A district landmark that belongs in the opening map view. */

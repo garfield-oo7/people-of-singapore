@@ -97,7 +97,7 @@ export const entranceColumns: Pt[] = [-0.82, -0.49, -0.22, 0.22, 0.49, 0.82].map
 })
 columns.push(...entranceColumns)
 export const landmarks = [
-  { key: 'tiongmarket', name: 'Tiong Bahru Market', x: -2, z: -60, arrivalLookAt: marketFront(rotunda.radius) },
+  { key: 'tiongmarket', name: 'Tiong Bahru Market', x: -2, z: -60, arrivalLookAt: { ...marketFront(rotunda.radius), height: 4.9 } },
   { key: 'courtyard', name: 'Market courtyard', x: -36, z: 5 },
   { key: 'sengpoh', name: 'Seng Poh Lane', x: 53, z: 6 },
   { key: 'enghoon', name: 'Eng Hoon Street', x: 32, z: -73 },

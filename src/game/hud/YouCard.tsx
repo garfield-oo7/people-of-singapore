@@ -91,7 +91,7 @@ export function YouCard() {
     // the tracking banner owns top-centre while you're heading to someone
     if (tracking) return null
     return (
-      <div className="ghostbar slant">
+      <div className="ghostbar slant" data-guest-entry={combinedEntry || undefined}>
         <span className="unslant ghostbar-inner">
           <svg className="ghostbar-icon" viewBox="0 0 24 32" aria-hidden>
             <circle cx="12" cy="8" r="5.5" />

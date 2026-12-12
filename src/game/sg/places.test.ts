@@ -214,6 +214,10 @@ it('approaches Progress and Advancement from the park and looks towards the scul
   const stops = placesOf('raffles').filter(p => p.name === 'Progress and Advancement')
   expect(stops).toHaveLength(1)
   const [stop] = stops
-  expect(stop.arrivalLookAt).toEqual({ x: -3.7, z: -58.8 })
+  expect(stop.arrivalLookAt).toEqual({ x: -3.7, z: -58.8, height: 4.9 })
+  // Even when FOUND fires early, leave the follow camera clear of Exit B.
+  expect(stop.z - stop.arrivalLookAt!.z).toBeCloseTo(9)
+  const exit = pavilions.find(p => p.ref === 'B')!
+  expect(stop.z + 2.3 + 3.9).toBeLessThan(exit.z - 9.9)
   expect(approach('raffles', stop.x, stop.z)).toEqual([stop.x, stop.z])
 })

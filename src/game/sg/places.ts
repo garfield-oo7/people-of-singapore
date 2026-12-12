@@ -221,7 +221,7 @@ function build(district: DistrictId): MapPlace[] {
 }
 
 const rafflesEntrances: typeof marinaEntrances = {
-  n6954896685: { x: progress.x, z: progress.z + 9, arrivalLookAt: { x: progress.x, z: progress.z } },
+  n6954896685: { x: progress.x, z: progress.z + 9, arrivalLookAt: { x: progress.x, z: progress.z, height: 4.9 } },
   w106193388: { x: 28.2, z: -1.35 }, // BNI Tower, park-side lobby
   n3756952871: { x: -165.8, z: -192 }, // Harry’s
   n3980085399: { x: -158.8, z: -182.6 }, // The Penny Black

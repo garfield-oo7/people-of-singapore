@@ -33,7 +33,7 @@ registerDistrict({
   // look up at the towers
   pitchMin: -1.42,
   landmarks: [
-    { x: progress.x, z: progress.z, r: 10, label: 'PROGRESS & ADVANCEMENT' },
+    { x: progress.x, z: progress.z, r: 12, label: 'PROGRESS & ADVANCEMENT' },
     { x: -162.74, z: -195.74, r: 16, label: '28 BOAT QUAY' },
     { x: -130, z: -167, r: 24, label: 'BOAT QUAY' },
     { x: -111, z: -121, r: 28, label: 'UOB PLAZA ATRIUM' },

@@ -9,7 +9,7 @@ import { inWalk } from '@shared/net/config'
 import { active, walkRectOf } from '../districts/active'
 import { useGame } from '../store'
 import { Avatar, type AvatarState } from '../characters/Avatar'
-import { advancePointerLook, camRef, installInput, keys, look, stick } from './input'
+import { advancePointerLook, camRef, clampPitch, installInput, keys, look, stick } from './input'
 import { CAMERA_CLEARANCE, constrainFollowCamera, constrainUnderpass, rayDistance, resolveCircle } from './collision'
 import { bodies, player, resolveBodies } from '../people/bodies'
 import { routeTo } from '../nav'
@@ -118,6 +118,7 @@ export function Player() {
     moveHeld: false,
     /** look.yaw when FOUND came up: the camera turns from it to face a place inside a building */
     foundYaw: 0,
+    foundPitch: 0,
     lastFoundLook: { yaw: 0, pitch: 0 },
   })
 
@@ -238,7 +239,10 @@ export function Player() {
         s.flyFrom.copy(s.camPos)
         s.flyLook.copy(s.lookAt)
       }
-      if (stage === 'found') s.foundYaw = look.yaw
+      if (stage === 'found') {
+        s.foundYaw = look.yaw
+        s.foundPitch = look.pitch
+      }
     }
     if (!tracking && game.trip) game.stopTracking() // they left the district
     // the trip's route for the map and minimap: set on a new trip, cleared however the trip ends
@@ -325,7 +329,14 @@ export function Player() {
           // Turn towards the frontage from the actual arrival position, in either direction of approach.
           let d = Math.atan2(s.pos.x - facing.x, s.pos.z - facing.z) - s.foundYaw
           d = Math.atan2(Math.sin(d), Math.cos(d))
-          look.yaw = s.foundYaw + d * ease(Math.min(1, stageT / FOUND_TURN))
+          const turn = ease(Math.min(1, stageT / FOUND_TURN))
+          look.yaw = s.foundYaw + d * turn
+          if (frontage?.height != null) {
+            const distance = Math.hypot(s.pos.x - frontage.x, s.pos.z - frontage.z)
+            const pitch = clampPitch(Math.max(-0.23, Math.atan2(1.5 - frontage.height, distance)))
+            look.pitch = THREE.MathUtils.lerp(s.foundPitch, pitch, turn)
+            s.lastFoundLook.pitch = look.pitch
+          }
           s.lastFoundLook.yaw = look.yaw
         }
         if (s.path.length) {
@@ -411,7 +422,13 @@ export function Player() {
       v.face.normalize()
       v.goal.set(tracking.x - v.face.x * 6.5, tracking.y + 3.6, tracking.z - v.face.z * 6.5)
       v.head.set(tracking.x, tracking.y + 1.3, tracking.z)
-      if (inside) {
+      if (frontage?.height != null) {
+        // Preview the landmark from its public approach, even when coming from behind.
+        v.dir.set(tracking.x - frontage.x, 0, tracking.z - frontage.z).normalize()
+        v.goal.set(tracking.x, tracking.y + 2.1, tracking.z)
+        v.goal.addScaledVector(v.dir, Math.max(0, rayDistance(v.goal, v.dir, 5) - CAMERA_CLEARANCE))
+        v.head.set(frontage.x, tracking.y + frontage.height, frontage.z)
+      } else if (inside) {
         // a place inside a building: you stop on the pavement outside it. Back out from the place through
         // that spot, up over the street furniture, and look at the building (from where you are, the
         // line can cross a tower); a wall behind the street stops the camera short of it.
