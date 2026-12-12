@@ -7,7 +7,7 @@ import { Avatar, type AvatarState } from '../characters/Avatar'
 import { isTouch } from '../device'
 import { active } from '../districts/active'
 import { useGame } from '../store'
-import { bodies, player } from './bodies'
+import { bodies, player, resolveResidentBodies } from './bodies'
 import { plates, type Lod } from './plates'
 import { footstep } from '../audio/footsteps'
 import { revealed } from '../audio/cues'
@@ -20,6 +20,7 @@ import { placeAt } from '../sit/occupancy'
 
 const SHADOW_DISTANCE_SQ = 12 ** 2
 const PLATE_Y = 2.2
+const SEPARATION_SPEED = 2.4
 
 // Nameplate detail by distance (design.md §10.5)
 const NEAR = 11
@@ -44,8 +45,8 @@ const ease = (t: number) => t * t * (3 - 2 * t)
  */
 export function Person({ p }: { p: Profile }) {
   const root = useRef<THREE.Group>(null!)
-  const avatar = useRef<AvatarState>({ mode: 'idle', speed: 0, waveUntil: 0, sit: 0, seat: 0 })
   const camera = useThree((s) => s.camera)
+  const avatar = useRef<AvatarState>({ mode: 'idle', speed: 0, wave: false, sit: 0, seat: 0 })
   const start = [p.spot.x, p.spot.z]
   const st = useRef({
     pos: new THREE.Vector3(start[0], 0, start[1]),
@@ -130,27 +131,28 @@ export function Person({ p }: { p: Profile }) {
         walkerRef.current = new Wanderer(s.pos.x, s.pos.z, s.facing, p.location)
       }
       // --- engaged with the player? stop, turn to them, say hi ---------
-      if (engaged && !s.engaged) avatar.current.waveUntil = performance.now() + 1900
+      if (engaged && !s.engaged) avatar.current.wave = true
       s.engaged = engaged
       const walker = walkerRef.current!
+      const beforeX = s.pos.x, beforeZ = s.pos.z
       if (engaged && player.pos) {
         // on a seat they stay facing its way
         if (!walker.onSeat) s.facing = dampAngle(s.facing, Math.atan2(player.pos.x - s.pos.x, player.pos.z - s.pos.z), 7, dt)
         walker.speed = 0
       } else {
-        const beforeX = s.pos.x, beforeZ = s.pos.z
         walker.feet = s.pos.y
         walker.update(dt)
         s.pos.x = walker.x
         s.pos.z = walker.z
-        if (!walker.onSeat) {
-          resolveCircle(s.pos, 0.3)
-          constrainUnderpass(s.pos, beforeX, beforeZ)
-        }
-        walker.x = s.pos.x
-        walker.z = s.pos.z
         s.facing = walker.facing
         speed = walker.speed
+      }
+      if (!walker.onSeat) {
+        resolveResidentBodies(p.id, s.pos, dt * SEPARATION_SPEED)
+        resolveCircle(s.pos, 0.3)
+        constrainUnderpass(s.pos, beforeX, beforeZ)
+        walker.x = s.pos.x
+        walker.z = s.pos.z
       }
       walker.facing = s.facing
       mode = speed > 0.1 ? 'walk' : 'idle'

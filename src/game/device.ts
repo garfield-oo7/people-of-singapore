@@ -14,7 +14,7 @@ export const isPhone = hasWindow && isTouch && Math.min(window.innerWidth, windo
 /** iPads and other large touch screens: mobile GPUs driving a lot of pixels. */
 export const isTablet = isTouch && !isPhone
 
-export const freePointerLook = hasWindow && /^Mac/.test(navigator.platform)
+export const isMac = hasWindow && /^Mac/.test(navigator.platform)
 
 /** 2 = high · 1 = medium · 0 = low */
 export type Level = 0 | 1 | 2

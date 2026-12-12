@@ -13,7 +13,7 @@ import { useConnect } from '../connect'
 import { useInvites } from '../invites'
 import { activeStatus, useMyStatus } from '../status'
 import { useCanSetStatus } from './StatusEditor'
-import { freePointerLook, isTouch } from '../device'
+import { isMac, isTouch } from '../device'
 import { useMissions } from '../missionsStore'
 import { useNet } from '../net/useNet'
 import { isMapOpen, openMap, useMap } from '../map/state'
@@ -24,7 +24,7 @@ function controlsFor(o: { member: boolean; hasProfile: boolean; signedIn: boolea
   return [
     [['W', 'A', 'S', 'D'], 'MOVE'],
     [['SHIFT'], 'RUN'],
-    [['MOUSE'], 'LOOK'],
+    [[isMac ? 'DRAG' : 'MOUSE'], 'LOOK'],
     [['E'], 'TALK'],
     [['F'], 'FIND SOMEONE'],
     ...(o.member ? ([[['C'], 'CONNECTIONS']] as [string[], string][]) : []),
@@ -126,10 +126,6 @@ export function Pause() {
         if (useGame.getState().paused) e.preventDefault()
         return
       }
-      if (freePointerLook && document.pointerLockElement) {
-        document.exitPointerLock()
-        return
-      }
       const g = useGame.getState()
       if (g.paused) {
         e.preventDefault()
@@ -139,9 +135,8 @@ export function Pause() {
       }
       if (plain()) g.setPaused(true)
     }
-    // Mac can also release the cursor for a system shortcut while play continues.
     const onLock = () => {
-      if (!freePointerLook && !document.pointerLockElement && !document.querySelector('.near-panel') && plain()) useGame.getState().setPaused(true)
+      if (!document.pointerLockElement && !document.querySelector('.near-panel') && plain()) useGame.getState().setPaused(true)
     }
 
     window.addEventListener('keydown', onKey, true)

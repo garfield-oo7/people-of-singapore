@@ -16,7 +16,7 @@ import { Player } from './player/Player'
 import { startAvatarPreloads } from './characters/Avatar'
 import { preloadSignFonts } from './textures'
 import { Nameplates, People } from './people/People'
-import { requestLook, requestMacLook } from './player/input'
+import { requestLook } from './player/input'
 import { HUD } from './hud/HUD'
 import { CityMap } from './map/CityMap'
 import { Intro } from './hud/Intro'
@@ -69,11 +69,6 @@ export default function Game() {
         // only the canvas grabs the mouse — HUD buttons must stay clickable
         if (!isTouch && e.button === 0 && !e.metaKey && e.target instanceof HTMLCanvasElement && e.target.closest('#game-world')) {
           requestLook({ x: e.clientX, y: e.clientY })
-        }
-      }}
-      onClick={(e) => {
-        if (!e.metaKey && !e.altKey && !e.ctrlKey && e.target instanceof HTMLCanvasElement && e.target.closest('#game-world')) {
-          requestMacLook()
         }
       }}
     >
