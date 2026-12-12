@@ -14,7 +14,6 @@ import { PortalPicker } from './hud/PortalPicker'
 import { Travel } from './hud/Travel'
 import { Player } from './player/Player'
 import { startAvatarPreloads } from './characters/Avatar'
-import { preloadSignFonts } from './textures'
 import { Nameplates, People } from './people/People'
 import { requestLook } from './player/input'
 import { HUD } from './hud/HUD'
@@ -59,7 +58,6 @@ export default function Game() {
     return () => { cancelled = true }
   }, [district, attempt, loadDistrictScene])
   useEffect(() => {
-    void preloadSignFonts()
     return startAvatarPreloads()
   }, [])
   return (

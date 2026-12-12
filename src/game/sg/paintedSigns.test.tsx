@@ -2,7 +2,7 @@ import { createElement, type PropsWithChildren } from 'react'
 import { renderToStaticMarkup } from 'react-dom/server'
 import { expect, it, vi } from 'vitest'
 import { missingSignCharacters } from '../../../scripts/fonts/sign-coverage'
-import { useFontsReady } from '../textures'
+import { paintedGlyphs, useFontsReady } from '../signFonts'
 import { EastCoastParkWorld } from './eastcoastpark/World'
 import { MarinaBayWorld } from './marinabay/World'
 import { RafflesWorld } from './raffles/World'
@@ -66,6 +66,8 @@ it('covers the resolved strings passed to canvas text painting on every district
     expect(lines.some(line => line.text.includes(' · '))).toBe(true)
     for (const { font, text } of lines) {
       const scriptLine = /px\s+"SG Sign /.test(font)
+      const needed = [...text].filter(ch => scriptLine ? ch.codePointAt(0)! > 126 : /[\p{Script=Han}\p{Script=Hangul}\p{Script=Tamil}←→↓]/u.test(ch))
+      expect(needed.filter(ch => !paintedGlyphs.includes(ch)), 'Preload the sign characters for ' + text).toEqual([])
       expect(missingSignCharacters(text, scriptLine), text + ' in ' + font).toEqual([])
     }
   } finally {

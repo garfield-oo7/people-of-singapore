@@ -1,6 +1,7 @@
 'use client'
 
 import dynamic from 'next/dynamic'
+import { preloadSignFonts } from '@/game/signFonts'
 import { useEffect, useState } from 'react'
 import { decideBoot, GraphicsFallback, LegalLinks, rememberSlowOk, type Boot } from '@/game/hud/BootCheck'
 
@@ -37,6 +38,11 @@ const Game = dynamic(() => import('@/game/Game').catch(() => () => <BootScreen f
 export default function GameClient() {
   const [boot, setBoot] = useState<Boot | 'check'>('check')
   useEffect(() => setBoot(decideBoot()), [])
+
+  // Fetch the canvas lettering alongside the 3D bundle, after the graphics check.
+  useEffect(() => {
+    if (boot === 'game') void preloadSignFonts()
+  }, [boot])
 
   if (boot === 'check') return <BootScreen />
   if (boot === 'game') return <Game />

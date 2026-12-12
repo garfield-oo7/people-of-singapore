@@ -1,6 +1,7 @@
 import * as THREE from 'three'
 import { C } from '@/lib/palette'
-import { SIGN_GLYPHS } from './glyphs'
+import { fontVar, scriptFonts } from './signFonts'
+export { fontVar, scriptFonts, useFontsReady } from './signFonts'
 
 // Painted canvas textures. Flat color fields with soft, hand-made variation —
 // never photo textures (design.md §5).
@@ -193,34 +194,6 @@ export function shutterTex() {
 // ---------------------------------------------------------------------------
 
 export type SignSpec = { title: string; zh?: string; sub?: string; bg: string; fg: string }
-
-export function fontVar(name: string) {
-  return getComputedStyle(document.documentElement).getPropertyValue(name).trim() || 'sans-serif'
-}
-
-let fontPromise: Promise<void> | null = null
-let fontsReady = false
-
-/** The font stack for a sign's second line: Chinese, then Korean and Tamil; each glyph comes from the first face that has it. */
-export function scriptFonts() {
-  return '"SG Sign SC", "SG Sign KR", "SG Sign Tamil", sans-serif'
-}
-
-// Canvas signs are painted once. A missing local fallback must not release still-loading script faces.
-export function preloadSignFonts() {
-  return fontPromise ??= Promise.allSettled([
-    document.fonts.load(`italic 800 64px ${fontVar('--font-display')}`, 'ABC'),
-    document.fonts.load(`600 64px ${fontVar('--font-body')}`, 'ABC'),
-    document.fonts.load('700 64px "SG Sign SC"', SIGN_GLYPHS.zh),
-    document.fonts.load('600 64px "SG Sign SC"', SIGN_GLYPHS.zh),
-    document.fonts.load('700 64px "SG Sign KR"', SIGN_GLYPHS.ko),
-    document.fonts.load('700 64px "SG Sign Tamil"', SIGN_GLYPHS.ta),
-  ]).then(() => { fontsReady = true })
-}
-
-export function useFontsReady() {
-  if (!fontsReady) throw preloadSignFonts()
-}
 
 export function signTexture(spec: SignSpec, w: number, h: number) {
   let H = 320
