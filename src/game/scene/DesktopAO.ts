@@ -8,12 +8,18 @@ import { C } from '@/lib/palette'
 
 export class CityAOPass extends N8AOPostPass {
   override render(...args: Parameters<N8AOPostPass['render']>) {
-    // The preceding RenderPass updated the city. AO only changes visibility for its two city draws.
+    // The opaque pass already drew the complete shadow map. Neither transparency
+    // pass should replace it with shadows from just the visible subset.
     const previous = this.scene.matrixWorldAutoUpdate
+    const shadows = args[0].shadowMap
+    const { autoUpdate, needsUpdate } = shadows
     this.scene.matrixWorldAutoUpdate = false
+    shadows.autoUpdate = shadows.needsUpdate = false
     try {
       super.render(...args)
     } finally {
+      shadows.autoUpdate = autoUpdate
+      shadows.needsUpdate = needsUpdate
       this.scene.matrixWorldAutoUpdate = previous
     }
   }

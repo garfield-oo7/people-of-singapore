@@ -214,13 +214,23 @@ html.standalone .game-root {
 }
 
 .hud-keys {
+  --key-edge: 30px;
   position: absolute;
-  left: 30px;
-  right: 30px;
+  isolation: isolate;
+  inset-inline: var(--key-edge);
   bottom: 26px;
   display: flex;
   flex-wrap: wrap;
   gap: 18px;
+}
+
+/* Keep the shortcuts readable over pale paving and sand. Fade with the key row. */
+.hud-keys::before {
+  content: '';
+  position: absolute;
+  inset: -34px calc(-1 * var(--key-edge)) -26px;
+  z-index: -1;
+  background: linear-gradient(transparent, rgba(12, 14, 22, 0.72) 55%, rgba(12, 14, 22, 0.84));
 }
 
 .hud-key {
@@ -258,8 +268,7 @@ html.standalone .game-root {
 
 @media (max-width: 1024px) {
   .hud-keys {
-    left: 14px;
-    right: 14px;
+    --key-edge: 14px;
     gap: 4px 10px;
   }
 
