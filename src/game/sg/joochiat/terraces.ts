@@ -1,7 +1,32 @@
 import type { Geo } from '../build'
 import { row, neighbourhoodEdge, type Front, type Batch } from '../heritage/mesh'
 import { p } from '../heritage/palette'
+import { east, plot } from '../heritage/layout'
 import { buildings } from './layout'
+
+// Recess the house inside its parcel so the front gate stays on the existing
+// collision boundary and the whole five-foot way remains walkable.
+const yard = 1.65
+function garden(f: Front, u: number, w: number, wall: string) {
+  const { panel } = f
+  const depth = yard - 0.05
+  for (const side of [-1, 1]) {
+    const x = u + side * (w / 4 + 0.47)
+    const width = w / 2 - 0.94
+    panel(x, 0, depth, width, 0.88, wall)
+    panel(x, 0.88, depth + 0.025, width, 0.12, p.plaster)
+    for (const edge of [0.94, w/2-0.14]) {
+      const post = u + side * edge
+      panel(post, 0, yard, 0.27, 1.7, p.plaster)
+      panel(post, 1.7, yard, 0.36, 0.14, p.sill)
+      panel(post, 0.23, yard+0.01, 0.11, 1.16, wall)
+    }
+    for (let j = -3; j <= 3; j++) panel(x + j*width/8, 1, depth, 0.035, 0.46, p.iron)
+    panel(x, 1.44, depth, width, 0.05, p.iron)
+  }
+  for (let j = -6; j <= 6; j++) panel(u + j*0.128, 0.05, depth, 0.046, 1.31, p.plaster)
+  for (const y of [0.14, 1.24]) panel(u, y, depth + 0.01, 1.75, 0.07, p.plaster)
+}
 
 // Koon Seng Road. Three arched upper bays, folded timber louvres and a
 // geometric floral tile dado distinguish these homes from the shop rows.
@@ -10,6 +35,8 @@ function peranakan(g: Geo, f: Front, u: number, w: number, i: number) {
   const wall = p.pastels[i % 8],
     wood = p.timber[i % 8],
     trim = p.plaster
+  garden(f, u, w, wall)
+  g.color(p.sill).quad(at(u-w/2,0.04,0), at(u+w/2,0.04,0), at(u+w/2,0.04,yard), at(u-w/2,0.04,yard), [0,1,0])
   panel(u, 0, 0.012, w, 7.4, wall)
   for (const side of [-1, 1]) {
     const edge = u + side * (w / 2 - 0.15)
@@ -72,5 +99,10 @@ function peranakan(g: Geo, f: Front, u: number, w: number, i: number) {
 
 export function terraces(batch: Batch) {
   neighbourhoodEdge(batch, 2)
-  buildings.forEach((b, i) => row(batch, b, i, b.kind === 'peranakan' ? peranakan : undefined))
+  buildings.forEach((b, i) => {
+    if (b.kind !== 'peranakan') return row(batch, b, i)
+    const left = b.yaw === east
+    const house = plot(b.kind, left ? b.x0 : b.x0 + yard, b.z0, left ? b.x1 - yard : b.x1, b.z1, b.yaw, b.units)
+    row(batch, house, i, peranakan)
+  })
 }

@@ -49,3 +49,20 @@ it('keeps street sign ends clear of the carriageway and kerb', () => {
     }
   }
 })
+
+it('keeps both Koon Seng Road front gates on the parcel line with the houses behind them', () => {
+  const batch = { solid: new Geo(), windows: new Geo() }
+  terraces(batch)
+  for (const b of jooChiat.buildings.filter(b => b.kind === 'peranakan')) {
+    const direction = Math.sign(Math.sin(b.yaw))
+    const kerb = direction > 0 ? b.x1 : b.x0
+    const offsets: number[] = []
+    for (let i = 0; i < batch.solid.pos.length; i += 3) {
+      const [x, y, z] = batch.solid.pos.slice(i, i + 3)
+      if (y > 1.8 || z <= b.z0 || z >= b.z1 || Math.abs(x - kerb) > 2) continue
+      offsets.push((x - kerb) * direction)
+    }
+    expect(Math.max(...offsets)).toBeCloseTo(0, 1)
+    expect(Math.min(...offsets)).toBeLessThan(-1.5)
+  }
+})
