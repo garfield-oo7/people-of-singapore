@@ -7,7 +7,7 @@ import { describe, expect, it } from 'vitest'
 // colour anywhere else under src/game/sg fails here.
 
 const ROOT = 'src/game/sg'
-const TABLES = [join(ROOT, 'palette.ts'), join(ROOT, 'raffles', 'palette.ts'), join(ROOT, 'marinabay', 'palette.ts'), join(ROOT, 'eastcoastpark', 'palette.ts')]
+const TABLES = ['', 'raffles', 'marinabay', 'eastcoastpark', 'sentosa', 'kampongglam', 'joochiat', 'tiongbahru', 'heritage'].map(district => join(ROOT, district, 'palette.ts'))
 
 const files = (p: string): string[] =>
   p.endsWith('.ts') || p.endsWith('.tsx') ? [p] : readdirSync(p, { withFileTypes: true }).flatMap((e) => e.isDirectory() || /\.tsx?$/.test(e.name) ? files(join(p, e.name)) : [])

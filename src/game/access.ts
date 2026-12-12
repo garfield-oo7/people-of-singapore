@@ -1,4 +1,5 @@
 import { create } from 'zustand'
+import { accessParams as params, GATE_MOCK, guestOnly } from './accessMode'
 import { APPLICATIONS_FREE } from '../lib/apply'
 import { supabase } from '@/lib/supabase'
 import { directorySessionVersion, getPeople, useDirectory } from './people/directory'
@@ -34,10 +35,7 @@ export function viewApplication() {
 // 5E-B: the fee is paid through Dodo Payments (src/app/api/apply/*); a reviewer decides on /admin.
 // `?gatepreview` swaps in local mocks for every state, payment path included.
 
-const params = typeof window !== 'undefined' ? new URLSearchParams(window.location.search) : null
-
-/** Preview mode: nothing is stored, charged or emailed; every screen is reachable. */
-export const GATE_MOCK = !!params?.has('gatepreview')
+export { GATE_MOCK, guestOnly }
 /** Shown until app_settings.application_fee loads. */
 const FEE_FALLBACK = '₹599'
 const formatFee = (f: { amount: number; currency: string }) =>
@@ -64,6 +62,10 @@ const appliedHere = () => {
     return false
   }
 }
+
+/** An invite or an existing application has its own destination. */
+export const signInFirst = (status: AccessStatus, invited: boolean, signedIn: boolean) =>
+  status === 'ghost' && !invited && !signedIn
 
 /** Set while a sign-in code is out, so signing in can say welcome back (Session.tsx). */
 export const SIGNIN_KEY = 'pob.signin'
@@ -172,7 +174,9 @@ export const useAccess = create<Access>((set, get) => ({
   open: (member) => {
     const { status, linkCode, signinNext, editing } = get()
     if (member || editing) return set({ stage: 'steps', path: null, result: null, signinNext: false })
-    if (signinNext) return set({ stage: 'signin', path: null, result: null, signin: 'idle', signinNext: false })
+    if (signinNext || signInFirst(status, !!linkCode, !!useDirectory.getState().userId)) {
+      return set({ stage: 'signin', path: null, result: null, signin: 'idle', signinNext: false })
+    }
     // an application in flight shows its status instead of the gate
     if (status === 'applied') return set({ stage: 'result', result: 'saved' })
     if (status === 'review') return set({ stage: 'result', result: 'review' })
@@ -186,7 +190,11 @@ export const useAccess = create<Access>((set, get) => ({
     set({ stage: 'gate', path: null, result: null })
   },
 
-  choose: (path) => set(path === 'invite' ? { path, stage: 'code', codeState: 'idle' } : { path, stage: 'steps' }),
+  choose: (path) => {
+    useOnboarding.getState().setStep(0)
+    try { localStorage.removeItem(SIGNIN_KEY) } catch {}
+    set(path === 'invite' ? { path, stage: 'code', codeState: 'idle' } : { path, stage: 'steps' })
+  },
   setStage: (stage) => set(stage === 'signin' ? { stage, signin: 'idle' } : { stage }),
   setCode: (c) => set({ code: normCode(c), codeState: 'idle' }),
 
@@ -222,8 +230,9 @@ export const useAccess = create<Access>((set, get) => ({
     if (path === 'pay') {
       // signed in: save now · otherwise confirm the email first, save on return (Session.tsx)
       if (useDirectory.getState().userId) {
+        const owner = directorySessionVersion()
         const r = await submitApplication()
-        if (!r.ok) return
+        if (!r.ok || owner !== directorySessionVersion()) return
         // sent again over one filed before this email was confirmed: it stays in the queue, now as theirs
         if (r.status === 'under_review') return set({ stage: 'result', result: 'review', status: 'review', resend: false })
         set({ stage: 'result', result: 'saved', status: 'applied' })
@@ -292,51 +301,59 @@ export const useAccess = create<Access>((set, get) => ({
 
   pay: async (forEmail) => {
     if (GATE_MOCK) return set({ stage: 'result', result: 'review', status: 'review' })
-    if (!supabase) return
+    if (!supabase || get().paying) return
+    const owner = directorySessionVersion()
     set({ paying: true, payError: null })
     // after a sign-in finished the application: only on that same account
     const session = await sessionOf(forEmail)
+    if (owner !== directorySessionVersion()) return
     if (forEmail && !session) return set({ paying: false, payError: 'This browser is signed in as someone else now.' })
     const token = session?.access_token
     if (!token) return set({ paying: false, payError: 'Sign in first.' })
-    const res = await fetch('/api/apply/checkout', { method: 'POST', headers: { Authorization: `Bearer ${token}` } })
-    const body = (await res.json().catch(() => ({}))) as { url?: string; error?: string; status?: string }
-    if (body.url) {
+    const body = await fetch('/api/apply/checkout', { method: 'POST', headers: { Authorization: `Bearer ${token}` } })
+      .then(res => res.json()).catch(() => null) as { url?: string; error?: string; status?: string } | null
+    if (owner !== directorySessionVersion()) return
+    if (body?.url) {
       window.location.href = body.url // stays `paying` until the page leaves
       return
     }
     // free for now (src/lib/apply.ts): sent straight to review
-    if (body.status === 'under_review') {
+    if (body?.status === 'under_review') {
       // checkout keeps the application's date: an old saved draft still needs sending again, so read it back
       set({ paying: false, stage: 'result', result: 'review', status: 'review' })
       return get().loadApplication()
     }
-    if (body.error === 'already_paid') {
+    if (body?.error === 'already_paid') {
       set({ paying: false })
       return get().loadApplication()
     }
-    set({ paying: false, payError: 'Couldn’t open the payment page. Try again in a moment.' })
+    set({ paying: false, payError: APPLICATIONS_FREE
+      ? 'Couldn’t confirm your application was sent for review. Your answers are saved. Try again.'
+      : 'Couldn’t open the payment page. Try again in a moment.' })
   },
 
   confirmPayment: async (paymentId) => {
     if (!supabase) return
+    const owner = directorySessionVersion()
     const { data } = await supabase.auth.getSession()
     const token = data.session?.access_token
-    if (!token) return
-    const res = await fetch('/api/apply/confirm', {
+    if (!token || owner !== directorySessionVersion()) return
+    const body = await fetch('/api/apply/confirm', {
       method: 'POST',
       headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
       body: JSON.stringify({ payment_id: paymentId }),
-    })
-    const body = (await res.json().catch(() => ({}))) as { payment?: string; status?: string }
+    }).then(res => res.json()).catch(() => null) as { payment?: string; status?: string } | null
+    if (owner !== directorySessionVersion()) return
     const toast = useGame.getState().showToast
-    if (body.status === 'under_review') {
+    if (body?.status === 'under_review') {
       set({ status: 'review' })
       toast('PAYMENT RECEIVED · YOU’RE IN THE REVIEW QUEUE', 'good')
-    } else if (body.payment === 'processing' || body.payment === 'requires_customer_action') {
+    } else if (body?.payment === 'processing' || body?.payment === 'requires_customer_action') {
       toast('PAYMENT PROCESSING · WE’LL UPDATE YOU SHORTLY', 'good')
-    } else if (body.payment) {
+    } else if (body?.payment) {
       toast('PAYMENT DIDN’T GO THROUGH · NOTHING WAS CHARGED · TRY AGAIN', 'bad')
+    } else {
+      toast('COULDN’T CONFIRM PAYMENT · CHECK YOUR APPLICATION STATUS', 'bad')
     }
     await get().loadApplication()
   },
@@ -383,7 +400,7 @@ if (typeof window !== 'undefined' && supabase && !GATE_MOCK && !APPLICATIONS_FRE
 // Invite links: ?invite=SGP-4K7Q9M · Preview states: ?gatepreview&access=applied|review|rejected|approved
 if (params) {
   const inv = params.get('invite')
-  if (inv) useAccess.setState({ linkCode: normCode(inv) })
+  if (inv && !guestOnly) useAccess.setState({ linkCode: normCode(inv) })
   const a = params.get('access')
   if (GATE_MOCK && (a === 'applied' || a === 'review' || a === 'rejected' || a === 'ghost')) useAccess.setState({ status: a })
   if (GATE_MOCK && a === 'approved') useAccess.setState({ status: 'visible' })

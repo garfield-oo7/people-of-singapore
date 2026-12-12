@@ -14,7 +14,8 @@ import { PortalPicker } from './hud/PortalPicker'
 import { Travel } from './hud/Travel'
 import { Player } from './player/Player'
 import { startAvatarPreloads } from './characters/Avatar'
-import { People } from './people/People'
+import { preloadSignFonts } from './textures'
+import { Nameplates, People } from './people/People'
 import { requestLook, requestMacLook } from './player/input'
 import { HUD } from './hud/HUD'
 import { CityMap } from './map/CityMap'
@@ -48,7 +49,6 @@ export default function Game() {
   const [failed, setFailed] = useState(false)
   const loaded = loadedDistrictScene(district) ?? (resolved?.district === district ? resolved.scene : undefined)
   const [attempt, setAttempt] = useState(0)
-  useEffect(startAvatarPreloads, [])
   useEffect(() => {
     setFailed(false)
     let cancelled = false
@@ -58,6 +58,10 @@ export default function Game() {
     )
     return () => { cancelled = true }
   }, [district, attempt, loadDistrictScene])
+  useEffect(() => {
+    void preloadSignFonts()
+    return startAvatarPreloads()
+  }, [])
   return (
     <div
       className="game-root"
@@ -100,6 +104,7 @@ export default function Game() {
           <SceneLoop />
         </Suspense>
       </Canvas>}
+      {loaded && <Nameplates />}
       <HUD />
       {/* before Pause and the other panels: its capture-phase keys must run first */}
       <CityMap />

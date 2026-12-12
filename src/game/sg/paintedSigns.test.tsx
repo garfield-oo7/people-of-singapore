@@ -6,6 +6,10 @@ import { useFontsReady } from '../textures'
 import { EastCoastParkWorld } from './eastcoastpark/World'
 import { MarinaBayWorld } from './marinabay/World'
 import { RafflesWorld } from './raffles/World'
+import { KampongGlamWorld } from './kampongglam/World'
+import { JooChiatWorld } from './joochiat/World'
+import { TiongBahruWorld } from './tiongbahru/World'
+import { SentosaWorld } from './sentosa/World'
 import { TanjongPagarWorld } from './tanjongpagar/World'
 
 vi.mock('@/lib/palette', () => import('../../lib/palette'))
@@ -52,7 +56,7 @@ it('covers the resolved strings passed to canvas text painting on every district
       if (!(pending instanceof Promise)) throw pending
       await pending
     }
-    for (const world of [RafflesWorld, TanjongPagarWorld, MarinaBayWorld, EastCoastParkWorld]) {
+    for (const world of [RafflesWorld, TanjongPagarWorld, MarinaBayWorld, EastCoastParkWorld, SentosaWorld, KampongGlamWorld, JooChiatWorld, TiongBahruWorld]) {
       renderToStaticMarkup(createElement(world))
       await Promise.resolve() // the atlas batches its canvas draws in a microtask
     }
@@ -67,4 +71,4 @@ it('covers the resolved strings passed to canvas text painting on every district
   } finally {
     vi.unstubAllGlobals()
   }
-})
+}, 30_000)

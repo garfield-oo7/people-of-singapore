@@ -1,7 +1,7 @@
 // Start a walk-to trip (the map's WALK TO, Find someone's GO, a chat's FIND, the missions): the
 // camera flies over to the target, then you walk there by yourself. A target in another district
 // takes you to the portal first and on to it after the wipe.
-import { sceneDistrict, type DistrictId } from '../districts/registry'
+import { isRoomDistrict, sceneDistrict, type DistrictId } from '../districts/registry'
 import { approach, reachable } from '../nav'
 import { bodies } from '../people/bodies'
 import { getPeople } from '../people/directory'
@@ -16,7 +16,8 @@ export const walkable = (place: MapPlace) => reachable(place.district, place.x, 
 /** The district a target is in: people where they are now, else where they live. */
 function districtOf(target: TravelTarget, here: DistrictId): DistrictId {
   if (target.kind === 'place') return target.place.district
-  if (target.kind === 'portal' || bodies.has(target.id)) return here
+  if (target.kind === 'portal') return target.to && isRoomDistrict(target.to) ? target.to : here
+  if (bodies.has(target.id)) return here
   const person = getPeople().find((p) => p.id === target.id)
   return person ? sceneDistrict(person) : here
 }

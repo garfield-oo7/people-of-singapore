@@ -34,7 +34,8 @@ export function PortalController() {
     // on the way to another district: arrived at the portal (or walked in yourself) → straight through
     if (trip?.via && (g.trackStage === 'found' || (armed.current && d < 1.0 && !g.portalOpen && !g.openId && !g.searchOpen && !g.statusOpen && !g.connectOpen && !g.invitesOpen && !g.profileOpen && !g.paused))) {
       armed.current = false
-      g.startTravel(trip.via, trip.target)
+      // A district picked on the map ends the trip on arrival.
+      g.startTravel(trip.via, trip.target.kind === 'portal' ? undefined : trip.target)
       return
     }
     // walked here for its own sake (Day Zero's CROSS OVER): offer WHERE TO?

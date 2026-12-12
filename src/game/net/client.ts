@@ -143,6 +143,7 @@ async function connect() {
     const q = new URLSearchParams({ d: district })
     if (to?.kind === 'person' && /^[0-9a-f-]{36}$/i.test(to.id)) q.set('with', to.id)
     const res = await fetch(`${BASE}/assign?${q}`, { headers: { Authorization: `Bearer ${t}` } })
+    if (my !== gen) return
     if (res.status === 401) return notMember()
     if (!res.ok) throw new Error(`assign ${res.status}`)
     const a = (await res.json()) as { room: string; counts: Record<string, number>; rooms: Record<string, number>; online: Record<string, string> }
@@ -240,7 +241,7 @@ async function connect() {
   }
 }
 
-/** The room says you're not a member (signed out, or not approved yet): stay off until that changes. */
+/** Wait for the city to recognise approval before requesting another seat. */
 function notMember() {
   teardown()
   if (retry) clearTimeout(retry)
@@ -257,7 +258,8 @@ async function readCity() {
     const res = await fetch(`${BASE}/city`, { headers: { Authorization: `Bearer ${t}` } })
     if (!res.ok) return
     const c = (await res.json()) as { counts: Record<string, number>; rooms: Record<string, number>; online: Record<string, string> }
-    if (owner !== directorySessionVersion()) return
+    if (!wantDistrict || owner !== directorySessionVersion()) return
+    if (useNet.getState().status === 'off') void connect()
     useNet.setState((s) => {
       const cityCounts = shallow(s.cityCounts, c.counts) ? s.cityCounts : c.counts
       const rooms = c.rooms ?? {}
@@ -344,5 +346,35 @@ export function startNet() {
     if (retry) clearTimeout(retry)
     retry = null
     teardown()
+  }
+}
+
+/** Bind to this live socket only. A replacement socket must explicitly rejoin. */
+export function nearbyConnection(receive: (line: string) => void) {
+  const socket = ws
+  if (!socket || useNet.getState().status !== 'live') return null
+  let closed = false
+  function message(e: MessageEvent) {
+    if (socket === ws && typeof e.data === 'string' && e.data !== 'pong') receive(e.data)
+  }
+  socket.addEventListener('message', message)
+  const send = (data: object) => {
+    if (closed || socket !== ws || socket.readyState !== WebSocket.OPEN) return false
+    if ('audio' in data && socket.bufferedAmount > 4800) return false
+    socket.send(JSON.stringify(data))
+    return true
+  }
+  return {
+    send,
+    async join() {
+      const owner = directorySessionVersion()
+      const join = await token()
+      return !!join && owner === directorySessionVersion() && send({ join })
+    },
+    close() {
+      socket.removeEventListener('message', message)
+      send({ leave: true })
+      closed = true
+    },
   }
 }

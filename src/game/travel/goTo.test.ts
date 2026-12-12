@@ -86,7 +86,7 @@ describe('walkable', () => {
     const w = WALK_RECT.raffles
     expect(walkable(at('raffles', w.maxX + 3, (w.minZ + w.maxZ) / 2))).toBe(false)
     expect(walkable(at('raffles', (w.minX + w.maxX) / 2, w.minZ - 0.5))).toBe(false)
-    expect(walkable(at('tiongbahru', 0, 0))).toBe(false)
+    expect(walkable(at('onenorth', 0, 0))).toBe(false)
   })
 
   it('judges a place in the other district against that district, not the one you are in', () => {
@@ -163,6 +163,13 @@ describe('goTo', () => {
   it('walks to the portal itself without going through it', () => {
     goTo({ kind: 'portal' })
     expect(useGame.getState().trip).toEqual({ target: { kind: 'portal' }, via: null })
+  })
+
+  it('remembers a district selected on the map for the portal crossing', () => {
+    goTo({ kind: 'portal', to: 'sentosa' })
+    expect(useGame.getState().trip?.via).toBe('sentosa')
+    goTo({ kind: 'portal', to: 'onenorth' })
+    expect(useGame.getState().trip?.via).toBeNull()
   })
 })
 

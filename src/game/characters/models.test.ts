@@ -2,6 +2,7 @@ import { readFile, readdir } from 'node:fs/promises'
 import { assert, describe, expect, it, vi } from 'vitest'
 import { Box3, Group, MeshStandardMaterial, SkinnedMesh, Vector3 } from 'three'
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js'
+import { toCreasedNormals } from 'three/examples/jsm/utils/BufferGeometryUtils.js'
 import { MeshoptDecoder } from 'meshoptimizer'
 import { useGLTF } from '@react-three/drei'
 import type { ProfileRow } from '@/lib/supabase'
@@ -39,6 +40,25 @@ describe('shipped avatars', () => {
       const bytes = await readFile(path)
       const gltf = await loader.parseAsync(Uint8Array.from(bytes).buffer, '')
       const rig = file === '/models/robot.glb' ? 'robot' : 'modular'
+      if (rig === 'modular') {
+        gltf.scene.traverse((mesh) => {
+          if (!(mesh instanceof SkinnedMesh)) return
+          const g = mesh.geometry
+          assert(g.index)
+          const reference = toCreasedNormals(g, 55 * Math.PI / 180)
+          const normal = g.getAttribute('normal')
+          const expected = reference.getAttribute('normal')
+          let maxError = 0
+          for (let i = 0; i < g.index.count; i++) {
+            for (let c = 0; c < 3; c++) {
+              const error = normal.getComponent(g.index.getX(i), c) - expected.getComponent(i, c)
+              maxError = Math.max(maxError, Math.abs(error))
+            }
+          }
+          expect(maxError, file).toBeLessThan(1 / 32767)
+          reference.dispose()
+        })
+      }
       expect(gltf.animations.map((clip) => clip.name).sort(), file).toEqual(Object.values(CLIPS[rig]).sort())
       for (const style of styles.filter((style) => style.file === file)) {
         const first = buildCharacter(gltf.scene, style)
@@ -334,4 +354,23 @@ it('keeps the whole tailored silhouette inside the cull sphere during the modula
   seatLegs(rig, legs, 0, 0.41)
   rig.position.y = built.offset - seatLegs(rig, legs, 1, 0.41)
   withinCullSphere()
+})
+
+it('keeps the selected style’s skin tone when repainting clothes on a shared model', async () => {
+  const { Color } = await import('three')
+  const { customOutfit } = await import('../guestPlayer')
+  const preset = getCharacter('rockstar:f')
+  const outfit = customOutfit(preset.id)
+  assert(outfit)
+  const bytes = await readFile(new URL(preset.file.replace('/models/', ''), models))
+  const { scene } = await new GLTFLoader().setMeshoptDecoder(MeshoptDecoder).parseAsync(Uint8Array.from(bytes).buffer, '')
+  const built = buildTailoredCharacter({ head: scene, body: scene, legs: scene, feet: scene }, { ...outfit, top: 'teal' }, null, preset)
+  assert(built)
+  const mesh = built.root.children.find(node => node instanceof SkinnedMesh)
+  assert(mesh instanceof SkinnedMesh)
+  const colours = mesh.geometry.getAttribute('color')
+  const expected = new Color(preset.colors.Skin)
+  expect(Array.from({ length: colours.count }, (_, i) => i).some(i =>
+    Math.abs(colours.getX(i) - expected.r) + Math.abs(colours.getY(i) - expected.g) + Math.abs(colours.getZ(i) - expected.b) < 1e-6,
+  )).toBe(true)
 })

@@ -18,7 +18,8 @@ import { useRoute } from '../travel/route'
 import { useDirectory } from '../people/directory'
 import { profileRowLook } from '../people/profiles'
 import { stepsFor, useOnboarding } from '../onboarding'
-import { useAccess } from '../access'
+import { guestOnly, useAccess } from '../access'
+import { useGuestPlayer } from '../guestPlayer'
 import { DraftPlate } from '../hud/DraftPlate'
 import { MyStatusBubble } from '../hud/MyStatusBubble'
 import { footstep } from '../audio/footsteps'
@@ -75,21 +76,26 @@ export function Player() {
   }, [camera])
   const phase = useGame((s) => s.phase)
   const me = useDirectory((s) => s.me)
+  const draftLook = useOnboarding(s => s.draft.look)
   const draftCharacter = useOnboarding((s) => s.draft.character)
   const step = useOnboarding((s) => s.step)
   const gateStage = useAccess((s) => s.stage)
   const gatePath = useAccess((s) => s.path)
-  // Guests are invisible; members are themselves. While becoming visible, your ghost waits
+  const localLook = useGuestPlayer(s => s.draft?.look ?? s.look)
+  const localCharacter = useGuestPlayer(s => s.draft?.character ?? s.character)
+  // In the online city, your ghost waits
   // behind the gate (and the email step) and you take shape from "pick your look" onward.
   const shaping = !!me || (gateStage === 'steps' && stepsFor(gatePath)[step] !== 'email')
-  const characterId = phase === 'create' && shaping ? draftCharacter : me ? me.character : 'invisible'
-  const avatarLook = phase === 'create' ? undefined : profileRowLook(me)
+  const local = guestOnly && !me
+  const characterId = local ? localCharacter : phase === 'create' && shaping ? draftCharacter : me ? me.character : 'invisible'
+  const avatarLook = local ? localLook ?? undefined : phase === 'create' ? profileRowLook({ character: draftCharacter, look: draftLook }) : profileRowLook(me)
   const charRef = useRef(characterId)
   charRef.current = characterId
   const avatar = useRef<AvatarState>({ mode: 'idle', speed: 0, waveUntil: 0, sit: 0, seat: 0 })
 
   const st = useRef({
     pos: spawnOf(),
+    beforeCreate: new THREE.Vector3(),
     district: '',
     vel: new THREE.Vector3(),
     facing: Math.PI,
@@ -201,9 +207,9 @@ export function Player() {
       s.pos.set(p.x, active.def.ground(p.x, p.z), p.z)
       s.vel.set(0, 0, 0)
       s.facing = p.face
+      look.yaw = p.face + Math.PI
+      look.pitch = active.def.arrivalPitch ?? (first ? 0.22 : 0.18)
       if (!first) {
-        look.yaw = p.face + Math.PI
-        look.pitch = 0.18
         s.camPos.set(p.x - Math.sin(p.face) * 4.2, 2.2, p.z - Math.cos(p.face) * 4.2)
         s.lookAt.set(p.x, 1.5, p.z)
       }
@@ -212,11 +218,14 @@ export function Player() {
       leaveSeat()
     }
     if (game.phase !== s.phase) {
-      // character creation always happens on the home street, facing the camera
+      // Frame the preview at the district spawn, then return the local player to their walk.
       if (select) {
+        s.beforeCreate.copy(s.pos)
         leaveSeat()
         s.pos.copy(spawnOf())
         s.vel.set(0, 0, 0)
+      } else if (local && s.phase === 'create') {
+        s.pos.copy(s.beforeCreate)
       }
       s.phase = game.phase
     }
@@ -506,6 +515,8 @@ export function Player() {
       camera.position.set(...camOverride.pos)
       camera.lookAt(...camOverride.at)
     }
+    // The HUD projects resident labels before the renderer updates this matrix.
+    camera.updateMatrixWorld()
 
     // --- who can I talk to? (closest person roughly in front of you; a seat nearer than them wins E; nobody mid-trip) ---
     if (play || onTrip) {
@@ -537,14 +548,25 @@ export function Player() {
       </Suspense>
       {phase === 'create' && (
         <Html position={[0, 2.2, 0]} center zIndexRange={[20, 0]} wrapperClass="np-wrap">
-          <DraftPlate />
+          {local ? <GuestPlate /> : <DraftPlate />}
         </Html>
       )}
       {phase === 'play' && (
         <Html position={[0, 2.25, 0]} center zIndexRange={[20, 0]} wrapperClass="np-wrap">
-          <MyStatusBubble />
+          {local ? <GuestPlate /> : <MyStatusBubble />}
         </Html>
       )}
     </group>
+  )
+}
+
+function GuestPlate() {
+  const name = useGuestPlayer(s => s.draft?.name ?? (s.look ? s.name : ''))
+  if (!name.trim()) return null
+  return (
+    <div className="np np--self" data-lod="near">
+      <div className="np-name" dir="auto">{name.trim().toUpperCase()}</div>
+      <div className="np-caret" />
+    </div>
   )
 }

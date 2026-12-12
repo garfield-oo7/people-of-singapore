@@ -8,6 +8,7 @@ import { useGame } from '../store'
 import { activeStatus } from '../status'
 import { isTyping } from '../player/input'
 import { ConnectBlock, ConnectFlow } from './Connections'
+import { guestOnly } from '../access'
 import { Toast } from './YouCard'
 import { useNet } from '../net/useNet'
 import { districtInfo, placeLabel, type DistrictId } from '../districts/registry'
@@ -196,7 +197,7 @@ function Panel({ p, onClose }: { p: Profile; onClose: () => void }) {
         </section>
 
         <div className="pp-links">
-          <ConnectBlock p={p} onConnect={() => setConnecting(true)} />
+          {!guestOnly && <ConnectBlock p={p} onConnect={() => setConnecting(true)} />}
           <LinkButton label="PORTFOLIO" href={p.links.portfolio} />
           {(p.links.linkedin || p.links.x) && (
             <div className="pp-links-row">

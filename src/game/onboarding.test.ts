@@ -12,9 +12,11 @@ vi.stubGlobal('localStorage', {
 })
 // the account this browser is signed in as right now (another tab can change it at any time)
 const current = { email: 'alice@dummy.test' }
-const directory = { userId: 'id-alice@dummy.test', sessionVersion: 0 }
+const directory = { me: null as object | null, userId: 'id-alice@dummy.test', sessionVersion: 0 }
 const rpc = vi.fn(async () => ({ data: { ok: true, status: 'submitted' }, error: null }))
 const profileWrite = vi.fn(async (_name: string, _value: string) => ({ error: null }))
+const settings = vi.fn(() => ({ setHeader: profileWrite }))
+const update = vi.fn((_body: object) => ({ eq: () => ({ setHeader: profileWrite }) }))
 const fetchSpy = vi.fn(async () => ({ json: async () => ({ ok: true }) }))
 vi.stubGlobal('fetch', fetchSpy)
 vi.mock('@/lib/supabase', () => ({
@@ -24,14 +26,14 @@ vi.mock('@/lib/supabase', () => ({
       getSession: async () => ({ data: { session: { access_token: 'token-' + current.email, user: { id: 'id-' + current.email, email: current.email } } } }),
     },
     rpc: (...a: unknown[]) => rpc(...(a as [])),
-    from: () => ({ insert: () => ({ setHeader: profileWrite }) }),
+    from: (name: string) => name === 'member_settings' ? { upsert: settings } : ({ update, insert: () => ({ setHeader: profileWrite }) }),
   },
 }))
 vi.mock('@/lib/apply', () => ({ APPLICATIONS_FREE: true }))
 vi.mock('./people/directory', () => ({
   directorySessionVersion: () => directory.sessionVersion,
   refreshDirectory: async () => {},
-  useDirectory: { getState: () => ({ userId: directory.userId, me: null }), subscribe: () => () => {} },
+  useDirectory: { getState: () => ({ userId: directory.userId, me: directory.me }), subscribe: () => () => {} },
 }))
 vi.mock('./districts/active', () => ({ getDistrict: () => ({ spots: {} }) }))
 vi.mock('./districts/registry', () => ({ homeDistrict: () => 'raffles', placeName: (s: string) => s }))
@@ -146,4 +148,37 @@ describe('finishing a pending action binds it to the account it was checked for'
     const [, args] = rpc.mock.calls[0] as unknown as [string, { p_answers: { for?: string } }]
     expect(args.p_answers.for).toBe('alice@dummy.test')
   })
+
+  it('leaves the new draft alone if the previous applicant’s request finishes late', async () => {
+    current.email = 'alice@dummy.test'
+    rpc.mockImplementationOnce(async () => {
+      directory.sessionVersion++
+      useOnboarding.getState().patch({ email: 'bob@dummy.test', appWhy: 'Bob’s answer' })
+      return { data: { ok: true, status: 'submitted' }, error: null }
+    })
+    expect((await submitApplication('alice@dummy.test')).ok).toBe(false)
+    expect(useOnboarding.getState().draft.appWhy).toBe('Bob’s answer')
+  })
+})
+
+it('writes avatar colours to a public profile and a private belief only to the matching account settings', async () => {
+  current.email = 'alice@dummy.test'
+  directory.me = { id: directory.userId }
+  const look = { version: 1, kind: 'tailored', head: 'designer', body: 'designer', legs: 'designer', feet: 'designer',
+    hair: 'default', skin: 'default', top: 'teal', bottom: 'default', shoes: 'default' } as const
+  try {
+    useOnboarding.getState().patch({ look })
+    const value = 'Design should welcome everyone'
+    expect((await submitProfile(undefined, { owner: directory.userId, value })).ok).toBe(true)
+    expect(update.mock.calls.at(-1)?.[0]).toMatchObject({ look })
+    expect(JSON.stringify(update.mock.calls)).not.toContain(value)
+    expect([...store.values()].join()).not.toContain(value)
+    expect(settings).toHaveBeenCalledWith({ user_id: directory.userId, philosophy: value })
+    await submitProfile(undefined, { owner: 'another user', value })
+    expect(settings).toHaveBeenCalledTimes(1)
+    useOnboarding.getState().patch({ character: 'developer' })
+    expect(useOnboarding.getState().draft.look).toBeNull()
+  } finally {
+    directory.me = null
+  }
 })

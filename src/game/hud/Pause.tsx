@@ -4,10 +4,11 @@ import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { useDirectory } from '../people/directory'
 import { signOut, useOnboarding } from '../onboarding'
 import { openYou } from './YouPanel'
-import { requestLook } from '../player/input'
+import { isTyping, requestLook } from '../player/input'
+import { useGuestPlayer } from '../guestPlayer'
 import { useGame } from '../store'
 import { useAudio } from '../audio/engine'
-import { useAccess } from '../access'
+import { guestOnly, signInFirst, useAccess } from '../access'
 import { useConnect } from '../connect'
 import { useInvites } from '../invites'
 import { activeStatus, useMyStatus } from '../status'
@@ -26,13 +27,14 @@ function controlsFor(o: { member: boolean; hasProfile: boolean; signedIn: boolea
     [['MOUSE'], 'LOOK'],
     [['E'], 'TALK'],
     [['F'], 'FIND SOMEONE'],
-    [['C'], 'CONNECTIONS'],
-    [['V'], o.hasProfile ? 'YOU: GOAL, INVITES, PROFILE' : 'BECOME VISIBLE'],
+    ...(o.member ? ([[['C'], 'CONNECTIONS']] as [string[], string][]) : []),
+    [['V'], guestOnly ? 'LOCAL PLAYER' : o.hasProfile ? 'YOU: GOAL, INVITES, PROFILE' : 'BECOME VISIBLE'],
     ...(o.canStatus ? ([[['N'], 'GOAL']] as [string[], string][]) : []),
     ...(o.member ? ([[['I'], 'INVITES']] as [string[], string][]) : []),
     ...(o.hasProfile ? ([[['P'], 'YOUR PROFILE']] as [string[], string][]) : []),
     ...(o.member ? ([[['J'], 'MISSIONS']] as [string[], string][]) : []),
-    ...(!o.signedIn ? ([[['L'], 'SIGN IN']] as [string[], string][]) : []),
+    ...(!guestOnly && !o.signedIn ? ([[['L'], 'SIGN IN']] as [string[], string][]) : []),
+    [['T'], 'TRAVEL'],
     [['M'], 'MAP'],
     [['SHIFT', 'M'], 'MUTE'],
     [['ESC'], 'PAUSE'],
@@ -50,7 +52,9 @@ export function Pause() {
   const startCreate = useGame((s) => s.startCreate)
   const showToast = useGame((s) => s.showToast)
   const me = useDirectory((s) => s.me)
+  const guestName = useGuestPlayer((s) => s.look ? s.name : null)
   const signedIn = useDirectory((s) => !!s.userId)
+  const combinedEntry = useAccess((s) => signInFirst(s.status, !!s.linkCode, signedIn))
   const canStatus = useCanSetStatus()
   // Day Zero missions: hide or bring back the tracker (members, until they're all done)
   const missions = useMissions((s) => (s.userId && !s.retired ? (s.hidden ? 'show' : 'hide') : null))
@@ -111,6 +115,12 @@ export function Pause() {
 
     // Capture phase: we look at the state *before* the other Esc handlers close their own panels.
     const onKey = (e: KeyboardEvent) => {
+      if (e.target instanceof Element && e.target.closest('.near-panel')) return
+      if (guestOnly && e.code === 'KeyV' && !e.repeat && !e.ctrlKey && !e.metaKey && !e.altKey && !isTyping(e) && plain()) {
+        useGuestPlayer.getState().begin()
+        startCreate()
+        return
+      }
       if (e.code !== 'Escape') return
       if (e.repeat) {
         if (useGame.getState().paused) e.preventDefault()
@@ -131,7 +141,7 @@ export function Pause() {
     }
     // Mac can also release the cursor for a system shortcut while play continues.
     const onLock = () => {
-      if (!freePointerLook && !document.pointerLockElement && plain()) useGame.getState().setPaused(true)
+      if (!freePointerLook && !document.pointerLockElement && !document.querySelector('.near-panel') && plain()) useGame.getState().setPaused(true)
     }
 
     window.addEventListener('keydown', onKey, true)
@@ -169,7 +179,8 @@ export function Pause() {
   const profile = () => {
     setPaused(false)
     if (me) return openYou('profile')
-    useOnboarding.getState().setStep(0)
+    if (guestOnly) useGuestPlayer.getState().begin()
+    else useOnboarding.getState().setStep(0)
     startCreate()
   }
 
@@ -216,7 +227,7 @@ export function Pause() {
               </>
             ) : (
               <>
-                GUEST <em>· {status}</em>
+                {guestName?.toUpperCase() ?? 'GUEST'} <em>· {guestOnly ? 'LOCAL' : status}</em>
               </>
             )}
           </span>
@@ -229,7 +240,9 @@ export function Pause() {
           </button>
 
           <button className="pause-row" onClick={profile}>
-            <span className="pause-label">{me ? 'YOUR PROFILE' : 'BECOME VISIBLE'}</span>
+            <span className="pause-label">
+              {guestOnly ? (guestName ? 'EDIT PLAYER' : 'CREATE PLAYER') : me ? 'YOUR PROFILE' : 'BECOME VISIBLE'}
+            </span>
             <span className="keycap">{me ? 'P' : 'V'}</span>
           </button>
 
@@ -270,7 +283,7 @@ export function Pause() {
             </button>
           )}
 
-          {!signedIn && (
+          {!guestOnly && !signedIn && !combinedEntry && (
             <button className="pause-row" onClick={signIn}>
               <span className="pause-label">SIGN IN</span>
               <span className="keycap">L</span>

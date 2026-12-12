@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 // An application filed before its email was confirmed can't be accepted until the owner sends it again (security
 // audit 2026-11-24, g03). Every such applicant must reach SEND IT AGAIN, including one whose account also has a
@@ -33,21 +33,107 @@ vi.mock('@/lib/supabase', () => ({
   },
 }))
 const directory = { userId: 'u1' as string | null, me: null as { status: 'pending' | 'approved' } | null }
-vi.mock('./people/directory', () => ({ directorySessionVersion: () => 0, getPeople: () => [], useDirectory: { getState: () => directory } }))
+let step = 0
+let sessionVersion = 0
+vi.mock('./people/directory', () => ({ directorySessionVersion: () => sessionVersion, getPeople: () => [], useDirectory: { getState: () => directory } }))
 vi.mock('./onboarding', () => ({
   beginFlow: () => {},
   redeemInvite: async () => ({ ok: true }),
   sendEmailCode: async () => {},
   sessionOf: async () => ({ access_token: 't', user: { id: 'u1', email: 'a@dummy.test' } }),
   submitApplication: async () => ({ ok: true }),
-  useOnboarding: { getState: () => ({ draft: { email: '' }, patch: () => {} }) },
+  useOnboarding: { getState: () => ({ draft: { email: '' }, patch: () => {}, setStep: (n: number) => { step = n } }) },
 }))
 const startCreate = vi.fn()
-vi.mock('./store', () => ({ useGame: { getState: () => ({ showToast: () => {}, startCreate }) } }))
+const showToast = vi.fn()
+vi.mock('./store', () => ({ useGame: { getState: () => ({ showToast, startCreate }) } }))
 
 const { filedBefore, hasApplicationToView, isMember, useAccess, viewApplication } = await import('./access')
 
 const legacy = { status: 'under_review', reason: null, created_at: '2026-11-01T00:00:00+00:00' }
+
+describe('Become visible', () => {
+  beforeEach(() => {
+    directory.userId = null
+    useAccess.setState(useAccess.getInitialState())
+  })
+
+  afterEach(() => {
+    directory.userId = 'u1'
+    useAccess.setState(useAccess.getInitialState())
+  })
+
+  it('takes a signed-out visitor straight to email sign-in', () => {
+    useAccess.getState().open(false)
+    expect(useAccess.getState()).toMatchObject({ stage: 'signin', signin: 'idle' })
+  })
+
+  it.each(['invite', 'pay'] as const)('starts %s at the first step from sign-in', path => {
+    useAccess.setState({ stage: 'signin', signin: 'unknown' })
+    step = 3
+    useAccess.getState().choose(path)
+    expect(useAccess.getState()).toMatchObject({ stage: path === 'invite' ? 'code' : 'steps', path })
+    expect(step).toBe(0)
+  })
+
+  it('keeps the sign-up choices for signed-in players without a profile', () => {
+    directory.userId = 'u1'
+    useAccess.getState().open(false)
+    expect(useAccess.getState().stage).toBe('gate')
+  })
+
+  it('honours invite links before default sign-in', () => {
+    useAccess.setState({ linkCode: 'SGP-AB' })
+    useAccess.getState().open(false)
+    expect(useAccess.getState()).toMatchObject({ stage: 'code', code: 'SGP-AB' })
+  })
+
+  it('preserves the status screen and explicit sign-in for a returning applicant', () => {
+    useAccess.setState({ status: 'review' })
+    useAccess.getState().open(false)
+    expect(useAccess.getState()).toMatchObject({ stage: 'result', result: 'review' })
+    useAccess.setState({ signinNext: true })
+    useAccess.getState().open(false)
+    expect(useAccess.getState()).toMatchObject({ stage: 'signin', signinNext: false })
+  })
+})
+
+describe('sending an application on an unreliable connection', () => {
+  beforeEach(() => {
+    directory.me = null
+    db.app = { ...legacy }
+    db.confirmedAt = '2026-10-30T00:00:00Z'
+    useAccess.setState({ status: 'applied', stage: 'result', result: 'saved', paying: false, payError: null })
+  })
+
+  it.each([null, Response.json({ error: 'save_failed' }, { status: 500 })])('keeps the saved application available for retry after %s', async response => {
+    const send = vi.fn()
+    if (response) send.mockResolvedValueOnce(response)
+    else send.mockRejectedValueOnce(new TypeError('offline'))
+    send.mockResolvedValueOnce(Response.json({ status: 'under_review' }))
+    vi.stubGlobal('fetch', send)
+    await useAccess.getState().pay()
+    expect(useAccess.getState()).toMatchObject({ paying: false, status: 'applied', result: 'saved', payError: expect.stringMatching(/review/i) })
+    await useAccess.getState().pay()
+    expect(useAccess.getState()).toMatchObject({ paying: false, status: 'review', result: 'review', payError: null })
+  })
+
+  it('ignores an approval queue response after switching accounts', async () => {
+    vi.stubGlobal('fetch', async () => {
+      sessionVersion++
+      useAccess.setState({ status: 'ghost', result: null, paying: false })
+      return Response.json({ status: 'under_review' })
+    })
+    await useAccess.getState().pay()
+    expect(useAccess.getState()).toMatchObject({ status: 'ghost', result: null, paying: false })
+  })
+
+  it('reports an unconfirmed payment when the response is lost', async () => {
+    vi.stubGlobal('fetch', async () => { throw new TypeError('offline') })
+    await useAccess.getState().confirmPayment('payment-id')
+    expect(showToast).toHaveBeenCalledWith(expect.stringMatching(/confirm/i), 'bad')
+  })
+})
 
 describe('an applicant whose application predates their confirmed email', () => {
   beforeEach(() => {

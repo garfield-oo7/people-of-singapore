@@ -5,6 +5,7 @@ import { directorySessionVersion, refreshDirectory, useDirectory } from './peopl
 import { getDistrict } from './districts/active'
 import { homeDistrict, placeName } from './districts/registry'
 import { APPLICATIONS_FREE } from '@/lib/apply'
+import { isLook, type TailoredLook } from './characters/look'
 import { goalFrom } from './status'
 
 // "Become visible" — character-creation style onboarding (CLAUDE.md §1).
@@ -16,6 +17,7 @@ export type Draft = {
   /** Pay path, optional: so a reviewer can reach you. Stays on the application (applicant + reviewers only). */
   whatsapp: string
   character: string
+  look?: TailoredLook | null
   /** Preferred body — kept when switching between styles. */
   gender: Gender
   name: string
@@ -142,6 +144,7 @@ export const useOnboarding = create<Onboarding>((set, get) => ({
   setStep: (step) => set({ step, error: null }),
   patch: (p) => {
     const draft = { ...get().draft, ...p }
+    if (p.character && p.character !== get().draft.character && !('look' in p)) draft.look = null
     save(draft)
     set({ draft, error: null })
   },
@@ -150,6 +153,7 @@ export const useOnboarding = create<Onboarding>((set, get) => ({
     if (!me) return
     get().patch({
       character: me.character,
+      look: isLook(me.look) && me.look.kind === 'tailored' ? me.look : null,
       gender: genderOf(me.character) ?? 'f',
       name: me.name,
       role: me.role,
@@ -293,7 +297,9 @@ export async function sendEmailCode(email: string) {
   else useOnboarding.setState({ mail: 'sent' })
 }
 
-export async function submitProfile(forEmail?: string): Promise<{ ok: boolean; error?: string }> {
+export type PrivateNote = { owner: string; value: string }
+
+export async function submitProfile(forEmail?: string, note?: PrivateNote): Promise<{ ok: boolean; error?: string }> {
   if (!supabase) return { ok: false, error: 'Sign-in isn’t configured yet.' }
   const { userId, me } = useDirectory.getState()
   const owner = directorySessionVersion()
@@ -303,11 +309,23 @@ export async function submitProfile(forEmail?: string): Promise<{ ok: boolean; e
   if (session.user.id !== userId || owner !== directorySessionVersion()) return { ok: false, error: SWITCHED }
   useOnboarding.setState({ saving: true, error: null })
   const body = payload(draft)
+  const look = isLook(draft.look) && draft.look.kind === 'tailored' ? draft.look : null
   const request = me
-    ? supabase.from('profiles').update(body).eq('id', userId)
+    ? supabase.from('profiles').update(look || me.look ? { ...body, look } : body).eq('id', userId)
     : supabase.from('profiles').insert({ id: userId, ...body })
   const { error } = await request.setHeader('Authorization', `Bearer ${session.access_token}`)
   if (owner !== directorySessionVersion()) return { ok: false, error: SWITCHED }
+  if (!error && me && note && note.owner === userId) {
+    const result = await supabase.from('member_settings')
+      .upsert({ user_id: userId, philosophy: note.value.trim() || null })
+      .setHeader('Authorization', `Bearer ${session.access_token}`)
+    if (owner !== directorySessionVersion()) return { ok: false, error: SWITCHED }
+    if (result.error) {
+      const message = 'Profile updated. Your private note could not be saved. Try saving again.'
+      useOnboarding.setState({ saving: false, error: message })
+      return { ok: false, error: message }
+    }
+  }
   useOnboarding.setState({ saving: false })
   if (error) {
     const msg = error.code === 'PGRST205' ? 'The profiles table isn’t set up yet.' : error.message
@@ -376,7 +394,8 @@ export async function redeemInvite(forEmail?: string): Promise<{ ok: boolean; er
  */
 export async function submitApplication(forEmail?: string): Promise<{ ok: boolean; error?: string; status?: string }> {
   if (!supabase) return { ok: false, error: 'Sign-in isn’t configured yet.' }
-  if (forEmail && !(await sessionOf(forEmail))) return { ok: false, error: SWITCHED }
+  const owner = directorySessionVersion()
+  if (forEmail && (!(await sessionOf(forEmail)) || owner !== directorySessionVersion())) return { ok: false, error: SWITCHED }
   const d = useOnboarding.getState().draft
   useOnboarding.setState({ saving: true, error: null })
   const answers = {
@@ -386,6 +405,7 @@ export async function submitApplication(forEmail?: string): Promise<{ ok: boolea
     ...(forEmail ? { for: forEmail.toLowerCase() } : {}),
   }
   const { data, error } = await supabase.rpc('submit_application', { p_answers: answers, p_profile: joinPayload(d) })
+  if (owner !== directorySessionVersion()) return { ok: false, error: SWITCHED }
   useOnboarding.setState({ saving: false })
   const res = data as { ok: boolean; state?: string; status?: string } | null
   if (error || !res?.ok) {

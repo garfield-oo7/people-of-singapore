@@ -30,6 +30,7 @@ import {
 } from '../../shared/net/protocol'
 import { checkMove, firstMove, type MoveState } from '../../shared/net/validate'
 import { member } from './auth'
+import { NearbyRoom } from './nearby'
 import { cityOf, type Env } from './env'
 
 // One district shard of the LIVE CITY (CLAUDE.md Phase 8A). Approved members only. Holds who is here and
@@ -81,6 +82,7 @@ function send(ws: WebSocket, data: ArrayBuffer) {
 
 export class Room extends DurableObject<Env> {
   private name = ''
+  private nearby = new NearbyRoom()
   private seats = new Map<WebSocket, Seat>()
   /** what each recipient was last sent about each slot */
   private seen = new Map<WebSocket, Map<number, number>>()
@@ -133,9 +135,9 @@ export class Room extends DurableObject<Env> {
   }
 
   async webSocketMessage(ws: WebSocket, msg: string | ArrayBuffer) {
-    if (typeof msg === 'string') return // keepalive "ping" is answered without waking us
     const seat = this.seat(ws)
     if (!seat || this.flooding(ws)) return
+    if (typeof msg === 'string') return this.nearby.receive(ws, seat, msg, this.env)
     if (msg.byteLength > (seat.hello ? MAX_MSG_BYTES : MAX_HELLO_BYTES)) return
     const m = decodeClient(msg)
     if (!m) return
@@ -250,6 +252,7 @@ export class Room extends DurableObject<Env> {
   private drop(ws: WebSocket) {
     const s = this.seats.get(ws) ?? (ws.deserializeAttachment() as Seat | null)
     this.seats.delete(ws)
+    this.nearby.leave(ws)
     this.seen.delete(ws)
     this.flood.delete(ws)
     if (!s?.hello || !s.member) return

@@ -49,6 +49,8 @@ export type DistrictDef = {
   orbitR?: number
   /** How far up you can look (the lowest look pitch, default -0.2); a district of towers lets you look up at them. */
   pitchMin?: number
+  /** Initial camera tilt for a landmark close to the arrival point. */
+  arrivalPitch?: number
 }
 
 export const walkRectOf = (district: DistrictDef) => WALK_RECT[district.id]

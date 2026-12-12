@@ -7,6 +7,16 @@ import { lights } from '../materials'
 import { SUN_DIR } from './Lighting'
 import { daylight } from './time'
 
+export const waterRipples = `
+vec2 waterRipples(vec2 p, float t, float a, float b){
+  // Cross the long waves with shorter ripples, fading their slopes below pixel resolution.
+  vec2 phase = vec2(dot(p, vec2(6.8, 3.1)), dot(p, vec2(-2.9, 8.4)));
+  phase += 2.8 * vec2(b,a) + vec2(t,-t);
+  vec2 resolved = 1. - smoothstep(vec2(.6), vec2(2.4), fwidth(phase));
+  return .008 * vec2(a,b) + .025 * resolved * sin(phase);
+}
+`
+
 /** Optional local landmarks are compiled into the shader only for the water that faces them. */
 export function WaterMaterial({ tint, declarations = '', skySlopes, landmarks = '', fog = true }: {
   tint: string

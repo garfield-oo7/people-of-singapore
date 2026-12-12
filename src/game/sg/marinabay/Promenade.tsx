@@ -11,7 +11,7 @@ import { Box, Cyl } from '../../world/kit'
 import { RainTree } from '../../world/Trees'
 import { StaticMerge } from '../../world/StaticMerge'
 import { NightLights, SignBoard, SignGlow } from '../kit'
-import { contours, islands, type FieldWindow } from '../field'
+import { contours, islands, sample, type FieldWindow } from '../field'
 import { shoreField } from './shore'
 import { cap, Geo, pathEdges, walls } from '../build'
 import { benches, FOUNTAIN, kiosk, nearHalf, driveWalks, approachHeight, jubilee, jubileeHeight, jubileeHalfWidth, NEAR_SHORE_REACH, nearShore, STEP_RADIUS, stepSeats, plazaHeight, stepZone, STEP_H, STEP_N, STEP_W, parkLamps, parkSign, planterRim, railSegments, trees, WATER, waterY } from './layout'
@@ -158,12 +158,12 @@ export function groundGeometry() {
   bridgeUpright.applyMatrix4(new T.Matrix4().makeShear(0, 0, 0.075, 0, 0, 0))
   const bridgeCable = new T.CylinderGeometry(0.012, 0.012, 1, 3, 1, true)
   const bridgePosts = { 1: 0, '-1': 0 }
-  function balustrade(a: Pt, b: Pt, start = 0, end = start, lightSide?: 1 | -1) {
+  function balustrade(a: Pt, b: Pt, start = 0, end = start, lightSide?: 1 | -1, skipFirstPost = false) {
     const dx = b[0] - a[0],
       dz = b[1] - a[1],
       len = Math.hypot(dx, dz)
     const count = Math.ceil(len / 2.55)
-    for (let i = 0; i < count; i++) {
+    for (let i = skipFirstPost ? 1 : 0; i < count; i++) {
       const h = start + (end - start) * i / count
       const x = a[0] + (dx * i) / count,
         z = a[1] + (dz * i) / count
@@ -217,13 +217,53 @@ export function groundGeometry() {
     }
   }
   const railRuns: Pt[][] = []
-  for (const [a, b] of railSegments) {
-    balustrade(a, b, plazaHeight(...a), plazaHeight(...b))
-    if (a === fullertonBank[0] && b === fullertonBank[1]) fullertonWalk(a, b, pave, rails)
+  function upperQuay(a: Pt, b: Pt) {
     const last = railRuns.at(-1)
     const end = last?.at(-1)
     if (end && end[0] === a[0] && end[1] === a[1]) last?.push(b)
     else railRuns.push([a, b])
+  }
+  // The waterfront drops a full flight at the circular ends of the steps.
+  // A sloping handrail between map nodes leaves the middle posts in midair.
+  const tread = -STEP_N * STEP_H
+  for (const [a, b] of railSegments) {
+    const lowA = stepZone(...a) > 0, lowB = stepZone(...b) > 0
+    if (!lowA && !lowB) {
+      balustrade(a, b, plazaHeight(...a), plazaHeight(...b))
+      upperQuay(a, b)
+      if (a === fullertonBank[0] && b === fullertonBank[1]) fullertonWalk(a, b, pave, rails)
+      continue
+    }
+    let start = a, end = b
+    if (lowA !== lowB) {
+      const high = lowA ? b : a, low = lowA ? a : b
+      const dx = low[0] - high[0], dz = low[1] - high[1]
+      const at = (t: number): Pt => [high[0] + dx * t, high[1] + dz * t]
+      let lo = 0, hi = 1
+      for (let j = 0; j < 16; j++) {
+        const t = (lo + hi) / 2
+        if (stepZone(...at(t)) > 0) hi = t
+        else lo = t
+      }
+      const seam = at(lo)
+      const trim = at(lo - 1 / Math.hypot(dx, dz))
+      if (lowA) {
+        upperQuay(trim, high)
+        balustrade(seam, high, 0, 0, undefined, true)
+        end = seam
+      } else {
+        upperQuay(high, trim)
+        balustrade(high, seam)
+        start = seam
+      }
+      rails.rod([seam[0], tread, seam[1]], [seam[0], 1.08, seam[1]], 0.09, MB.post)
+    }
+    balustrade(start, end, tread, tread, undefined, !lowA)
+    // A narrow coping supports the post feet along the rasterised waterline.
+    const [[p, q], [r, s]] = pathEdges([start, end], 0.18)
+    const rim = [p, r, s, q]
+    cap(edge.color(MB.treadDark), rim, tread + 0.012)
+    walls(edge.color(MB.riser), rim, waterY - 0.2, () => tread + 0.012)
   }
   for (const path of railRuns) {
     inlay.color(MB.inlay)
@@ -279,7 +319,8 @@ export function groundGeometry() {
       return [FOUNTAIN[0] + r * Math.cos(t), FOUNTAIN[1] + r * Math.sin(t)]
     })
     inlay.color(r === 5.39 ? MB.arcLight : MB.arcDark)
-    paveStripe(arc, r === 5.2 ? 0.16 : 0.08, 0.008)
+    const width = r === 5.2 ? 0.16 : 0.08
+    paveStripe(arc.filter(([x, z]) => sample(nearShore, x, z) > top + width), width, 0.008)
   }
   return {
     base: base.build(), pave: pave.build(), edge: edge.build(), inlay: inlay.build(),

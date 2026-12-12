@@ -4,7 +4,7 @@ import { DEFAULT_DISTRICT, ROOM_DISTRICTS, type RoomDistrict } from '@shared/net
 // The districts of the city (CLAUDE.md Phase 6). Built one at a time —
 // unbuilt districts show as "coming soon" at the portal.
 
-export type DistrictId = RoomDistrict | 'tiongbahru' | 'onenorth' | 'kampongglam'
+export type DistrictId = RoomDistrict | 'onenorth'
 
 export type DistrictInfo = {
   id: DistrictId
@@ -22,9 +22,11 @@ export const DISTRICTS: DistrictInfo[] = [
   { id: 'marinabay', name: 'Marina Bay', title: 'MARINA BAY', zh: '滨海湾', identity: 'Merlion Park · Waterfront', accent: '#478B88', built: true },
   { id: 'tanjongpagar', name: 'Tanjong Pagar', title: 'TANJONG PAGAR', zh: '丹戎巴葛', identity: 'Startup · Design · Founder district', accent: C.FLAME, built: true },
   { id: 'eastcoastpark', name: 'East Coast Park', title: 'EAST COAST PARK', zh: '东海岸公园', identity: 'Marine Cove · Raintree Cove · Seafront', accent: '#387F76', built: true },
-  { id: 'tiongbahru', name: 'Tiong Bahru', title: 'TIONG BAHRU', zh: '中峇鲁', identity: 'Indie · Café · Builder district', accent: '#1F8A70', built: false },
+  { id: 'sentosa', name: 'Sentosa', title: 'SENTOSA', zh: '圣淘沙', identity: 'Palawan Beach · Suspension Bridge', accent: '#00A697', built: true },
+  { id: 'joochiat', name: 'Joo Chiat', title: 'JOO CHIAT', zh: '如切', identity: 'Koon Seng Road · Shophouses', accent: '#CE796D', built: true },
+  { id: 'tiongbahru', name: 'Tiong Bahru', title: 'TIONG BAHRU', zh: '中峇鲁', identity: 'Market · Streamline Moderne', accent: '#1F8A70', built: true },
   { id: 'onenorth', name: 'one-north', title: 'ONE-NORTH', zh: '纬壹', identity: 'Tech · Research district', accent: C.BMTC_BLUE, built: false },
-  { id: 'kampongglam', name: 'Kampong Glam', title: 'KAMPONG GLAM', zh: '甘榜格南', identity: 'Old meets new', accent: C.TERRACOTTA, built: false },
+  { id: 'kampongglam', name: 'Kampong Glam', title: 'KAMPONG GELAM', zh: '甘榜格南', identity: 'Sultan Mosque · Haji Lane', accent: C.TERRACOTTA, built: true },
   { id: 'raffles', name: 'Raffles Place', title: 'RAFFLES PLACE', zh: '莱佛士坊', identity: 'Finance · Enterprise district', accent: '#3E5C8A', built: true },
 ]
 
@@ -39,6 +41,10 @@ export const DISTRICT_PHOTO: Record<RoomDistrict, string> = {
   tanjongpagar: '/ui/tanjongpagar-portal.webp',
   marinabay: '/ui/marinabay-portal.webp',
   eastcoastpark: '/ui/eastcoastpark-portal.webp',
+  kampongglam: '/ui/kampongglam-portal.webp',
+  joochiat: '/ui/joochiat-portal.webp',
+  tiongbahru: '/ui/tiongbahru-portal.webp',
+  sentosa: '/ui/sentosa-portal.webp',
 }
 
 /** The default district (Raffles Place): shared/net/config.ts holds it, so the room server agrees. */
@@ -49,9 +55,15 @@ export const defaultDistrict = () => districtInfo(DEFAULT_DISTRICT)
 export const START_DISTRICT: DistrictId =
   DISTRICTS.find((d) => d.built && typeof window !== 'undefined' && d.id === new URLSearchParams(window.location.search).get('district'))?.id ?? DEFAULT_DISTRICT
 
+// Keep the existing profile spelling and accept the district's Malay name too.
+function byLocation(location: string) {
+  const name = location.trim().toLowerCase()
+  return DISTRICTS.find(d => d.name.toLowerCase() === name || d.title.toLowerCase() === name)
+}
+
 /** Where a person lives in the game. Unknown / legacy locations count as the default district. */
 export function districtOfLocation(location: string): DistrictInfo {
-  return DISTRICTS.find((d) => d.name.toLowerCase() === location.toLowerCase()) ?? defaultDistrict()
+  return byLocation(location) ?? defaultDistrict()
 }
 
 /**
@@ -64,7 +76,7 @@ export const CITY_MARK = '@'
 
 export function placeKind(location: string): PlaceKind {
   if (location.startsWith(CITY_MARK)) return 'city'
-  return DISTRICTS.some((d) => d.name.toLowerCase() === location.toLowerCase()) ? 'district' : 'local'
+  return byLocation(location) ? 'district' : 'local'
 }
 
 /** The place as typed, without the city mark. */

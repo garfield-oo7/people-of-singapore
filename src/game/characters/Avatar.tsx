@@ -7,6 +7,7 @@ import { useAnimations, useGLTF } from '@react-three/drei'
 import { clone as cloneSkinned } from 'three/examples/jsm/utils/SkeletonUtils.js'
 import { mergeGeometries, toCreasedNormals } from 'three/examples/jsm/utils/BufferGeometryUtils.js'
 import { useGame } from '../store'
+import { useGuestPlayer } from '../guestPlayer'
 import { isTouch } from '../device'
 import { ALL_FILES, CLIPS, getCharacter, type CharacterDef, type Rig } from './roster'
 import { lights } from '../materials'
@@ -78,8 +79,8 @@ function glassMaterial() {
   return m
 }
 
-/** One-time per GLB: crease-angle normals, so faceted low-poly reads as painted, chunky forms. */
-function prepareSource(scene: THREE.Object3D) {
+/** Modular characters already have baked creases. The robot also carries morph targets. */
+function prepareRobot(scene: THREE.Object3D) {
   if (scene.userData.prepared) return
   scene.userData.prepared = true
   scene.traverse((o) => {
@@ -308,9 +309,10 @@ export function buildTailoredCharacter(
   sources: Record<Slot, THREE.Object3D>,
   look: TailoredLook,
   shadowSimplifier: Simplifier | null,
+  preset?: CharacterDef,
 ): BuiltAvatar | null {
   try {
-    return assembleTailoredCharacter(sources, look, shadowSimplifier)
+    return assembleTailoredCharacter(sources, look, shadowSimplifier, preset)
   } catch (error) {
     console.warn('Could not assemble tailored avatar', error)
     return null
@@ -321,19 +323,21 @@ function assembleTailoredCharacter(
   sources: Record<Slot, THREE.Object3D>,
   look: TailoredLook,
   shadowSimplifier: Simplifier | null,
+  preset?: CharacterDef,
 ): BuiltAvatar {
-  for (const scene of new Set(Object.values(sources))) prepareSource(scene)
   const root = cloneSkinned(sources.body)
   const body = partMeshes(root, 'body', look.body)[0]
   if (!body) throw new Error(`Missing body mesh for ${look.body}`)
-  const bodyPaint = getCharacter(PART_PAINT[look.body].preset).colors
+  // Several styles share a model. Repainting a shirt must preserve that style's other colours.
+  const palette = (part: PartId) => preset?.file === partFile(part) ? preset.colors : getCharacter(PART_PAINT[part].preset).colors
+  const bodyPaint = palette(look.body)
   const skin = look.skin === 'default'
-    ? bodyPaint.Skin ?? getCharacter(PART_PAINT[look.head].preset).colors.Skin ?? SKIN_COLORS.amber
+    ? bodyPaint.Skin ?? palette(look.head).Skin ?? SKIN_COLORS.amber
     : SKIN_COLORS[look.skin]
   const parts = PART_SLOTS.flatMap((slot) => {
     const part = look[slot]
     const config = PART_PAINT[part]
-    const defaults = getCharacter(config.preset).colors
+    const defaults = palette(part)
     const hair = look.hair
     const clothing = slot === 'head' ? 'default' : look[paintKey[slot]]
     const paint = slot === 'head'
@@ -397,7 +401,7 @@ function characterPlacement(source: THREE.Object3D, root: THREE.Object3D, def: C
 }
 
 export function buildCharacter(source: THREE.Object3D, def: CharacterDef, shadowSimplifier: Simplifier | null = null) {
-  prepareSource(source)
+  if (def.rig === 'robot') prepareRobot(source)
   const root = cloneSkinned(source)
   root.traverse((o) => {
     const m = o as THREE.SkinnedMesh
@@ -474,7 +478,7 @@ export function Avatar({ id, look, ...motion }: AvatarMotion & { id: string; loo
     <ModelBoundary key={files.join('|')} file={files}>
       {appearance.kind === 'preset'
         ? <PresetAvatar key={appearance.character} character={appearance.character} {...motion} />
-        : <TailoredAvatar key={lookKey(appearance)} look={appearance} fallbackId={id} {...motion} />}
+        : <TailoredAvatar key={id + lookKey(appearance)} look={appearance} fallbackId={id} {...motion} />}
     </ModelBoundary>
   )
 }
@@ -498,8 +502,8 @@ function TailoredAvatar({ look: appearance, fallbackId, ...motion }: AvatarMotio
   const feet = useGLTF(modelUrl(partFile(look.feet)))
   const shadowSimplifier = isTouch ? use(loadShadowSimplifier()) : null
   const built = useMemo(
-    () => buildTailoredCharacter({ body: body.scene, head: head.scene, legs: legs.scene, feet: feet.scene }, look, shadowSimplifier),
-    [body, head, legs, feet, look, shadowSimplifier],
+    () => buildTailoredCharacter({ body: body.scene, head: head.scene, legs: legs.scene, feet: feet.scene }, look, shadowSimplifier, getCharacter(fallbackId)),
+    [body, head, legs, feet, look, shadowSimplifier, fallbackId],
   )
   if (!built) {
     return (
@@ -612,13 +616,15 @@ function AnimatedAvatar({ built, animations, rig, state, onStep }: AvatarMotion 
 }
 
 export function startAvatarPreloads() {
+  if (isTouch) void loadShadowSimplifier()
   const preloadModel = (file: string) => useGLTF.preload(modelUrl(file))
   const preloadCast = (district: ReturnType<typeof useGame.getState>['district']) => {
     for (const file of residentModelFiles(district)) preloadModel(file)
   }
   const landing = useGame.getState().district
   const preloadMember = (me: ReturnType<typeof useDirectory.getState>['me']) => {
-    for (const file of avatarModelFiles(profileRowLook(me) ?? lookFromCharacter(me?.character ?? 'invisible'))) preloadModel(file)
+    const appearance = me ? profileRowLook(me) ?? lookFromCharacter(me.character) : useGuestPlayer.getState().look
+    for (const file of avatarModelFiles(appearance ?? lookFromCharacter('invisible'))) preloadModel(file)
   }
   preloadMember(useDirectory.getState().me)
   preloadCast(landing)
@@ -626,7 +632,10 @@ export function startAvatarPreloads() {
     const district = state.travel?.to ?? state.district
     if (district !== (previous.travel?.to ?? previous.district)) preloadCast(district)
     if (state.phase === 'create' && previous.phase !== 'create') {
-      for (const file of ALL_FILES) preloadModel(file)
+      const connection = (navigator as Navigator & { connection?: { saveData?: boolean; effectiveType?: string } }).connection
+      if (!isTouch && !connection?.saveData && !['slow-2g', '2g', '3g'].includes(connection?.effectiveType ?? '')) {
+        for (const file of ALL_FILES) preloadModel(file)
+      }
     }
   })
   const unsubscribeDirectory = useDirectory.subscribe(({ me, real }, previous) => {

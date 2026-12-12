@@ -2,7 +2,8 @@ import { placesOf } from '../places'
 import { createHash } from 'node:crypto'
 import { readFileSync } from 'node:fs'
 import { describe, expect, it, vi } from 'vitest'
-import { Vector3 } from 'three'
+import { Color, Vector3 } from 'three'
+import { MB } from './palette'
 
 vi.mock('@/lib/palette', () => import('../../../lib/palette'))
 vi.mock('@shared/net/config', () => import('../../../../shared/net/config'))
@@ -14,7 +15,7 @@ import { mbTraffic } from './traffic'
 import { MB_OSM } from './osm.generated'
 import { ARRIVE } from '../../travel/trip'
 import { approach, buildWalkGrid, findPath, NAV_CELL, reachable } from '../../nav'
-import { colliders, driveWalks, FOUNTAIN, isWater, jubilee, nearShore, plazaHeight } from './layout'
+import { colliders, driveWalks, FOUNTAIN, isWater, parkSign, jubilee, nearShore, plazaHeight } from './layout'
 import { fullertonFrontages, shopUnits, starbucksBay } from './frontageLayout'
 import { brewerkz, jypsy, jypsyStep, ramp, rampRise, terracePoint, terraceYaw } from './terraceLayout'
 import { resolveCircle } from '../../player/collision'
@@ -28,6 +29,15 @@ const district = getDistrict('marinabay')
 const blocked = (x: number, z: number) => district.colliders.some((b) => b.min[0] <= x && x < b.max[0] && b.min[2] <= z && z < b.max[2])
 
 describe('Merlion Park', () => {
+  it('walks from One Fullerton to the marked Merlion Park entrance facing the sign', () => {
+    active.def = district
+    const park = placesOf('marinabay').find(p => p.name === 'Merlion Park')!
+    expect(Math.hypot(park.x - parkSign[0], park.z - parkSign[1])).toBeLessThan(5)
+    expect(park.arrivalLookAt).toEqual({ x: parkSign[0], z: parkSign[1] })
+    expect(approach('marinabay', park.x, park.z)).toEqual([park.x, park.z])
+    expect(findPath(-52, 183, park.x, park.z)).not.toBeNull()
+  })
+
   it('preserves water classifications across the collider raster and the bridge edges', () => {
     const { minX, minZ, maxX, maxZ } = WALK_RECT.marinabay
     const raster: number[] = []
@@ -65,6 +75,31 @@ describe('Merlion Park', () => {
     expect(createHash('sha256').update(buildWalkGrid(district, lower).cells).digest('hex')).toBe(hash)
   })
 
+  it('keeps the inlay on the plaza and seats the bayside posts on the lowest Merlion tread', async () => {
+    const { groundGeometry } = await import('./Promenade')
+    const meshes = groundGeometry()
+    try {
+      const stripe = meshes.inlay.getAttribute('position')
+      let suspended = 0
+      for (let i = 0; i < stripe.count; i++) {
+        const x = stripe.getX(i), z = stripe.getZ(i)
+        if (plazaHeight(x, z) < stripe.getY(i) - 0.02) suspended++
+      }
+      expect.soft(suspended).toBe(0)
+      const pos = meshes.rails.getAttribute('position'), color = meshes.rails.getAttribute('color')
+      const base = new Color(MB.postBase).getHex()
+      const heights = []
+      for (let i = 0; i < pos.count; i++) {
+        if (pos.getX(i) < 8 || pos.getX(i) > 11 || pos.getZ(i) < -12 || pos.getZ(i) > -3) continue
+        if (new Color().fromBufferAttribute(color, i).getHex() === base) heights.push(pos.getY(i))
+      }
+      expect(heights.length).toBeGreaterThan(0)
+      expect(Math.max(...heights)).toBeLessThanOrEqual(plazaHeight(9.16, -2.82) + 0.1)
+    } finally {
+      Object.values(meshes).forEach(mesh => mesh.dispose())
+    }
+  })
+
   it('preserves all seven promenade meshes and their attribute and index buffers', async () => {
     const { groundGeometry } = await import('./Promenade')
     const meshes = groundGeometry()
@@ -79,7 +114,7 @@ describe('Merlion Park', () => {
       expect(buffers).toHaveLength(25)
       // Vitest runs in Node. Its stock rail normals differ from Chromium's.
       expect(createHash('sha256').update(JSON.stringify(buffers)).digest('hex')).toBe(
-        '68166b81d65b690a71314dc138e3dab30d95c38fa5e65112eb15ab99da31129b',
+        'bc08c46ce26d110cabaa6d0854d138e81b31fe85b6ba4669570fee6a12b8c914',
       )
     } finally {
       Object.values(meshes).forEach(mesh => mesh.dispose())

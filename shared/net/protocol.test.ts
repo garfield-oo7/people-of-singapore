@@ -118,7 +118,7 @@ describe('room names', () => {
   it('round-trips and refuses unknown districts', () => {
     expect(parseRoom(roomName('tanjongpagar', 2))).toEqual({ district: 'tanjongpagar', shard: 2 })
     expect(parseRoom(roomName('raffles', 1))).toEqual({ district: 'raffles', shard: 1 })
-    expect(parseRoom('tiongbahru#1')).toBeNull()
+    expect(parseRoom('onenorth#1')).toBeNull()
     expect(parseRoom('tanjongpagar#0')).toBeNull()
     expect(parseRoom('tanjongpagar')).toBeNull()
   })
@@ -138,4 +138,13 @@ it('relays a stationary underpass pose in the spare flag bit and clears it on th
     if (result?.op !== Op.Snap) throw new Error('expected a room snapshot')
     expect(!!result.entries[0].underpass).toBe(underpass)
   }
+})
+
+it.each([-358, -327.69, -327.68, 327.67, 327.68, 335.9, 411, 426])('keeps East Coast Park x=%s distinct in positions, snapshots and corrections', x => {
+  const pose = { x, z: 73.2, yaw: 0, anim: 0 as const, sit: false }
+  const buf = encodePos(pose)
+  expect(buf.byteLength).toBe(7)
+  expect(decodeClient(buf)).toMatchObject(pose)
+  expect(decodeServer(encodeSnap(0, [{ ...pose, qx: qPos(x), qz: qPos(pose.z), qyaw: 0, slot: 9, gone: false }]))).toMatchObject({ entries: [pose] })
+  expect(decodeServer(encodeCorrect(x, pose.z))).toEqual({ op: Op.Correct, x, z: pose.z })
 })

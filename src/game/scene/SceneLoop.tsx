@@ -11,11 +11,11 @@ import { createQualitySampler } from './qualitySampler'
 
 const IDLE_MS = 1000 / 30
 const SETTLE_MS = 350
+const RECOVER_IDLE_MS = 1000
 
 export function SceneLoop() {
   const get = useThree((s) => s.get)
   const district = useGame((s) => s.district)
-  const flips = useRef(0)
   const epoch = useRef(performance.now())
 
   // Lighting's frame callback has now run. Set the city's light counts before the
@@ -44,6 +44,7 @@ export function SceneLoop() {
     let resetClock = true
     let size = get().size
     let level = useQuality.getState().level
+    let ratio = window.devicePixelRatio
     let dpr = profile(level).dpr
     let raf = 0
     const wake = () => { lastActive = performance.now() }
@@ -59,14 +60,13 @@ export function SceneLoop() {
       if (game.phase === 'intro' || game.travel || hasHeldInput() || game.trackStage === 'fly' || game.trackStage === 'hold' || game.trackStage === 'walk') lastActive = now
       const idle = now - lastActive >= SETTLE_MS && flag('budget') !== 'off'
       frameBudget.fps = idle ? 30 : 1000
-      const watch = playing && !idle && !qualityPinned && !document.hidden
-      if (!watch) sampleQuality(null)
       if (idle && now + 1 < nextIdleFrame) return
       // Keep the deadline aligned through vsync jitter, without trying to catch up after a stall.
       nextIdleFrame = idle ? Math.max(nextIdleFrame + IDLE_MS, now) : now + IDLE_MS
       const state = get()
       const nextLevel = useQuality.getState().level
-      if (size !== state.size || level !== nextLevel) {
+      if (size !== state.size || level !== nextLevel || ratio !== window.devicePixelRatio) {
+        ratio = window.devicePixelRatio
         if (level !== nextLevel) invalidateLights()
         size = state.size
         level = nextLevel
@@ -82,17 +82,7 @@ export function SceneLoop() {
         resetClock = false
       }
       advance(timestamp, false)
-      if (watch && !useQuality.getState().locked) {
-        const sample = sampleQuality(now)
-        if (sample) {
-          const quality = useQuality.getState()
-          quality.setFps(sample.fps)
-          if (sample.direction) {
-            quality.step(sample.direction)
-            if (++flips.current > 2) quality.lock()
-          }
-        }
-      }
+      if (!game.ready) game.setReady()
       const currentFov = 'fov' in camera ? Number(camera.fov) : 0
       if (camera.position.distanceToSquared(pos) > 1e-6 || 1 - Math.abs(camera.quaternion.dot(rot)) > 1e-8 || Math.abs(currentFov - fov) > 0.01) {
         lastActive = now
@@ -100,18 +90,19 @@ export function SceneLoop() {
       pos.copy(camera.position)
       rot.copy(camera.quaternion)
       fov = currentFov
+      if (!qualityPinned && !useQuality.getState().locked) {
+        const sample = sampleQuality(playing && !idle ? now : null, playing && idle && now - lastActive >= RECOVER_IDLE_MS)
+        if (sample) {
+          const quality = useQuality.getState()
+          quality.setFps(sample.fps)
+          if (sample.direction) quality.step(sample.direction)
+        }
+      }
       // Draw the destination under cover before starting the card timer.
       if (game.travel?.stage === 'cover' && game.travel.to === district) game.setTravelStage('card')
     }
 
-    raf = requestAnimationFrame((now) => {
-      const game = useGame.getState()
-      if (game.ready) frame(now)
-      else {
-        game.setReady()
-        raf = requestAnimationFrame(frame)
-      }
-    })
+    raf = requestAnimationFrame(frame)
     return () => {
       frameBudget.fps = 1000
       cancelAnimationFrame(raf)

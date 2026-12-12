@@ -3,7 +3,6 @@
 import * as THREE from 'three'
 import { Suspense, useEffect, useMemo, useRef } from 'react'
 import { useFrame, useThree } from '@react-three/fiber'
-import { Html } from '@react-three/drei'
 import { Avatar, type AvatarState } from '../characters/Avatar'
 import { isTouch } from '../device'
 import { active } from '../districts/active'
@@ -14,12 +13,10 @@ import { footstep } from '../audio/footsteps'
 import { revealed } from '../audio/cues'
 import type { Profile } from './profiles'
 import { activeStatus } from '../status'
-import { StatusBubble } from '../hud/StatusBubble'
 import { Wanderer } from './wander'
 import { constrainUnderpass, rayDistance, resolveCircle } from '../player/collision'
 import { poseOf } from '../net/remotes'
 import { placeAt } from '../sit/occupancy'
-import { useNet } from '../net/useNet'
 
 const SHADOW_DISTANCE_SQ = 12 ** 2
 const PLATE_Y = 2.2
@@ -41,37 +38,12 @@ const BLEND_S = 0.5
 const SNAP_M = 6
 const ease = (t: number) => t * t * (3 - 2 * t)
 
-function Nameplate({ p, plate }: { p: Profile; plate: React.RefObject<HTMLDivElement | null> }) {
-  const status = activeStatus(p.status)
-  const here = useNet((s) => s.live.has(p.id))
-  return (
-    <div ref={plate} className="np" data-lod="off">
-      {p.openToWork && (
-        <div className="np-open">
-          <span className="np-dot" /> OPEN TO WORK
-        </div>
-      )}
-      <div className="np-name">
-        {here && <span className="np-online-dot" aria-label="Online" />}
-        {p.name}
-      </div>
-      <div className="np-role">
-        {p.role}
-        {p.company && p.company !== 'Freelance' && p.company !== 'Solo' ? ` · ${p.company}` : ''}
-      </div>
-      {status && <StatusBubble s={status} />}
-      <div className="np-caret" />
-    </div>
-  )
-}
-
 /**
  * A person in the district: character + nameplate + routine. Offline (and samples) they wander their
  * neighbourhood; a member who is online is wherever they really are (CLAUDE.md Phase 8A).
  */
 export function Person({ p }: { p: Profile }) {
   const root = useRef<THREE.Group>(null!)
-  const plate = useRef<HTMLDivElement>(null)
   const avatar = useRef<AvatarState>({ mode: 'idle', speed: 0, waveUntil: 0, sit: 0, seat: 0 })
   const camera = useThree((s) => s.camera)
   const start = [p.spot.x, p.spot.z]
@@ -110,7 +82,6 @@ export function Person({ p }: { p: Profile }) {
     bodies.set(p.id, st.current.pos)
     return () => {
       bodies.delete(p.id)
-      plates.delete(p.id)
       walkerRef.current?.unclaim()
     }
   }, [p.id])
@@ -220,9 +191,9 @@ export function Person({ p }: { p: Profile }) {
     ring.current.rotation.z = t * 0.6
 
     // --- nameplate LOD + cheap occlusion against the city's colliders -----
-    const el = plate.current
-    if (!el) return
-    const playing = useGame.getState().phase === 'play'
+    const req = plates.get(p.id)
+    if (!req) return
+    const playing = g.phase === 'play'
     tmp.head.set(s.pos.x, s.pos.y + 1.6, s.pos.z)
     const d = camera.position.distanceTo(tmp.head)
     s.occT -= dt
@@ -243,11 +214,12 @@ export function Person({ p }: { p: Profile }) {
     if ((want === 'near' || want === 'mid') && (s.want === 'off' || s.want === 'far')) revealed(p.id, s.pos.x, s.pos.y, s.pos.z)
     s.want = want
     tmp.scr.set(s.pos.x, s.pos.y + PLATE_Y, s.pos.z).project(camera)
-    // hand off to the declutter pass in <People/>
-    const req = plates.get(p.id)
-    const tall = !!activeStatus(p.status)
-    if (req) Object.assign(req, { el, d, want, x: tmp.scr.x, y: tmp.scr.y, behind: tmp.scr.z > 1, tall })
-    else plates.set(p.id, { el, d, want, x: tmp.scr.x, y: tmp.scr.y, behind: tmp.scr.z > 1, shown: 'off', tall })
+    req.d = d
+    req.want = want
+    req.x = tmp.scr.x
+    req.y = tmp.scr.y
+    req.behind = tmp.scr.z > 1 || tmp.scr.z < -1
+    req.tall = !!activeStatus(p.status)
   })
 
   return (
@@ -274,9 +246,6 @@ export function Person({ p }: { p: Profile }) {
           <octahedronGeometry args={[0.26, 0]} />
         </mesh>
       </group>
-      <Html position={[0, PLATE_Y, 0]} center zIndexRange={[20, 0]} wrapperClass="np-wrap">
-        <Nameplate p={p} plate={plate} />
-      </Html>
     </group>
   )
 }

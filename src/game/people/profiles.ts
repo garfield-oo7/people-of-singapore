@@ -4,7 +4,7 @@ import { isLook, type Look } from '../characters/look'
 
 export type { Look } from '../characters/look'
 
-export function profileRowLook(row: { character: string } | null): Look | undefined {
+export function profileRowLook(row: { character: string; look?: unknown } | null): Look | undefined {
   return row && 'look' in row && isLook(row.look) ? row.look : undefined
 }
 // SAMPLE PROFILES — fictional people and companies, for prototyping only.

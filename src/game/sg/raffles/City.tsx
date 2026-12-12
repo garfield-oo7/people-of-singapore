@@ -9,7 +9,7 @@ import type { OsmBuilding, Pt } from '../osm'
 import { SG } from '../palette'
 import { RAFFLES_OSM } from './osm.generated'
 import { buildings, foot, lobbyOutline, pavilionIds, porticoColumns } from './layout'
-import { streetLamps } from './streets'
+import { kerbRuns, pavingY, streetLamps } from './streets'
 import { southernSkyline } from './southernSkyline'
 import { R } from './palette'
 import { addQuayPaving, addFrontage, addStreets, arcadeFront, chuliaPiers, marketArcadeFins, ofcCanopy, ofcGreenWall } from './streetMesh'
@@ -437,9 +437,10 @@ function makeCity() {
   for (const a of areas) if (a.kind !== 'water') terrain.cap(a.poly, 0.015, new THREE.Color(R.LAWN))
   for (const r of roads) {
     const pedestrian = foot(r.kind),
-      y = pedestrian ? 0.055 : 0.045
+      y = pedestrian ? pavingY.path : pavingY.asphalt
     const c = new THREE.Color(pedestrian ? R.FOOTPATH : R.ROAD)
     for (let i = 1; i < r.pts.length; i++) {
+      if (!pedestrian && kerbRuns.some((run) => run.road === r && run.i === i - 1)) continue
       const [x, z] = r.pts[i - 1],
         [ex, ez] = r.pts[i],
         length = Math.hypot(ex - x, ez - z)

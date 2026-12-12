@@ -5,6 +5,10 @@ import { getDistrict } from '../districts/active'
 import type { DistrictId } from '../districts/registry'
 import type { OsmArea, OsmDistrict, Pt } from '../sg/osm'
 import { coastMap } from '../sg/eastcoastpark/layout'
+import { deckLength, halfDeck, island, paths, shore, towers } from '../sg/sentosa/layout'
+import * as kampongglam from '../sg/kampongglam/layout'
+import * as joochiat from '../sg/joochiat/layout'
+import * as tiongbahru from '../sg/tiongbahru/layout'
 import { placesOf } from '../sg/places'
 import { MB_OSM } from '../sg/marinabay/osm.generated'
 import { marinaAreas } from '../sg/marinabay/mappedAreas'
@@ -25,7 +29,8 @@ export type MapGeom = {
   reach: Box
   buildings: { poly: Pt[]; holes: Pt[][]; walk: boolean }[]
   roads: { pts: Pt[]; width: number; foot: boolean }[]
-  areas: OsmArea[]
+  areas: (Pick<OsmArea, 'kind' | 'poly'> & { holes?: Pt[][] })[]
+  deck?: Box
   trees: Pt[]
   portal: { x: number; z: number }
 }
@@ -65,6 +70,29 @@ export function geomOf(id: DistrictId): MapGeom {
     areas: (osm?.areas ?? []).filter((a) => touches(a.poly, reach)),
     trees: [...(osm?.trees ?? []).map((t): Pt => [t.x, t.z]), ...def.trees.map((t): Pt => [t.x, t.z])].filter(([x, z]) => touches([[x, z]], reach)),
     portal: { x: def.portal.x, z: def.portal.z },
+  }
+  const neighbourhoods = { kampongglam, joochiat, tiongbahru }
+  if (id === 'kampongglam' || id === 'joochiat' || id === 'tiongbahru') {
+    const layout = neighbourhoods[id]
+    g.rotation = layout.rotation
+    g.roads = layout.paths
+    if (id === 'joochiat') g.areas.push({ kind: 'park', poly: joochiat.park })
+    g.buildings = layout.buildings.map(({ poly }) => ({ poly, holes: [], walk: inWalk(def.id, ...centroid(poly)) }))
+  }
+  if (id === 'sentosa') {
+    // +Z follows the bridge towards the southwest. Use the same coast and towers as the scene.
+    g.rotation = Math.atan2(0.720, 0.694)
+    g.roads = paths.map(({ pts, width }) => ({ pts, width, foot: true }))
+    g.areas.push({
+      kind: 'water',
+      poly: [[reach.x0, shore[0][1]], ...shore, [reach.x1, shore.at(-1)![1]], [reach.x1, reach.z1], [reach.x0, reach.z1]],
+      holes: [island],
+    })
+    g.deck = { x0: -halfDeck, x1: halfDeck, z0: 0, z1: deckLength }
+    for (const { x, z, width } of towers) {
+      const r = width / 2
+      g.buildings.push({ poly: [[x - r, z - r], [x + r, z - r], [x + r, z + r], [x - r, z + r]], holes: [], walk: true })
+    }
   }
   if (id === 'raffles')
     for (const b of quaySolids) {

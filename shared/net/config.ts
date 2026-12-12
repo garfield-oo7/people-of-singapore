@@ -4,7 +4,7 @@
 import { inRaffles } from './boatQuay'
 
 /** Districts that have rooms (the built ones, src/game/districts/registry.ts). */
-export const ROOM_DISTRICTS = ['tanjongpagar', 'raffles', 'marinabay', 'eastcoastpark'] as const
+export const ROOM_DISTRICTS = ['tanjongpagar', 'raffles', 'marinabay', 'eastcoastpark', 'sentosa', 'kampongglam', 'joochiat', 'tiongbahru'] as const
 export type RoomDistrict = (typeof ROOM_DISTRICTS)[number]
 
 /**
@@ -28,7 +28,7 @@ export const ROOM_CAP = 150
 export const ROOM_HARD_CAP = 160
 
 /** Legacy square half-sizes, in metres. */
-export const BOUNDS: Record<RoomDistrict, number> = { tanjongpagar: 56, raffles: 46, marinabay: 46, eastcoastpark: 426 }
+export const BOUNDS: Record<RoomDistrict, number> = { tanjongpagar: 56, raffles: 46, marinabay: 46, eastcoastpark: 426, sentosa: 125, kampongglam: 151, joochiat: 98, tiongbahru: 117 }
 
 /** Walking and network limits in the district's local frame, in metres. */
 export type WalkRect = { readonly minX: number; readonly maxX: number; readonly minZ: number; readonly maxZ: number }
@@ -37,6 +37,10 @@ export const WALK_RECT: Record<RoomDistrict, WalkRect> = {
   tanjongpagar: { minX: -96, maxX: 90, minZ: -152, maxZ: 144 },
   raffles: { minX: -172, maxX: 35, minZ: -207, maxZ: 80 },
   eastcoastpark: { minX: -358, maxX: 426, minZ: -57, maxZ: 136 },
+  kampongglam: { minX: -112, maxX: 32, minZ: -8, maxZ: 151 },
+  joochiat: { minX: -76, maxX: 76, minZ: -98, maxZ: 98 },
+  tiongbahru: { minX: -117, maxX: 117, minZ: -110, maxZ: 110 },
+  sentosa: { minX: -103, maxX: 103, minZ: -55, maxZ: 125 },
 }
 
 /** True when (x, z) lies inside the district's walkable window, grown by `pad` m on every side. */

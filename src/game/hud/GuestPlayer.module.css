@@ -1,0 +1,86 @@
+.joinOptions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
+  margin-top: 12px;
+}
+
+.joinOptions button {
+  flex: 1 1 122px;
+  padding-inline: 8px;
+  min-height: 46px;
+}
+
+dialog.creator {
+  width: 100%;
+  height: 100%;
+  max-width: none;
+  max-height: none;
+  padding: 0;
+  background: transparent;
+  border: 0;
+}
+
+.creator::backdrop {
+  background: transparent;
+}
+
+.creator :is(button, summary):focus-visible {
+  outline: 3px solid var(--saffron);
+  outline-offset: 3px;
+}
+
+.colours {
+  margin-top: 18px;
+}
+
+.colours summary {
+  font-weight: 800;
+  letter-spacing: .08em;
+  color: var(--saffron);
+  cursor: var(--cur-link);
+  padding-block: 6px;
+}
+
+.palette {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-top: 10px;
+}
+
+.palette strong {
+  width: 100%;
+  font-size: 14px;
+  letter-spacing: .08em;
+}
+
+.palette button {
+  background: var(--ink-soft);
+  color: var(--cream);
+  width: 36px;
+  height: 36px;
+  border: 2px solid rgba(255, 255, 255, .32);
+  border-radius: 50%;
+  cursor: var(--cur-link);
+}
+
+.palette [aria-pressed=true] {
+  box-shadow: inset 0 0 0 2px var(--ink);
+  border-color: var(--saffron);
+}
+
+.creator :global(.cr-nav) {
+  position: sticky;
+  bottom: -2px;
+  background: var(--ink);
+  box-shadow: 0 6px 0 6px var(--ink);
+  padding-block: 8px;
+}
+
+@media (max-width: 480px) {
+  .creator :global(.cr-next) {
+    font-size: 18px;
+    padding-inline: 18px;
+  }
+}

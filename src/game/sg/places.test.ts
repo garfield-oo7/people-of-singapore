@@ -33,6 +33,11 @@ describe('whole district on portrait maps', () => {
     ['marinabay', 362, 698, 'ArtScience Museum'],
     ['eastcoastpark', 332, 698, 'Siglap Park Connector'],
     ['eastcoastpark', 292, 410, 'Siglap Park Connector'],
+    ['kampongglam', 332, 698, 'Sultan Mosque'],
+    ['joochiat', 332, 698, 'Koon Seng Road'],
+    ['tiongbahru', 332, 698, 'Tiong Bahru Market'],
+    ['sentosa', 332, 698, 'Palawan Beach'],
+    ['sentosa', 292, 410, 'Palawan Viewing Towers'],
   ] as const)('shows PORTAL and the landmark in %s at %i × %i', (district, w, h, landmark) => {
     const { walk, portal, reach } = geomOf(district)
     const pins = pinsOf(placesOf(district), portal, walk, () => false, reach)

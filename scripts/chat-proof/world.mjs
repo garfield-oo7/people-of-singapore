@@ -19,13 +19,13 @@ export const STEP_MS = 60_000
 /** a page entering the city; CHAT_PROOF_LOAD_MS raises it on a loaded machine */
 export const LOAD_MS = Number(process.env.CHAT_PROOF_LOAD_MS) || 240_000
 
-/** <base-url> <out-dir> [--chrome PATH] from the command line. */
+/** <base-url> <out-dir> [--chrome PATH] [--gpu] from the command line. */
 export function args(script) {
   const argv = process.argv.slice(2)
   const chrome = argv.includes('--chrome') ? argv[argv.indexOf('--chrome') + 1] : null
   const [base, outArg] = argv.filter((a, i) => !a.startsWith('--') && argv[i - 1] !== '--chrome')
   if (!base || !outArg) {
-    console.error(`usage: node ${script} <base-url> <out-dir> [--chrome PATH]`)
+    console.error(`usage: node ${script} <base-url> <out-dir> [--chrome PATH] [--gpu]`)
     process.exit(2)
   }
   const out = resolve(outArg)
@@ -397,7 +397,8 @@ const chrome = chromePath(chromeArg)
 const browser = await chromium.launch({
   headless: true,
   ...(chrome ? { executablePath: chrome } : {}),
-  args: ['--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist'],
+  args: process.argv.includes('--gpu') ? ['--enable-gpu', '--use-angle=gl', '--ignore-gpu-blocklist']
+    : ['--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist'],
 })
 
 function finish(name, extra = {}) {

@@ -53,7 +53,7 @@ function walkOut(d: DistrictDef, x: number, z: number): [number, number][] {
   return out
 }
 
-describe.each(['tanjongpagar', 'raffles', 'marinabay'] as DistrictId[])('%s', (id) => {
+describe.each(['tanjongpagar', 'raffles', 'marinabay', 'sentosa', 'kampongglam', 'joochiat', 'tiongbahru'] as DistrictId[])('%s', (id) => {
   const d = getDistrict(id)
   const r = walkRectOf(d)
   const inside = (x: number, z: number) => x > r.minX + 0.5 && x < r.maxX - 0.5 && z > r.minZ + 0.5 && z < r.maxZ - 0.5
@@ -167,10 +167,9 @@ it('connects the complete Raffles walkable floor to spawn and reaches each stree
   expect(Object.keys(d.spots)).toHaveLength(12)
 })
 
-// The Arcade, OFC and Sands detail is visual. Any change to these grids means a building edit moved walkable ground.
-// Raffles changed once on purpose: OFC's plaza canopy is overhead, which opened 9 cells of covered plaza at the walk edge.
+// Includes the open OFC plaza and the kerbside positions of the Market Street lamps and trees.
 it.each([
-  ['raffles', 'abd305103eae91baa7d4835893e75dc70aaa64e119b6c19b29fd69414bbc8676'],
+  ['raffles', 'cd0c1b2882f53ec0c354a352d72515dfcba19c7e4f13f595cb2d64dd4eb4b641'],
   ['tanjongpagar', '7a2aecf0c1193345016d2f4502129d60eaf94fc2329c25ec0022f2fb279cf3f4'],
 ] as const)('keeps the %s walking grid', async (id, hash) => {
   const { createHash } = await import('node:crypto')

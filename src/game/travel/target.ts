@@ -39,4 +39,4 @@ export type MapPlace = {
 export type TravelTarget =
   | { kind: 'person'; id: string }
   | { kind: 'place'; place: MapPlace }
-  | { kind: 'portal' }
+  | { kind: 'portal'; to?: DistrictId }

@@ -8,6 +8,7 @@ import { isTouch } from '../device'
 import { player } from '../people/bodies'
 import { useGame } from '../store'
 import { applySurfaceKind, surfaceKind } from '../materials'
+import { retireMerged } from './retireMerged'
 import { intersectsMeshBox } from './culling'
 
 /**
@@ -146,35 +147,11 @@ export function StaticMerge({ children, chunkSize = CHUNK, chunkOffset = 0, cast
       out.push(mesh)
     }
 
-    // Retire the originals. Any branch made ONLY of merged pieces is hidden and dropped
-    // from per-frame matrix updates as a whole — otherwise three.js still walks ~13k
-    // hidden nodes every frame. Branches holding live things (people, effects) stay.
-    const merged = new Set<THREE.Object3D>(sources)
-    const done = (o: THREE.Object3D): boolean => {
-      if (merged.has(o)) return true
-      if ((o as THREE.Mesh).isMesh || o.children.length === 0) return false
-      let all = true
-      for (const c of o.children) if (!done(c)) all = false // visit every child (fills `merged`)
-      if (all) merged.add(o)
-      return all
-    }
-    done(root)
-    const retired: THREE.Object3D[] = []
-    root.traverse((o) => {
-      if (o !== root && merged.has(o) && (o.parent === root || !merged.has(o.parent!))) retired.push(o)
-    })
-    for (const o of retired) {
-      o.visible = false
-      o.matrixWorldAutoUpdate = false
-    }
-    for (const s of sources) s.matrixAutoUpdate = false
+    const restore = retireMerged(root, sources)
     setMerged(out)
     return () => {
       shadowChunks.current = []
-      for (const o of retired) {
-        o.visible = true
-        o.matrixWorldAutoUpdate = true
-      }
+      restore()
       out.forEach((m) => m.geometry.dispose())
     }
   }, [chunkSize, chunkOffset, castShadow, boxCulling])

@@ -206,28 +206,20 @@ export function scriptFonts() {
   return '"SG Sign SC", "SG Sign KR", "SG Sign Tamil", sans-serif'
 }
 
-/**
- * Suspends until the sign fonts are loaded, so canvas text never falls back. The script fonts arrive in
- * unicode-range slices, so this loads the slices for every glyph a sign draws (SIGN_GLYPHS).
- */
-export function useFontsReady() {
-  if (fontsReady) return
-  fontPromise ??= Promise.all([
+// Canvas signs are painted once. A missing local fallback must not release still-loading script faces.
+export function preloadSignFonts() {
+  return fontPromise ??= Promise.allSettled([
     document.fonts.load(`italic 800 64px ${fontVar('--font-display')}`, 'ABC'),
     document.fonts.load(`600 64px ${fontVar('--font-body')}`, 'ABC'),
     document.fonts.load('700 64px "SG Sign SC"', SIGN_GLYPHS.zh),
     document.fonts.load('600 64px "SG Sign SC"', SIGN_GLYPHS.zh),
     document.fonts.load('700 64px "SG Sign KR"', SIGN_GLYPHS.ko),
     document.fonts.load('700 64px "SG Sign Tamil"', SIGN_GLYPHS.ta),
-  ]).then(
-    () => {
-      fontsReady = true
-    },
-    () => {
-      fontsReady = true
-    },
-  )
-  throw fontPromise
+  ]).then(() => { fontsReady = true })
+}
+
+export function useFontsReady() {
+  if (!fontsReady) throw preloadSignFonts()
 }
 
 export function signTexture(spec: SignSpec, w: number, h: number) {

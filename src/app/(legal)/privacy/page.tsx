@@ -36,6 +36,10 @@ export default function Privacy() {
           is public: anyone in the city can see it, guests included. Before that, only you and the reviewers can.
         </li>
         <li>
+          <b>What I believe.</b> If you save a personal statement in your member settings, only you can see it in the game.
+          A local guest’s statement stays in this browser and can be seen by anyone using it.
+        </li>
+        <li>
           <b>Your application:</b> your answer to why you want to join and, if you give it, a WhatsApp number. Only reviewers
           see these. They’re never shown in the city.
         </li>
@@ -43,9 +47,15 @@ export default function Privacy() {
 
       <h2>Connecting and chatting</h2>
       <p>
-        Connect requests, the notes on them and chat messages are stored so that the two people involved can read them. Nobody
+        Connect requests, the notes on them and private chat messages are stored so that the two people involved can read them. Nobody
         else sees them, with one exception: if you report someone, the request and the latest messages are copied for the
         reviewers who look at the report. Blocks are stored so the person you blocked can’t reach you.
+      </p>
+      <p>
+        Nearby is a separate, live conversation. Other members who join within 14 metres in the same room can see your name
+        and messages. Only players who choose to listen receive voice. Starting your mic shares audio with those listeners
+        until you mute, leave or switch away. The room relays Nearby messages and audio without saving a history. Other
+        participants may still record what they receive.
       </p>
       <p>
         Read receipts (when your app received a message and when you saw it) and typing indicators are shared with the person

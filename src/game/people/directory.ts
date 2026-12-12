@@ -1,6 +1,6 @@
 import { create } from 'zustand'
 import { supabase, type ProfileRow } from '@/lib/supabase'
-import { PEOPLE as SAMPLES, type Profile } from './profiles'
+import { PEOPLE as SAMPLES, profileRowLook, type Profile } from './profiles'
 import type { Status } from '../status'
 import { getDistrict } from '../districts/active'
 import { sceneDistrict } from '../districts/registry'
@@ -37,6 +37,7 @@ export function rowToProfile(r: ProfileRow, slot: [number, number, number]): Pro
     skills: r.skills ?? [],
     links: { portfolio: r.portfolio ?? undefined, linkedin: r.linkedin ?? undefined, x: r.x ?? undefined },
     character: r.character,
+    look: profileRowLook(r),
     spot: { x: slot[0], z: slot[1], face: slot[2] },
     status: rowStatus(r),
   }

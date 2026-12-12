@@ -9,13 +9,27 @@ Built on People of City ([github.com/peopleofcity/peopleofcity](https://github.c
 You need Node.js 22 or newer.
 
 ```bash
-npm install
+npm ci
+npm ci --prefix realtime
 npm run dev
 ```
 
-Open **http://localhost:3000** and press **Enter**. With no configuration, you walk Raffles Place (the default district) as a guest with sample residents, and a portal takes you to Tanjong Pagar. Add `?district=tanjongpagar` to start there. The clock runs on Singapore time (SGT, UTC+8). Add `?time=20:30` to the URL to see the city at night.
+Open **http://localhost:3000** and press **Enter**. Without Supabase, you can explore all eight districts and meet sample residents downtown. Press **T** for travel, **M** for the map or **F** to find someone. On a phone, drag on the left to walk and on the right to look around. Tap **Travel** to change districts immediately or choose a district on the map to walk to the portal first.
 
-For accounts and the social layer, set up Supabase as [Getting started](#getting-started) describes. The schema is `supabase/schema.sql`.
+Raffles Place is the default. To start elsewhere, use `?district=tanjongpagar`, `?district=marinabay`, `?district=eastcoastpark`, `?district=sentosa`, `?district=kampongglam`, `?district=joochiat` or `?district=tiongbahru`. The clock runs on Singapore time. Add `&time=20:30` to a district link for a night walk.
+
+For a short walk, [start at Palawan Beach](http://localhost:3000/?district=sentosa&time=15:00) and follow the bridge to the two lookout towers. The map also marks the southern tip of the islet. The tower interiors are closed.
+
+Walk from [Bussorah Street to Haji Lane](http://localhost:3000/?district=kampongglam), follow the terraces on [Koon Seng Road](http://localhost:3000/?district=joochiat) or find the courtyard in [Tiong Bahru Market](http://localhost:3000/?district=tiongbahru). **M** opens each neighbourhood’s map.
+
+### Players and chat
+
+* Without Supabase credentials, press **V** or use **Pause → Create Player**. Your look, colours, display name and optional “What I believe” statement stay in this browser. Anyone using the same browser profile can see them.
+* On localhost, open two tabs at the same origin and enter the same district. Press **Y** or tap **Nearby** in both. Guest chat uses the browser’s local channels. Each tab has its own identity. Edit one name after both tabs load to tell them apart.
+* Nearby text reaches other participants within 14 metres in the same district room and on the same level. **Listen** plays nearby voices. **Start mic** requests permission to share your voice. **Mute** on a person hides their messages and silences their audio during this session. **Leave** ends chat. Minimise leaves audio active with a visible stop control. Backgrounding stops audio, and travel leaves the conversation.
+* With accounts enabled, approved players in a live room can join Nearby. Members can change colours and save a private statement via **Profile → Edit**. Matched members can open their private messages through **Connections** with **C**. Nearby has no stored history.
+
+For accounts, set up Supabase as [Getting started](#getting-started) describes. Use `supabase/schema.sql` for a new project. For upgrades, apply both 20261212 migrations, deploy the updated realtime worker, then release the web app with `NEXT_PUBLIC_REALTIME_URL` set. Use HTTPS for microphone access off localhost. See the [local verification and hosting notes](docs/perf/2026-12-12-neighbourhoods.md).
 
 ## Checks
 
@@ -31,6 +45,20 @@ scripts/check-city.sh
 
 `scripts/check-city.sh` fails when Bengaluru identity from upstream is left in `src`, `shared`, `realtime` or `supabase`. The lines that stay on purpose are listed in `scripts/check-city.allow`.
 
+### Measure play on localhost
+
+The [eight-district check](docs/perf/2026-12-12-neighbourhoods.md) covers the new areas and social features. The [Sentosa check](docs/perf/2026-12-12-sentosa.md) records the earlier avatar and bridge measurements.
+
+Run `npm run build && npm start`. In another terminal, point `CHROME_PATH` at a hardware-accelerated Chromium executable if the Playwright browser is unavailable.
+
+```bash
+node scripts/perf/play.mjs 'http://127.0.0.1:3000/?district=raffles&time=15:00' 5k
+node scripts/perf/play.mjs 'http://127.0.0.1:3000/?district=raffles&time=15:00' phone
+WALK_SECONDS=42 node scripts/perf/play.mjs 'http://127.0.0.1:3000/?district=raffles&time=15:00' 5k
+```
+
+Each run records time to Enter, movement, canvas sizes and frames drawn over a walk of 12 seconds by default. `fullFps` covers the walk and `fps` covers the final five seconds. The phone profile uses touch input, 4× CPU throttling, 1.6 Mbps downloads and 150 ms latency. Use `slow-phone` for 400 kbps downloads and 400 ms latency. Both profiles use the host GPU. `retina` models a 5K display at 2× scale. `5k` uses 5120 × 2880 CSS pixels. Adaptive quality scales the 3D world independently of the HUD. Use `?q=high` for full-size desktop captures.
+
 To screenshot the city at noon and at night and print its renderer stats, start the site, then run:
 
 ```bash
@@ -44,12 +72,16 @@ It saves `title-1200.png`, `city-1200.png`, `title-2030.png` and `city-2030.png`
 | District | Chinese | Status |
 |---|---|---|
 | Tanjong Pagar | 丹戎巴葛 | Built |
-| Tiong Bahru | 中峇鲁 | Coming soon |
+| Marina Bay | 滨海湾 | Built |
+| East Coast Park | 东海岸公园 | Built, Area C |
+| Sentosa | 圣淘沙 | Built, Palawan Beach and the islet |
+| Joo Chiat | 如切 | Built, Koon Seng Road and park |
+| Tiong Bahru | 中峇鲁 | Built, market and Seng Poh estate |
 | one-north | 纬壹 | Coming soon |
-| Kampong Glam | 甘榜格南 | Coming soon |
+| Kampong Gelam | 甘榜格南 | Built, Sultan Mosque forecourt and Haji Lane |
 | Raffles Place | 莱佛士坊 | Built |
 
-The districts are listed in `src/game/districts/registry.ts`. Both built districts are generated from OpenStreetMap data (© OpenStreetMap contributors, ODbL) by `scripts/osm/build.ts`.
+The district list lives in `src/game/districts/registry.ts`. The three downtown areas use OpenStreetMap snapshots processed by `scripts/osm/build.ts`. The remaining districts use separate layouts under `src/game/sg`. Map data © OpenStreetMap contributors, ODbL.
 
 ---
 

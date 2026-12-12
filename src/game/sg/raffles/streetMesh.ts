@@ -1,7 +1,7 @@
 import { concourseSections, piers, planters, pierRadius } from '../../../../shared/net/boatQuay'
 import * as THREE from 'three'
 import type { OsmBuilding, Pt } from '../osm'
-import { frontage, kerbPoint, kerbRuns, nearWindow, roadOffset, streetLamps, streetSignals, streetTrees } from './streets'
+import { type KerbRun, frontage, kerbPoint, kerbRuns, nearWindow, pavingY, roadOffset, streetLamps, streetSignals, streetTrees } from './streets'
 import { RAFFLES_OSM } from './osm.generated'
 import { R } from './palette'
 import { arcadeEntrance, chuliaPodium, isArcadeFront, ofcPlaza, westPodium } from './overrides'
@@ -136,26 +136,64 @@ function post(batch: Batch, x: number, z: number, r: number, lo: number, hi: num
   }
 }
 
+// Look out from a junction along each arm. Its first neighbour on this side
+// shares the corner, even where the road changes name or a third arm joins.
+function streetCorner(run: KerbRun, end: boolean, side: number) {
+  const x = end ? run.bx : run.ax, z = end ? run.bz : run.az
+  const ux = end ? -run.ux : run.ux, uz = end ? -run.uz : run.uz
+  let angle = Infinity, neighbour: KerbRun | undefined
+  for (const other of kerbRuns) {
+    if (other === run) continue
+    const direction = other.ax === x && other.az === z ? 1 : other.bx === x && other.bz === z ? -1 : 0
+    if (!direction) continue
+    const vx = direction * other.ux, vz = direction * other.uz
+    const turn = Math.atan2(side * (uz * vx - ux * vz), ux * vx + uz * vz)
+    const a = turn < 0 ? turn + Math.PI * 2 : turn
+    if (a < angle) {
+      angle = a
+      neighbour = other
+    }
+  }
+  // At bends share a mitre and taper the narrower approach. A side
+  // street instead meets the through road where their edge lines cross.
+  const sin = Math.sin(angle), cos = Math.cos(angle)
+  const bend = cos < -0.5
+  const radius = neighbour?.r ?? run.r
+  const r = bend ? Math.max(run.r, radius) : run.r
+  // On short spurs like Bonham, stop the outer paving before it folds
+  // over the next kerb. Both arms use the same limit at the corner.
+  const limit = neighbour && !bend && sin > 0
+    ? Math.min(run.length * sin - radius - r * cos, neighbour.length * sin - r - radius * cos) / (1 + cos)
+    : Infinity
+  const corner = (offset: number): Pt => {
+    const inset = Math.min(offset, limit)
+    const d = r + inset
+    const t = !neighbour ? 0 : bend ? d / Math.tan(angle / 2) : (radius + inset + d * cos) / sin
+    return [x + t * ux + side * d * uz, z + t * uz - side * d * ux]
+  }
+  return { corner, taper: r > run.r }
+}
+
 export function addStreets(batch: Batch) {
+  const asphalt = color(R.ROAD)
   for (const run of kerbRuns) {
-    const steps = Math.ceil(run.length / 2)
-    for (let j = 0; j < steps; j++) {
-      const a = (j * run.length) / steps,
-        b = ((j + 1) * run.length) / steps
-      for (const side of [-1, 1]) {
-        const [x, z] = kerbPoint(run, (a + b) / 2, side * (run.r + 0.3))
-        if (!nearWindow(x, z, 3) || kerbRuns.some((other) => other.name !== run.name && roadOffset(other, x, z) < 0.3)) continue
-        const strip = (inner: number, outer: number, y: number, col: THREE.Color) =>
-          batch.cap(
-            [kerbPoint(run, a, side * inner), kerbPoint(run, b, side * inner), kerbPoint(run, b, side * outer), kerbPoint(run, a, side * outer)],
-            y,
-            col,
-          )
-        strip(run.r, run.r + 2.25, 0.132, pavement)
-        strip(run.r, run.r + 0.18, 0.14, asphaltEdge)
-        strip(run.r - 0.26, run.r - 0.17, 0.065, yellow)
-        strip(run.r - 0.45, run.r - 0.36, 0.065, yellow)
+    for (const side of [-1, 1]) {
+      const start = streetCorner(run, false, side), end = streetCorner(run, true, -side)
+      const edge = (offset: number): Pt[] => {
+        const points = [start.corner(offset)]
+        const taper = Math.min(6, run.length / 2)
+        if (start.taper) points.push(kerbPoint(run, taper, side * (run.r + offset)))
+        if (end.taper) points.push(kerbPoint(run, run.length - taper, side * (run.r + offset)))
+        points.push(end.corner(offset))
+        return points
       }
+      const strip = (inner: number, outer: number, y: number, col: THREE.Color) =>
+        batch.cap([...edge(inner), ...edge(outer).reverse()], y, col)
+      batch.cap([[run.ax, run.az], [run.bx, run.bz], ...edge(0).reverse()], pavingY.asphalt, asphalt)
+      strip(0, 2.25, 0.132, pavement)
+      strip(0, 0.18, 0.14, asphaltEdge)
+      strip(-0.26, -0.17, pavingY.stripe, yellow)
+      strip(-0.45, -0.36, pavingY.stripe, yellow)
     }
   }
   for (const [x, z, dx, dz] of [
@@ -275,15 +313,15 @@ export function addStreets(batch: Batch) {
     batch.skin = 0
   }
   // Planted strips extend between trees along both Market Street kerbs and
-  // the narrow median on Malacca Street. Leave gaps at junctions.
+  // the two sides of Malacca Street. Leave gaps at junctions.
   for (const [ax, az, bx, bz] of [
     [-134, -65, -136, 40],
-    [-119, -69, -122, 35],
-    [-111, 61, -80, 64],
+    [-115.7, -69, -123.3, 35],
+    [-111, 61.5, -80, 64.5],
     [-78, 64, -35, 69],
-    [-91, 54.7, -65, 56.9],
-    [-54, 57.8, -36, 59.3],
-    [-95, -88, -27, -81],
+    [-91, 50.4, -65, 52.6],
+    [-54, 53.6, -36, 55.1],
+    [-95, -89.4, -27, -80.7],
   ]) {
     const runX = bx - ax, runZ = bz - az
     const length = Math.hypot(runX, runZ)
@@ -311,7 +349,7 @@ export function addStreets(batch: Batch) {
   for (const [i, [x, z]] of streetTrees.entries()) {
     post(batch, x, z, 0.18, 0.1, 5.9, asphaltEdge)
     // Low shrubs in the planted strips below the canopy (Market and Malacca frames).
-    const alongMarket = x < -115
+    const alongMarket = x < -115 && z > -90
     for (let j = -3; j <= 3; j++) {
       const variation = Math.sin(i * 11 + j * 3) * 0.19
       const cx = x + (alongMarket ? variation : j * 0.7),
@@ -552,10 +590,18 @@ export function marketArcadeFins(batch: Batch, ring: readonly Pt[]) {
 // on stone piers (July 2023 frame 1877791497).
 export function addQuayPaving(batch: Batch) {
   batch.skin = 11
+  const chulia = kerbRuns.filter(run => run.name === 'Chulia Street')
   for (let i = 1; i < concourseSections.length; i++) {
     const a = concourseSections[i - 1],
       b = concourseSections[i]
-    const point = (row: typeof a, k: number) => [row.left + ((row.right - row.left) * k) / 6, row.y, row.z]
+    const point = (row: typeof a, k: number) => {
+      const x = row.left + ((row.right - row.left) * k) / 6
+      if (row !== concourseSections[0]) return [x, row.y, row.z]
+      // Meet the angled north kerb under the raised sidewalk.
+      const run = chulia.find(r => x >= Math.min(r.ax, r.bx) && x <= Math.max(r.ax, r.bx))!
+      const center = run.az + (x - run.ax) * run.uz / run.ux
+      return [x, row.y, Math.min(row.z, center - (run.r + 0.4) / Math.abs(run.ux))]
+    }
     for (let k = 0; k < 6; k++)
       panel(batch, point(a, k), point(a, k + 1), point(b, k + 1), point(b, k), k % 3 === 0 ? pavement : color(R.FOOTPATH))
     for (const k of [0, 6]) {

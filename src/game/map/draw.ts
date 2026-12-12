@@ -4,7 +4,7 @@
 // so the big map stays sharp at every zoom and the minimap can turn.
 import { quayOutline } from '../../../shared/net/boatQuay'
 import { getDistrict } from '../districts/active'
-import { insidePoly } from '../sg/field'
+import { insidePoly, ringArea } from '../sg/field'
 import type { Pt } from '../sg/osm'
 import type { MapGeom } from './data'
 import { MAP } from './palette'
@@ -55,6 +55,8 @@ function build(g: MapGeom): Layers {
   for (const a of g.areas) {
     if (a.kind === 'water') {
       ring(water, a.poly)
+      // The nonzero fill rule needs opposite winding for islands.
+      for (const hole of a.holes ?? []) ring(water, ringArea(hole) * ringArea(a.poly) > 0 ? hole.slice().reverse() : hole)
       // a few ripple marks, the same every time
       let seed = 7
       const rnd = () => (seed = (seed * 16807) % 2147483647) / 2147483647
@@ -66,7 +68,7 @@ function build(g: MapGeom): Layers {
         const x = x0 + rnd() * (x1 - x0)
         const z = z0 + rnd() * (z1 - z0)
         const w = 2.5 + rnd() * 4
-        if (!insidePoly(x, z, a.poly)) continue
+        if (!insidePoly(x, z, a.poly) || a.holes?.some(hole => insidePoly(x, z, hole))) continue
         ripples.moveTo(x - w / 2, z)
         ripples.quadraticCurveTo(x, z - 0.9, x + w / 2, z)
       }
@@ -166,6 +168,11 @@ export function paintMap(ctx: CanvasRenderingContext2D, g: MapGeom, m: DOMMatrix
   ctx.strokeStyle = MAP.WATER_RIM
   ctx.lineWidth = 1.5 / k
   ctx.stroke(L.water)
+  if (g.deck) {
+    const { x0, x1, z0, z1 } = g.deck
+    ctx.fillStyle = MAP.WALK
+    ctx.fillRect(x0, z0, x1 - x0, z1 - z0)
+  }
 
   ctx.shadowColor = MAP.SHADOW
   ctx.shadowBlur = 5 * dpr

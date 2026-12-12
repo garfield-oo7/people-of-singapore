@@ -1,5 +1,5 @@
 // LIVE CITY wire format (CLAUDE.md Phase 8A). Binary, little-endian; byte 0 is the message type.
-// Positions are centimetres in an i16 (±327 m, the district is ±46 m), facing is a u8 turn (256 steps).
+// Centimetres. East Coast Park extends beyond ±327 m, so flag 5 extends X to a signed 17-bit range.
 //
 // The flags byte on a position (and on each snapshot entry): bits 0–1 anim, bit 2 gone, bit 3 seated, bit 4 under an elevated footway.
 // Versions grow by taking spare flag bits, never by changing a message's length, so a game or room that
@@ -17,6 +17,7 @@ export const Op = {
   Snap: 0x13,
   Count: 0x14,
   Correct: 0x15,
+  CorrectWide: 0x16,
 } as const
 
 export type Anim = 0 | 1 | 2 // idle · walk · run
@@ -44,7 +45,13 @@ export type ClientMsg = { op: typeof Op.Hello; token: string } | ({ op: typeof O
 // ---- quantization ----
 
 const TAU = Math.PI * 2
-export const qPos = (m: number) => Math.max(-32768, Math.min(32767, Math.round(m * 100)))
+export const qPos = (m: number) => Math.max(-65536, Math.min(65535, Math.round(m * 100)))
+// The extension bit means the sign of the low 16 bits was inverted by the wrap.
+// Legacy poses stay byte-identical throughout the original range.
+const FLAG_WIDE_X = 0x20
+const wideX = (x: number) => x < -32768 || x > 32767 ? FLAG_WIDE_X : 0
+const readX = (x: number, flags: number) => dqPos(flags & FLAG_WIDE_X ? x + (x < 0 ? 65536 : -65536) : x)
+const qZ = (m: number) => Math.max(-32768, Math.min(32767, qPos(m)))
 export const dqPos = (q: number) => q / 100
 export const qYaw = (rad: number) => ((Math.round((rad / TAU) * 256) % 256) + 256) % 256
 export const dqYaw = (q: number) => (q / 256) * TAU
@@ -80,10 +87,11 @@ export function encodeHello(token: string): ArrayBuffer {
 export function encodePos(p: Omit<Pose, 'sit'> & { sit?: boolean }): ArrayBuffer {
   const v = new DataView(new ArrayBuffer(7))
   v.setUint8(0, Op.Pos)
-  v.setInt16(1, qPos(p.x), true)
-  v.setInt16(3, qPos(p.z), true)
+  const x = qPos(p.x)
+  v.setInt16(1, x, true)
+  v.setInt16(3, qZ(p.z), true)
   v.setUint8(5, qYaw(p.yaw))
-  v.setUint8(6, flagsOf(p.anim, false, p.sit, p.underpass))
+  v.setUint8(6, flagsOf(p.anim, false, p.sit, p.underpass) | wideX(x))
   return v.buffer
 }
 
@@ -98,7 +106,7 @@ export function decodeClient(buf: ArrayBuffer): ClientMsg | null {
       if (buf.byteLength !== 7) return null
       return {
         op: Op.Pos,
-        x: dqPos(v.getInt16(1, true)),
+        x: readX(v.getInt16(1, true), v.getUint8(6)),
         z: dqPos(v.getInt16(3, true)),
         yaw: dqYaw(v.getUint8(5)),
         anim: animOf(v.getUint8(6)),
@@ -155,7 +163,7 @@ export function encodeSnap(tick: number, entries: QEntry[]): ArrayBuffer {
     v.setInt16(o + 2, e.qx, true)
     v.setInt16(o + 4, e.qz, true)
     v.setUint8(o + 6, e.qyaw)
-    v.setUint8(o + 7, flagsOf(e.anim, e.gone, e.sit, e.underpass))
+    v.setUint8(o + 7, flagsOf(e.anim, e.gone, e.sit, e.underpass) | wideX(e.qx))
   })
   return v.buffer
 }
@@ -169,9 +177,9 @@ export function encodeCount(members: number): ArrayBuffer {
 
 export function encodeCorrect(x: number, z: number): ArrayBuffer {
   const v = new DataView(new ArrayBuffer(5))
-  v.setUint8(0, Op.Correct)
+  v.setUint8(0, wideX(qPos(x)) ? Op.CorrectWide : Op.Correct)
   v.setInt16(1, qPos(x), true)
-  v.setInt16(3, qPos(z), true)
+  v.setInt16(3, qZ(z), true)
   return v.buffer
 }
 
@@ -216,7 +224,7 @@ export function decodeServer(buf: ArrayBuffer): ServerMsg | null {
         const flags = v.getUint8(o + 7)
         entries.push({
           slot: v.getUint16(o, true),
-          x: dqPos(v.getInt16(o + 2, true)),
+          x: readX(v.getInt16(o + 2, true), flags),
           z: dqPos(v.getInt16(o + 4, true)),
           yaw: dqYaw(v.getUint8(o + 6)),
           anim: animOf(flags),
@@ -230,9 +238,10 @@ export function decodeServer(buf: ArrayBuffer): ServerMsg | null {
     case Op.Count:
       if (len !== 3) return null
       return { op: Op.Count, members: v.getUint16(1, true) }
+    case Op.CorrectWide:
     case Op.Correct:
       if (len !== 5) return null
-      return { op: Op.Correct, x: dqPos(v.getInt16(1, true)), z: dqPos(v.getInt16(3, true)) }
+      return { op: Op.Correct, x: readX(v.getInt16(1, true), v.getUint8(0) === Op.CorrectWide ? FLAG_WIDE_X : 0), z: dqPos(v.getInt16(3, true)) }
     default:
       return null
   }

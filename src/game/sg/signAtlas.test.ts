@@ -18,6 +18,7 @@ const civicText = new Set([
   'BLK 7 · LIFT LOBBY', '第七座 电梯', 'NOTICE BOARD', '布告栏', 'RESIDENTS’ COMMITTEE',
   'Tanjong Pagar Rd', '丹戎巴葛路', 'Craig Rd', '克力路', '120', 'Merlion Park', '鱼尾狮公园',
   '← To Gardens By The Bay East', 'To Bedok Park Connector →', 'NO CAMPING', '←',
+  'PALAWAN',
 ])
 
 /** Includes named sign specs outside JSX as well as inline boards and street plates. */

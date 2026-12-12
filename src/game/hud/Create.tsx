@@ -1,11 +1,17 @@
 "use client";
 
 import { CodeEntry } from "./CodeEntry";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
+import { GUEST_NAME_MAX, PHILOSOPHY_MAX, customOutfit, useGuestPlayer } from "../guestPlayer";
+import { supabase } from "@/lib/supabase";
+import { isLook, lookFromCharacter } from "../characters/look";
+import { OutfitColours } from "./OutfitColours";
+import styles from "./GuestPlayer.module.css";
 import { APPLICATIONS_FREE } from "@/lib/apply";
 import {
   PLAYABLE,
   hasGenders,
+  genderOf,
   styleOf,
   withGender,
   type Gender,
@@ -21,6 +27,7 @@ import {
   useOnboarding,
   validateKey,
   type Draft,
+  type PrivateNote,
   type StepKey,
   spotIn,
 } from "../onboarding";
@@ -28,6 +35,7 @@ import {
   CODE_ERRORS,
   CODE_PREFIX,
   GATE_MOCK,
+  guestOnly,
   isMember,
   MOCK_CODES,
   useAccess,
@@ -155,8 +163,8 @@ function LookStep({
   d,
   patch,
 }: {
-  d: Draft;
-  patch: (p: Partial<Draft>) => void;
+  d: Pick<Draft, "character" | "gender">;
+  patch: (p: Partial<Pick<Draft, "character" | "gender">>) => void;
 }) {
   const style = styleOf(d.character);
   const both = hasGenders(style);
@@ -191,6 +199,7 @@ function LookStep({
             className={`chip slant${c.id === style ? " chip--on" : ""}`}
             onClick={() => patch({ character: withGender(c.id, d.gender) })}
             aria-label={c.name}
+            aria-pressed={c.id === style}
           >
             <span className="chip-swatch" style={{ background: c.accent }} />
             <span className="unslant chip-name">
@@ -203,7 +212,7 @@ function LookStep({
   );
 }
 
-function GoLiveStep({ d }: { d: Draft }) {
+function GoLiveStep({ d, note }: { d: Draft; note?: PrivateNote }) {
   const userId = useDirectory((s) => s.userId);
   const email = useDirectory((s) => s.email);
   const me = useDirectory((s) => s.me);
@@ -214,7 +223,7 @@ function GoLiveStep({ d }: { d: Draft }) {
   const showToast = useGame((s) => s.showToast);
 
   const goLive = async () => {
-    const r = await submitProfile();
+    const r = await submitProfile(undefined, note);
     if (!r.ok) return;
     enter();
     showToast(
@@ -317,11 +326,7 @@ const OPTIONS: { path: Path; n: string; title: string; badge: string; blurb: str
 /** Step 0 — the gate. Nothing to fill in until you know you can get in. */
 function GateScreen({ sel, setSel }: { sel: number; setSel: (n: number) => void }) {
   const choose = useAccess((s) => s.choose);
-  const setStep = useOnboarding((s) => s.setStep);
-  const pick = (path: Path) => {
-    setStep(0);
-    choose(path);
-  };
+  const signedIn = useDirectory((s) => !!s.userId);
   return (
     <>
       <h2 className="cr-title">HOW ARE YOU GETTING IN?</h2>
@@ -336,7 +341,7 @@ function GateScreen({ sel, setSel }: { sel: number; setSel: (n: number) => void 
             disabled={!o.open}
             onMouseEnter={() => o.open && setSel(i)}
             onFocus={() => o.open && setSel(i)}
-            onClick={() => o.open && pick(o.path)}
+            onClick={() => o.open && choose(o.path)}
           >
             <span className="unslant gate-opt-body">
               <span className="gate-opt-n">{o.n}</span>
@@ -351,12 +356,14 @@ function GateScreen({ sel, setSel }: { sel: number; setSel: (n: number) => void 
           </button>
         ))}
       </div>
-      <p className="cr-copy gate-aside gate-signin">
-        Already in the city, or already applied?{" "}
-        <button className="gate-switch" onClick={() => useAccess.getState().setStage("signin")}>
-          SIGN IN ▸
-        </button>
-      </p>
+      {!signedIn && (
+        <p className="cr-copy gate-aside gate-signin">
+          Already in the city, or already applied?{" "}
+          <button className="gate-switch" onClick={() => useAccess.getState().setStage("signin")}>
+            SIGN IN ▸
+          </button>
+        </p>
+      )}
     </>
   );
 }
@@ -370,12 +377,13 @@ const SIGNIN_ERRORS: Partial<Record<string, string>> = {
 /** Returning members and applicants: email in, code out, code in. Never creates an account. */
 function SigninScreen({ email, setEmail }: { email: string; setEmail: (e: string) => void }) {
   const state = useAccess((s) => s.signin);
+  const choose = useAccess((s) => s.choose);
   const err = SIGNIN_ERRORS[state];
   return (
     <>
-      <h2 className="cr-title">WELCOME BACK</h2>
+      <h2 className="cr-title">{state === "sent" ? "CHECK YOUR EMAIL" : "SIGN IN TO THE CITY"}</h2>
       {state !== "sent" && (
-        <p className="cr-copy gate-lede">Members and applicants: we’ll email you a sign-in code. No passwords.</p>
+        <p className="cr-copy gate-lede">Already joined or applied? We’ll email you a sign-in code. Approved members appear on the map.</p>
       )}
       {state === "sent" ? (
         <CodeEntry email={email} onResend={() => useAccess.getState().signIn(email)} />
@@ -387,6 +395,7 @@ function SigninScreen({ email, setEmail }: { email: string; setEmail: (e: string
               type="email"
               inputMode="email"
               value={email}
+              disabled={state === "sending"}
               placeholder="you@studio.com"
               autoComplete="email"
               spellCheck={false}
@@ -398,17 +407,34 @@ function SigninScreen({ email, setEmail }: { email: string; setEmail: (e: string
           </label>
         </div>
       )}
-      {err && (
-        <div className="cr-error gate-err">
-          {err}
-          {state === "unknown" && (
-            <button className="gate-switch" onClick={() => useAccess.getState().setStage("gate")}>
-              WAYS IN ▸
-            </button>
-          )}
-        </div>
-      )}
+      {err && <div className="cr-error gate-err" role="alert">{err}</div>}
       {GATE_MOCK && <p className="gate-preview">PREVIEW · nothing is sent</p>}
+      <div className="cr-nav">
+        {state === "sent" ? (
+          <button className="pp-btn slant cr-next" onClick={() => useAccess.setState({ signin: "idle" })}>
+            <span className="unslant">USE ANOTHER EMAIL</span>
+          </button>
+        ) : (
+          <button
+            className="btn-primary slant cr-next"
+            disabled={state === "sending"}
+            onClick={() => useAccess.getState().signIn(email)}
+          >
+            <span className="unslant">{state === "sending" ? "SENDING…" : "SEND MY CODE ▸"}</span>
+          </button>
+        )}
+      </div>
+      <p className="cr-copy gate-signin">
+        <b>New here?</b> Join instantly with an invite or apply for review.
+      </p>
+      <div className={styles.joinOptions}>
+        <button className="pp-btn slant cr-back" disabled={state === "sending"} onClick={() => choose("invite")}>
+          <span className="unslant">USE INVITE CODE</span>
+        </button>
+        <button className="pp-btn slant cr-back" disabled={state === "sending"} onClick={() => choose("pay")}>
+          <span className="unslant">APPLY TO JOIN</span>
+        </button>
+      </div>
     </>
   );
 }
@@ -421,7 +447,6 @@ function CodeScreen() {
   const setCode = useAccess((s) => s.setCode);
   const check = useAccess((s) => s.checkCode);
   const choose = useAccess((s) => s.choose);
-  const setStep = useOnboarding((s) => s.setStep);
   const err = CODE_ERRORS[state];
   return (
     <>
@@ -454,13 +479,7 @@ function CodeScreen() {
       {err && (
         <div className="cr-error gate-err">
           {err}
-          <button
-            className="gate-switch"
-            onClick={() => {
-              setStep(0);
-              choose("pay");
-            }}
-          >
+          <button className="gate-switch" onClick={() => choose("pay")}>
             APPLY INSTEAD ▸
           </button>
         </div>
@@ -609,7 +628,6 @@ function ResultScreen({ onDone }: { onDone: () => void }) {
   const signedIn = useDirectory((s) => !!s.userId);
   const choose = useAccess((s) => s.choose);
   const email = useOnboarding((s) => s.draft.email);
-  const setStep = useOnboarding((s) => s.setStep);
   const fee = useAccess((s) => s.fee);
   const paying = useAccess((s) => s.paying);
   const payError = useAccess((s) => s.payError);
@@ -617,14 +635,6 @@ function ResultScreen({ onDone }: { onDone: () => void }) {
   const resend = useAccess((s) => s.resend);
   const pay = useAccess((s) => s.pay);
   const r = RESULT[result];
-  const sendAgain = () => {
-    setStep(0);
-    choose("pay");
-  };
-  const useCode = () => {
-    setStep(0);
-    choose("invite");
-  };
   return (
     <>
       <span className={`gate-chip gate-chip--${r.tone}`}>
@@ -671,7 +681,7 @@ function ResultScreen({ onDone }: { onDone: () => void }) {
             <p className="cr-copy gate-aside">
               This application was sent before your email was confirmed, so we can’t accept it yet. Check your profile
               and answers and send it again.{" "}
-              <button className="gate-switch" onClick={sendAgain}>
+              <button className="gate-switch" onClick={() => choose("pay")}>
                 SEND IT AGAIN ▸
               </button>
             </p>
@@ -706,7 +716,7 @@ function ResultScreen({ onDone }: { onDone: () => void }) {
       {GATE_MOCK && <p className="gate-preview">PREVIEW · nothing was sent or charged</p>}
       <div className="cr-nav">
         {result === "saved" || result === "review" || result === "rejected" ? (
-          <button className="pp-btn slant cr-back" onClick={useCode}>
+          <button className="pp-btn slant cr-back" onClick={() => choose("invite")}>
             <span className="unslant">I HAVE A CODE</span>
           </button>
         ) : (
@@ -729,7 +739,85 @@ function ResultScreen({ onDone }: { onDone: () => void }) {
 /** "Become visible" — the gate, then character creation + profile, over the live street. */
 export function Create() {
   const phase = useGame((s) => s.phase);
-  const endCreate = useGame((s) => s.endCreate);
+  if (!guestOnly) return <AccountCreate />;
+  return phase === "create" ? <GuestCreate /> : null;
+}
+
+function GuestCreate() {
+  const { draft, patch, save, cancel } = useGuestPlayer();
+  const [identity, setIdentity] = useState(false);
+  const [error, setError] = useState(false);
+  const [gender, setGender] = useState<Gender>(() => genderOf(draft?.character ?? "") ?? "f");
+  const dialog = useRef<HTMLDialogElement>(null);
+
+  useLayoutEffect(() => {
+    const el = dialog.current;
+    if (!el) return;
+    el.showModal();
+    return () => el.close();
+  }, []);
+
+  if (!draft) return null;
+  const { character, look } = draft;
+  const outfit = look.kind === "tailored" ? look : customOutfit(character);
+  const exit = () => {
+    cancel();
+    useGame.getState().endCreate();
+    requestLook();
+  };
+  const finish = () => {
+    const result = save();
+    if (result === "invalid") return setError(true);
+    exit();
+    useGame.getState().showToast(result === "saved" ? "PLAYER SAVED ON THIS DEVICE" : "STORAGE UNAVAILABLE · SAVED FOR THIS TAB ONLY");
+  };
+
+  return (
+    <dialog ref={dialog} className={`cr ${styles.creator}`} aria-labelledby="guest-heading"
+      onCancel={(e) => { e.preventDefault(); exit(); }}>
+      <div className="select-shade" />
+      <div className="cr-panel" key={String(identity)}>
+        <div className="cr-top">
+          <span className="cr-tag slant"><span className="unslant">LOCAL PLAYER</span></span>
+          <span className="cr-step">STEP {identity ? 2 : 1} / 2</span>
+          <button className="pp-close cr-close" onClick={exit} aria-label="Close"><span className="keycap">ESC</span></button>
+        </div>
+        <h2 className="cr-title" id="guest-heading">{identity ? "WHO ARE YOU?" : STEP_TITLE.look}</h2>
+        {identity ? (
+          <div className="cr-fields">
+            <Field label="DISPLAY NAME" value={draft.name} max={GUEST_NAME_MAX} autoFocus={!isTouch}
+              placeholder="Your name or nickname" onChange={name => { setError(false); patch({ name }); }} />
+            {error && <div className="cr-error" role="alert">Add a name with a letter, number or emoji.</div>}
+            <Answer label="WHAT I BELIEVE · OPTIONAL" value={draft.philosophy} rows={3} max={PHILOSOPHY_MAX}
+              placeholder="Good design should…" onChange={philosophy => patch({ philosophy })} />
+            <p className="cr-copy">Your name appears in local chat. Your beliefs stay in this browser, visible to anyone using it.</p>
+          </div>
+        ) : (
+          <>
+            <LookStep d={{ character, gender }} patch={changes => {
+              if (changes.gender) setGender(changes.gender);
+              if (changes.character && (styleOf(changes.character) !== styleOf(character) || genderOf(changes.character) !== genderOf(character)))
+                patch({ character: changes.character, look: lookFromCharacter(changes.character) });
+            }} />
+            {outfit && <OutfitColours outfit={outfit} onChange={next => patch({ look: next ?? lookFromCharacter(character) })} />}
+          </>
+        )}
+        <div className="cr-nav">
+          <button className="pp-btn slant cr-back" onClick={identity ? () => setIdentity(false) : exit}>
+            <span className="unslant">{identity ? "◀ BACK" : "CANCEL"}</span>
+          </button>
+          <button className="btn-primary slant cr-next" onClick={identity ? finish : () => setIdentity(true)}>
+            <span className="unslant">{identity ? "SAVE PLAYER" : "NEXT ▸"}</span>
+          </button>
+        </div>
+      </div>
+    </dialog>
+  );
+}
+
+function AccountCreate() {
+  const phase = useGame((s) => s.phase);
+  const exit = useGame((s) => s.endCreate);
   const { step, draft: d, error, setStep, patch } = useOnboarding();
   const stage = useAccess((s) => s.stage);
   const path = useAccess((s) => s.path);
@@ -742,7 +830,6 @@ export function Create() {
   const panel = useRef<HTMLDivElement>(null);
   const [sel, setSel] = useState(0);
   const [signinEmail, setSigninEmail] = useState("");
-  const signin = useAccess((s) => s.signin);
   const saving = useOnboarding((s) => s.mail === "sending" || s.saving);
   const paying = useAccess((s) => s.paying);
   const busy = saving || paying;
@@ -752,10 +839,6 @@ export function Create() {
   const key = keys[Math.min(step, keys.length - 1)];
   const last = keys.length - 1;
 
-  const exit = () => {
-    endCreate();
-    requestLook();
-  };
   const next = () => {
     const err = validateKey(key, d);
     if (err) return useOnboarding.setState({ error: err });
@@ -781,6 +864,23 @@ export function Create() {
   // the emailed code signed this tab in while the panel waits on "check your email":
   // a member is done — back to the street, no profile steps; an applicant sees where their application stands
   const userId = useDirectory((s) => s.userId);
+  // Kept out of the public profile, application snapshots and browser drafts.
+  const [note, setNote] = useState<(PrivateNote & { initial: string }) | null>(null);
+  useEffect(() => {
+    setNote(null);
+    if (!member || !userId || !supabase || phase !== "create") return;
+    let active = true;
+    const version = directorySessionVersion();
+    void supabase.from("member_settings").select("philosophy").eq("user_id", userId).maybeSingle()
+      .then(({ data, error }) => {
+        if (!active || error || version !== directorySessionVersion()) return;
+        const initial = data?.philosophy ?? "";
+        setNote({ owner: userId, initial, value: initial });
+      });
+    return () => { active = false; };
+  }, [phase, member, userId]);
+  const privateNote = note && note.owner === userId ? note : null;
+  const outfit = member && key === "look" ? (isLook(d.look) && d.look.kind === "tailored" ? d.look : customOutfit(d.character)) : null;
   const loaded = useDirectory((s) => s.loaded);
   const directoryError = useDirectory((s) => s.error);
   useEffect(() => {
@@ -800,19 +900,25 @@ export function Create() {
     if (phase !== "create") return;
     const onKey = (e: KeyboardEvent) => {
       const t = e.target as HTMLElement;
+      if (e.isComposing) return;
       if (e.code === "Escape") return exit();
+      if (e.code === "Enter" && t.closest("button, summary")) {
+        if (e.repeat) e.preventDefault();
+        return;
+      }
       // answers: Shift+Enter is a new line, Enter alone moves on
       if (e.code === "Enter" && e.shiftKey && t.tagName === "TEXTAREA") return;
       const a = useAccess.getState();
 
       if (a.stage === "gate") {
-        const to = (i: number) => OPTIONS[i]?.open && setSel(i);
+        const to = (i: number) => {
+          if (OPTIONS[i]?.open) panel.current?.querySelectorAll<HTMLButtonElement>(".gate-opt")[i]?.focus();
+        };
         if (e.code === "ArrowDown" || e.code === "KeyS") to(1);
         if (e.code === "ArrowUp" || e.code === "KeyW") to(0);
         if (e.code === "Digit1" || e.code === "Digit2") to(e.code === "Digit1" ? 0 : 1);
         if (e.code === "Enter" && !e.repeat && OPTIONS[sel].open) {
           e.preventDefault();
-          setStep(0);
           a.choose(OPTIONS[sel].path);
         }
         return;
@@ -834,9 +940,8 @@ export function Create() {
       }
       if (a.stage === "result") return;
 
-      // Enter = Next, from anywhere on the step (fields, chips, toggles, spots).
-      // The Back / Next / Go-live buttons keep their own Enter; held keys don't skip steps.
-      if (e.code === "Enter" && !t.closest(".cr-nav") && (step < last || !member)) {
+      // Enter advances from a field. Focused buttons keep native keyboard activation.
+      if (e.code === "Enter" && (step < last || !member)) {
         e.preventDefault();
         if (!e.repeat) document.querySelector<HTMLButtonElement>(".cr-next")?.click(); // same path as clicking: validation + sound
         return;
@@ -960,6 +1065,7 @@ export function Create() {
 
         {!gated && key === "look" && <LookStep d={d} patch={patch} />}
 
+        {!gated && outfit && <OutfitColours outfit={outfit} onChange={look => patch({ look })} />}
         {!gated && key === "who" && (
           <div className="cr-fields">
             <Field
@@ -984,6 +1090,8 @@ export function Create() {
               placeholder="Where you work"
               max={60}
             />
+            {privateNote && <Answer label="WHAT I BELIEVE · PRIVATE · OPTIONAL" value={privateNote.value} rows={3}
+              max={PHILOSOPHY_MAX} placeholder="Good design should…" onChange={value => setNote({ ...privateNote, value })} />}
           </div>
         )}
 
@@ -1059,7 +1167,7 @@ export function Create() {
 
         {!gated && key === "hangout" && <HangoutStep d={d} patch={patch} />}
 
-        {!gated && key === "golive" && (member ? <GoLiveStep d={d} /> : <InviteGoLive d={d} />)}
+        {!gated && key === "golive" && (member ? <GoLiveStep d={d} note={privateNote && privateNote.initial !== privateNote.value ? privateNote : undefined} /> : <InviteGoLive d={d} />)}
         {!gated && key === "why" && <QuestionStep d={d} patch={patch} />}
         {!gated && key === "pay" && <PayStep d={d} />}
 
@@ -1085,27 +1193,6 @@ export function Create() {
             <button className="btn-primary slant cr-next" disabled={codeState !== "ok"} onClick={() => setStage("steps")}>
               <span className="unslant">CONTINUE ▸</span>
             </button>
-          </div>
-        )}
-
-        {stage === "signin" && gated && (
-          <div className="cr-nav">
-            <button className="pp-btn slant cr-back" onClick={() => setStage("gate")}>
-              <span className="unslant">◀ BACK</span>
-            </button>
-            {signin === "sent" ? (
-              <button className="pp-btn slant cr-next" onClick={() => useAccess.setState({ signin: "idle" })}>
-                <span className="unslant">USE ANOTHER EMAIL</span>
-              </button>
-            ) : (
-              <button
-                className="btn-primary slant cr-next"
-                disabled={signin === "sending"}
-                onClick={() => useAccess.getState().signIn(signinEmail)}
-              >
-                <span className="unslant">{signin === "sending" ? "SENDING…" : "SEND MY CODE ▸"}</span>
-              </button>
-            )}
           </div>
         )}
 

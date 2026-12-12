@@ -1,19 +1,24 @@
-// Run against next start on localhost: [CHROME_PATH=<chromium binary>] node scripts/models/travel-check.mjs <base> <shots> [--recover]
+// Run against next start on localhost: [CHROME_PATH=<chromium binary>] node scripts/models/travel-check.mjs <base> <shots> [--recover] [--gpu]
 // Set CHROME_PATH when Playwright's bundled browser isn't installed.
 import assert from 'node:assert/strict'
 import { mkdir } from 'node:fs/promises'
 import { join } from 'node:path'
 import { chromium, devices } from 'playwright-core'
 
-const [base, shots, mode] = process.argv.slice(2)
-const recover = mode === '--recover'
-assert(!mode || recover, 'Unknown travel check mode')
+const [base, shots, ...modes] = process.argv.slice(2)
+const recover = modes.includes('--recover')
+assert(modes.every(m => m === '--gpu' || m === '--recover'), 'Unknown travel check mode')
 assert(base && shots, 'Expected a localhost base URL and a screenshot directory')
 const timeout = 120_000
 const districts = [
   { id: 'raffles', title: 'RAFFLES PLACE', portal: [-20, 39], residents: 5 },
   { id: 'tanjongpagar', title: 'TANJONG PAGAR', portal: [-45, 33], residents: 4 },
   { id: 'marinabay', title: 'MARINA BAY', portal: [-18, -5], residents: 2 },
+  { id: 'eastcoastpark', title: 'EAST COAST PARK', portal: [-345, 59], residents: 0 },
+  { id: 'sentosa', title: 'SENTOSA', portal: [-1.5, -19], residents: 0 },
+  { id: 'kampongglam', title: 'KAMPONG GELAM', portal: [4, 58], residents: 0 },
+  { id: 'joochiat', title: 'JOO CHIAT', portal: [6.4, 56.5], residents: 0 },
+  { id: 'tiongbahru', title: 'TIONG BAHRU', portal: [22, 0.5], residents: 0 },
 ]
 const order = [...districts, districts[0]]
 const destinationsWithNewModels = {
@@ -25,7 +30,8 @@ const glbs = /\.glb(?:\?|$)/
 await mkdir(shots, { recursive: true })
 const browser = await chromium.launch({
   ...(process.env.CHROME_PATH ? { executablePath: process.env.CHROME_PATH } : {}),
-  args: ['--use-angle=swiftshader', '--enable-unsafe-swiftshader'],
+  args: modes.includes('--gpu') ? ['--enable-gpu', '--use-angle=gl', '--ignore-gpu-blocklist']
+    : ['--use-angle=swiftshader', '--enable-unsafe-swiftshader'],
 })
 try {
   const context = await browser.newContext(devices['Pixel 7'])
@@ -65,7 +71,8 @@ try {
     }, title, { polling: 500 })
   }
 
-  await page.goto(`${base}/?perf&debug&q=high&time=12:00`, { waitUntil: 'commit' })
+  // The debug panel covers the touch portal prompt. Perf alone exposes the counters.
+  await page.goto(`${base}/?perf&q=high&time=12:00`, { waitUntil: 'commit' })
   await page.locator('.intro--ready').waitFor()
   await page.keyboard.press('Enter')
   for (const [index, stop] of order.entries()) {
@@ -125,6 +132,16 @@ try {
     await page.locator('.warp-tile', { hasText: next.title }).click()
     await page.locator('.warp-overlay--card').waitFor()
   }
+  // The guided route suspends the city while the old nameplates are still mounted.
+  // Exercise it separately from using the portal picker directly.
+  await page.locator('.touch-map').tap()
+  await page.locator('.map-district', { hasText: 'SENTOSA' }).tap()
+  await waitForDistrict('SENTOSA')
+  await page.locator('.np-layer .np').waitFor({ state: 'detached' })
+  await page.locator('.touch-map').tap()
+  await page.locator('.map-place[title="Palawan Viewing Towers"]').waitFor()
+  await page.locator('.map-close').tap()
+  await page.screenshot({ path: join(shots, 'sentosa-guided.png') })
   assert.deepEqual(errors, [])
 } finally {
   await browser.close()

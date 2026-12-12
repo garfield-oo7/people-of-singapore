@@ -109,7 +109,18 @@ export function PortalPicker() {
       const step = STEP[e.code]
       if (step) {
         e.preventDefault()
-        setSel((s) => Math.min(choices.length - 1, Math.max(0, s + step)))
+        const vertical = ['ArrowDown', 'ArrowUp', 'KeyW', 'KeyS'].includes(e.code)
+        const current = cards.current[sel]
+        // Move vertically to the nearest selectable card in the next row.
+        // The current district is disabled and mobile uses a single column.
+        if (vertical && current) {
+          const next = cards.current.slice(0, choices.length)
+            .map((card, i) => ({ card, i }))
+            .filter(({ card }) => card && (card.offsetTop - current.offsetTop) * step > 0)
+            .sort((a, b) => Math.abs(a.card!.offsetTop - current.offsetTop) - Math.abs(b.card!.offsetTop - current.offsetTop)
+              || Math.abs(a.card!.offsetLeft - current.offsetLeft) - Math.abs(b.card!.offsetLeft - current.offsetLeft))[0]
+          if (next) setSel(next.i)
+        } else setSel((s) => Math.min(choices.length - 1, Math.max(0, s + step)))
         return
       }
       // Enter on a button inside the menu is that button's click; only Enter from outside it travels here

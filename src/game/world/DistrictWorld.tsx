@@ -18,6 +18,10 @@ const scenes: Record<RoomDistrict, () => Promise<Scene>> = {
   marinabay: () => Promise.all([import('../sg/marinabay/World'), import('../sg/marinabay/traffic')])
     .then(([{ MarinaBayWorld }, { mbTraffic }]) => ({ World: MarinaBayWorld, traffic: mbTraffic })),
   eastcoastpark: () => import('../sg/eastcoastpark/World').then(({ EastCoastParkWorld }) => ({ World: EastCoastParkWorld })),
+  kampongglam: () => import('../sg/kampongglam/World').then(({ KampongGlamWorld }) => ({ World: KampongGlamWorld })),
+  joochiat: () => import('../sg/joochiat/World').then(({ JooChiatWorld }) => ({ World: JooChiatWorld })),
+  tiongbahru: () => import('../sg/tiongbahru/World').then(({ TiongBahruWorld }) => ({ World: TiongBahruWorld })),
+  sentosa: () => import('../sg/sentosa/World').then(({ SentosaWorld }) => ({ World: SentosaWorld })),
 }
 
 const downloads = new Map<RoomDistrict, { promise: Promise<Scene>; scene?: Scene }>()

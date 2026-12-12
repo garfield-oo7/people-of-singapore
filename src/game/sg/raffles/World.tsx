@@ -23,6 +23,7 @@ import type { Pt } from '../osm'
 import { RAFFLES_OSM } from './osm.generated'
 import { arcadeEntrance } from './overrides'
 import { R } from './palette'
+import { pavingY } from './streets'
 import { countLampsAtMount, updateLampPools } from './lampPools'
 
 const cimbPlaza = placesOf('raffles').find(({ id }) => id === 'osm:w171999336')?.name
@@ -58,12 +59,12 @@ function Park() {
   const grass = texMat('raffles-turf', () => repeated(grassTex(), 4, 7))
   return (
     <>
-      <group position={[-2.5, 0.065, 0]} rotation-y={parkYaw}>
-        <mesh geometry={plane(44, 142)} rotation-x={-Math.PI / 2} material={pavers} receiveShadow />
+      <group position={[-2.5, 0, 0]} rotation-y={parkYaw}>
+        <mesh geometry={plane(44, 142)} position-y={pavingY.park} rotation-x={-Math.PI / 2} material={pavers} receiveShadow />
         {lawnBeds.map((b) => (
           <mesh
             key={b.u + ':' + b.v}
-            position={[b.u, 0.012, b.v]}
+            position={[b.u, 0.077, b.v]}
             rotation-x={-Math.PI / 2}
             geometry={plane(b.width, b.length)}
             material={grass}

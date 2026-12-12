@@ -6,7 +6,7 @@ import { useGame } from '../store'
 import { useDirectory } from '../people/directory'
 import { districtInfo, homeDistrict } from '../districts/registry'
 import { requestLook } from '../player/input'
-import { useAccess } from '../access'
+import { guestOnly, useAccess } from '../access'
 import { useOnboarding } from '../onboarding'
 import { loadDistrictScene } from '../world/DistrictWorld'
 import { LegalLinks } from './BootCheck'
@@ -19,6 +19,7 @@ export function Intro({ retryScene }: { retryScene?: () => void }) {
   const district = useGame((s) => s.district)
   const me = useDirectory((s) => s.me)
   const [entering, setEntering] = useState(false)
+  const [slow, setSlow] = useState(false)
   const { progress } = useProgress()
   const pct = ready ? 100 : Math.min(99, Math.round(progress))
   // invite landing (?invite=CODE): check the code while the city loads, greet them with who vouched
@@ -26,6 +27,12 @@ export function Intro({ retryScene }: { retryScene?: () => void }) {
   const codeState = useAccess((s) => s.codeState)
   const inviter = useAccess((s) => s.inviter)
   const invited = !me && !!linkCode && codeState === 'ok' && !!inviter
+
+  useEffect(() => {
+    if (ready) return
+    const timer = setTimeout(() => setSlow(true), 30_000)
+    return () => clearTimeout(timer)
+  }, [ready])
 
   useEffect(() => {
     const a = useAccess.getState()
@@ -50,7 +57,7 @@ export function Intro({ retryScene }: { retryScene?: () => void }) {
       }
     }
     enter()
-    requestLook()
+    if (guestOnly) requestLook()
   }
 
   // straight into the gate, on the code step with the ✓ already showing
@@ -81,7 +88,7 @@ export function Intro({ retryScene }: { retryScene?: () => void }) {
           <div className="intro-kicker">PEOPLE OF</div>
           <h1>SINGAPORE</h1>
           <p>Walk the city. Meet the people who design it.</p>
-          {!me && <p className="intro-note">You’ll arrive invisible — become visible whenever you’re ready.</p>}
+          {!me && <p className="intro-note">{guestOnly ? 'Explore with sample residents. Open Pause to customise your local player.' : 'Explore as a guest. Sign in or join to appear on the map.'}</p>}
         </div>
       )}
       <div className="intro-cta">
@@ -104,6 +111,10 @@ export function Intro({ retryScene }: { retryScene?: () => void }) {
               <span className="unslant">{entering ? 'LOADING DISTRICT…' : me ? `ENTER ${districtInfo(homeDistrict(me.location)).title} AS ${me.name.split(' ')[0].toUpperCase()} ▸` : `ENTER ${districtInfo(district).title} ▸`}</span>
             </button>
           )
+        ) : slow ? (
+          <button className="intro-later" onClick={() => location.reload()}>
+            STILL LOADING… RELOAD CITY
+          </button>
         ) : (
           <div className="loader slant">
             <div className="loader-fill" style={{ width: `${pct}%` }} />

@@ -91,7 +91,7 @@ const CLOUDS: [number, number, number, number, number][] = [
 /** Big soft stylized cumulus, drifting slowly. */
 export function Clouds() {
   // Keep the cloud belt above the downtown towers, including the Pinnacle skybridges.
-  const urbanSkyline = useGame(s => s.district !== 'eastcoastpark')
+  const urbanSkyline = useGame(s => s.district !== 'eastcoastpark' && s.district !== 'sentosa')
   const group = useRef<THREE.Group>(null!)
   const seen = useRef(-1)
   const material = useMemo(() => new THREE.MeshBasicMaterial({ vertexColors: true, fog: false }), [])

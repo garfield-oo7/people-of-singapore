@@ -4,8 +4,10 @@ import { dirname, join, relative, sep } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { NodeIO, PropertyType } from '@gltf-transform/core'
 import { ALL_EXTENSIONS, EXTMeshoptCompression } from '@gltf-transform/extensions'
-import { prune, quantize, reorder } from '@gltf-transform/functions'
+import { prune, quantize, reorder, unweld, weld } from '@gltf-transform/functions'
 import { MeshoptDecoder, MeshoptEncoder } from 'meshoptimizer'
+import { BufferAttribute, BufferGeometry } from 'three'
+import { toCreasedNormals } from 'three/examples/jsm/utils/BufferGeometryUtils.js'
 
 const root = fileURLToPath(new URL('../..', import.meta.url))
 const models = join(root, 'public/models')
@@ -33,6 +35,25 @@ const files = (await readdir(sources, { recursive: true, withFileTypes: true }))
   .map((entry) => relative(sources, join(entry.parentPath, entry.name)).split(sep).join('/'))
   .sort()
 
+// The modular cast uses flat paint. Bake the same 55° creases as the viewer
+// before welding so that corners sharing a position can keep different normals.
+async function prepareCast(document) {
+  if (document.getRoot().listTextures().length) throw new Error('Textured characters need their UVs')
+  await document.transform(unweld())
+  for (const mesh of document.getRoot().listMeshes()) {
+    for (const part of mesh.listPrimitives()) {
+      const positions = part.getAttribute('POSITION')
+      const geometry = new BufferGeometry()
+      geometry.setAttribute('position', new BufferAttribute(positions.getArray(), 3, positions.getNormalized()))
+      const normals = toCreasedNormals(geometry, 55 * Math.PI / 180).getAttribute('normal')
+      const packed = Int16Array.from(normals.array, value => Math.round(value * 32767))
+      part.setAttribute('NORMAL', part.getAttribute('NORMAL').clone().setArray(packed).setNormalized(true))
+      part.setAttribute('TEXCOORD_0', null)
+    }
+  }
+  await document.transform(weld())
+}
+
 const hashes = {}
 for (const file of files) {
   const source = await readFile(join(sources, file))
@@ -59,6 +80,7 @@ for (const file of files) {
       for (const sampler of clip.listSamplers()) sampler.dispose()
       clip.dispose()
     }
+    if (file.startsWith('characters/')) await prepareCast(document)
     await document.transform(prune({ propertyTypes: [PropertyType.ACCESSOR, PropertyType.BUFFER], keepAttributes: true }))
     document.getRoot().listExtensionsUsed().find((ext) => ext instanceof EXTMeshoptCompression)?.setEncoderOptions({
       method: EXTMeshoptCompression.EncoderMethod.QUANTIZE,

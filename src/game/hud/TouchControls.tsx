@@ -7,6 +7,7 @@ import { camRef, clampPitch, look, stick } from '../player/input'
 import { bodies } from '../people/bodies'
 import { useGame } from '../store'
 import { openMap, useMap } from '../map/state'
+import { useNet } from '../net/useNet'
 
 const R = 56 // joystick radius (px)
 const LOOK_X = 0.0065
@@ -22,32 +23,43 @@ export function TouchControls() {
   const phase = useGame((s) => s.phase)
   const blocked = useGame((s) => !!s.openId || s.searchOpen || s.statusOpen || s.connectOpen || s.invitesOpen || s.profileOpen || s.paused || s.portalOpen || !!s.travel)
   const mapOpen = useMap((s) => s.open)
-  const [joy, setJoy] = useState<{ x: number; y: number; kx: number; ky: number; run: boolean } | null>(null)
+  const replaced = useNet((s) => s.status === 'replaced')
+  const [joy, setJoy] = useState<{ x: number; y: number; run: boolean } | null>(null)
+  const knob = useRef<HTMLDivElement>(null)
   const joyId = useRef<number | null>(null)
   const lookTouch = useRef<{ id: number; x: number; y: number; sx: number; sy: number; t: number } | null>(null)
   const layer = useRef<HTMLDivElement>(null)
 
-  const active = isTouch && phase === 'play' && !blocked && !mapOpen
+  const active = isTouch && phase === 'play' && !blocked && !mapOpen && !replaced
   const [portrait, setPortrait] = useState(false)
   const firstPlay = useRef(0)
   if (phase === 'play' && !firstPlay.current) firstPlay.current = performance.now()
   // eslint-disable-next-line react-hooks/purity
   const showTips = firstPlay.current > 0 && performance.now() - firstPlay.current < 7000
   useEffect(() => {
+    if (!isTouch) return
     const check = () => setPortrait(window.innerHeight > window.innerWidth)
     check()
     window.addEventListener('resize', check)
     return () => window.removeEventListener('resize', check)
   }, [])
 
-  // release everything when a menu opens
   useEffect(() => {
-    if (active) return
-    stick.x = stick.y = 0
-    stick.run = false
-    joyId.current = null
-    lookTouch.current = null
-    setJoy(null)
+    if (!active) return
+    const release = () => {
+      stick.x = stick.y = 0
+      stick.run = false
+      joyId.current = null
+      lookTouch.current = null
+      setJoy(null)
+    }
+    window.addEventListener('blur', release)
+    document.addEventListener('visibilitychange', release)
+    return () => {
+      window.removeEventListener('blur', release)
+      document.removeEventListener('visibilitychange', release)
+      release()
+    }
   }, [active])
 
   if (!isTouch || phase !== 'play') return null
@@ -78,7 +90,7 @@ export function TouchControls() {
     const left = e.clientX < window.innerWidth * 0.45
     if (left && joyId.current === null) {
       joyId.current = e.pointerId
-      setJoy({ x: e.clientX, y: e.clientY, kx: 0, ky: 0, run: false })
+      setJoy({ x: e.clientX, y: e.clientY, run: false })
     } else if (!left && !lookTouch.current) {
       lookTouch.current = { id: e.pointerId, x: e.clientX, y: e.clientY, sx: e.clientX, sy: e.clientY, t: performance.now() }
     }
@@ -96,8 +108,12 @@ export function TouchControls() {
       const ky = d > 0 ? (dy / d) * k : 0
       stick.x = kx
       stick.y = -ky
-      stick.run = d > R * 1.15
-      setJoy({ ...joy, kx, ky, run: stick.run })
+      if (knob.current) knob.current.style.transform = `translate(${kx * R}px, ${ky * R}px)`
+      const run = d > R * 1.15
+      if (run !== stick.run) {
+        stick.run = run
+        setJoy({ ...joy, run })
+      }
     } else if (lookTouch.current && e.pointerId === lookTouch.current.id) {
       const lt = lookTouch.current
       look.yaw -= (e.clientX - lt.x) * LOOK_X
@@ -126,11 +142,11 @@ export function TouchControls() {
       <div ref={layer} className="touch-layer" onPointerDown={down} onPointerMove={move} onPointerUp={end} onPointerCancel={end} onLostPointerCapture={end} />
       {joy && (
         <div className={`joy${joy.run ? ' joy--run' : ''}`} style={{ left: joy.x, top: joy.y }}>
-          <div className="joy-knob" style={{ transform: `translate(${joy.kx * R}px, ${joy.ky * R}px)` }} />
+          <div ref={knob} className="joy-knob" />
           {joy.run && <span className="joy-run">RUN</span>}
         </div>
       )}
-      {!blocked && showTips && (
+      {active && showTips && (
         <>
           {/* first-time hints; they fade on their own */}
           <span className="touch-tip touch-tip--l">LEFT THUMB · MOVE</span>
@@ -142,12 +158,12 @@ export function TouchControls() {
           {portrait && <span className="rotate-hint">↻ TURN SIDEWAYS FOR THE BEST VIEW</span>}
         </>
       )}
-      {!blocked && !mapOpen && (
+      {active && (
         <button className="touch-map slant" onClick={openMap} aria-label="Map">
           <span className="unslant">MAP</span>
         </button>
       )}
-      {!blocked && (
+      {active && (
         <button className="touch-pause slant" onClick={() => useGame.getState().setPaused(true)} aria-label="Pause">
           <span className="unslant touch-pause-bars" />
         </button>

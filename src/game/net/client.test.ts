@@ -75,3 +75,31 @@ it('pauses only city polling while hidden and immediately refreshes on return', 
     stop()
   }
 })
+
+it('rejoins after the city recognises a newly approved player without a reload', async () => {
+  vi.useFakeTimers()
+  vi.stubEnv('NEXT_PUBLIC_REALTIME_URL', 'http://127.0.0.1:4238')
+  vi.stubGlobal('document', Object.assign(new EventTarget(), { visibilityState: 'visible' }))
+  const sockets: string[] = []
+  vi.stubGlobal('WebSocket', class {
+    constructor(url: string) { sockets.push(url) }
+    close() {}
+  })
+  let approved = false
+  vi.stubGlobal('fetch', async () => approved
+    ? Response.json({ room: 'raffles#1', counts: {}, rooms: {}, online: {} })
+    : new Response(null, { status: 401 }))
+
+  const { startNet } = await import('./client')
+  const stop = startNet()
+  try {
+    await vi.advanceTimersByTimeAsync(30_000)
+    expect(sockets).toHaveLength(0)
+    approved = true
+    await vi.advanceTimersByTimeAsync(30_000)
+    expect(sockets).toHaveLength(1)
+    expect(useNet.getState().room).toBe('raffles#1')
+  } finally {
+    stop()
+  }
+})

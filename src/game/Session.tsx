@@ -51,7 +51,7 @@ export function Session() {
         clearOnboardingDraft()
         const game = useGame.getState()
         if (game.phase === 'create' && useAccess.getState().stage !== 'signin') game.endCreate()
-        useAccess.setState({ status: 'ghost', reason: null, resend: false, editing: false })
+        useAccess.setState({ status: 'ghost', reason: null, resend: false, editing: false, paying: false, payError: null })
       }
     })
     if (!supabase) {
@@ -73,16 +73,23 @@ export function Session() {
         // pay path: the email is confirmed — save the application (nothing goes live)
         const r = await submitApplication(email)
         if (owner !== directorySessionVersion()) return
-        if (!r.ok) return useGame.getState().showToast(`COULDN’T SAVE — ${r.error?.toUpperCase()}`, 'bad')
+        if (!r.ok) {
+          if (useAccess.getState().result === 'confirm') useAccess.setState({ stage: 'steps', result: null })
+          return useGame.getState().showToast('COULDN’T SAVE APPLICATION · TRY AGAIN', 'bad')
+        }
         // sent again over one filed before the email was confirmed: it's in the queue already, nothing to pay
         if (r.status === 'under_review') {
           useAccess.setState({ status: 'review', resend: false, stage: 'result', result: 'review' })
           return useGame.getState().showToast('EMAIL CONFIRMED · SENT FOR REVIEW', 'good')
         }
         // they already pressed "submit": carry on to the checkout (or, while free, straight to review)
-        useAccess.setState({ status: 'applied' })
-        useGame.getState().showToast(APPLICATIONS_FREE ? 'EMAIL CONFIRMED · SENT FOR REVIEW' : 'EMAIL CONFIRMED · TAKING YOU TO PAYMENT', 'good')
-        return useAccess.getState().pay(email)
+        useAccess.setState({ status: 'applied', stage: 'result', result: 'saved' })
+        await useAccess.getState().pay(email)
+        if (owner !== directorySessionVersion()) return
+        const { status, payError } = useAccess.getState()
+        if (payError) return useGame.getState().showToast('APPLICATION SAVED · TRY SENDING AGAIN', 'bad')
+        if (status === 'review') useGame.getState().showToast('EMAIL CONFIRMED · SENT FOR REVIEW', 'good')
+        return
       }
       // back from the Dodo checkout: ?paid=1&payment_id=…&status=…
       const back = new URLSearchParams(window.location.search)
@@ -91,8 +98,7 @@ export function Session() {
         const url = new URL(window.location.href)
         ;['paid', 'payment_id', 'status', 'subscription_id', 'email'].forEach((k) => url.searchParams.delete(k))
         window.history.replaceState(null, '', url)
-        await useAccess.getState().confirmPayment(paymentId)
-        return
+        if (!APPLICATIONS_FREE) return useAccess.getState().confirmPayment(paymentId)
       }
       await useAccess.getState().loadApplication()
       if (owner !== directorySessionVersion()) return

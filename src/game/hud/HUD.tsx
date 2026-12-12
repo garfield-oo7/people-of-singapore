@@ -16,6 +16,7 @@ import { useClock } from '../scene/time'
 import { clockText, phaseAt } from '../scene/daylight'
 import { Minimap } from '../map/Minimap'
 import { TravelHud } from './PortalPicker'
+import { Nearby } from './Nearby'
 import { requestMacLook } from '../player/input'
 
 function useFreshPeople() {
@@ -80,6 +81,7 @@ export function HUD() {
           </button>
         </div>
         <TravelHud />
+        <Nearby key={memberKey} />
         <div className="slant hud-weather" title="Time in Singapore">
           <span className="unslant">
             {phaseAt(hour) === 'night' ? '☾' : '☀'} {clockText(hour)}

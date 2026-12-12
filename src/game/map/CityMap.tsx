@@ -172,7 +172,7 @@ function MapCard() {
     const start = me && !reducedMotion() ? clampView({ cx: me.x, cz: me.z, s: LANDING_ZOOM }, limits) : fit
     viewRef.current = start
     setView(start)
-    animateTo(fit, 1100, () => setLanding(false))
+    animateTo(fit, 600, () => setLanding(false))
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [ready])
 
@@ -245,7 +245,8 @@ function MapCard() {
   }, [view, size, ready, tick, route])
 
   const layout = useMemo(() => {
-    if (!view || !ready) return []
+    // Hidden labels would otherwise rebuild and steal clicks throughout the opening zoom.
+    if (landing || !view || !ready) return []
     const me = player.pos
     const [mx, my] = me ? [(me.x - view.cx) * view.s + size.w / 2, (me.z - view.cz) * view.s + size.h / 2] : [-99, -99]
     // the zoom buttons, the credit and your arrow stay uncovered
@@ -255,7 +256,7 @@ function MapCard() {
       [mx - 13, my - 13, mx + 13, my + 13],
     ]
     return layoutPins(pins, view, size, limits, keepOut)
-  }, [pins, view, size, ready, limits])
+  }, [landing, pins, view, size, ready, limits])
   // eslint-disable-next-line react-hooks/exhaustive-deps
   const people = useMemo(() => mapPeople(), [tick, district])
 
@@ -480,7 +481,7 @@ function MapCard() {
           <footer className="map-foot">
             <span className="map-foot-k">ELSEWHERE IN THE CITY</span>
             {elsewhere.map((d) => (
-              <button key={d.id} className="map-district slant" onClick={() => walk({ kind: 'portal' })}>
+              <button key={d.id} className="map-district slant" onClick={() => walk({ kind: 'portal', to: d.id })}>
                 <span className="unslant">
                   {d.title}
                   {liveHere(d.id) > 0 && <em>· {liveHere(d.id)} LIVE</em>}

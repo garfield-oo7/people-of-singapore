@@ -6,10 +6,15 @@ import type { MapPlace, PlaceKind } from '../travel/target'
 import { placeCorrections } from './placeCorrections'
 import { insidePoly } from './field'
 import { destinations as coastDestinations } from './eastcoastpark/layout'
+import { destinations as kampongglam } from './kampongglam/layout'
+import { destinations as joochiat } from './joochiat/layout'
+import { destinations as tiongbahru } from './tiongbahru/layout'
+import { destinations as sentosaDestinations } from './sentosa/layout'
 import { TP_OSM } from './tanjongpagar/osm.generated'
 import type { OsmPlaces } from './osm'
 import { quayDestination } from '../../../shared/net/boatQuay'
 import { pavilions } from './raffles/layout'
+import { parkSign } from './marinabay/layout'
 import { museumCentre } from './marinabay/museum'
 import { brewerkz, jypsy, jypsyStep, shakeDoor, terracePoint } from './marinabay/terraceLayout'
 import { MB_PLACES } from './marinabay/places.generated'
@@ -36,7 +41,8 @@ function feature(district: DistrictId, id: string): Pick<MapPlace, 'featured' | 
 
 const [jypsyStopX, jypsyStopZ] = terracePoint(jypsy, 1.5, 3.5)
 const [jypsyStepX, jypsyStepZ] = terracePoint(jypsy, jypsyStep.x, jypsyStep.z)
-const fullertonEntrances: Record<string, Pick<MapPlace, 'x' | 'z' | 'arrivalLookAt'> | undefined> = {
+const marinaEntrances: Record<string, Pick<MapPlace, 'x' | 'z' | 'arrivalLookAt'> | undefined> = {
+  w687917300: { x: parkSign[0] - 4, z: parkSign[1], arrivalLookAt: { x: parkSign[0], z: parkSign[1] } },
   n9061690317: { x: -61.88, z: 195.33, arrivalLookAt: { x: brewerkz.x, z: brewerkz.z } },
   n6385322085: { x: -46.89, z: 139.05, arrivalLookAt: { x: -48.78, z: 138.36 } },
 }
@@ -121,6 +127,10 @@ const porch = (p: { x: number; z: number; yaw: number }) => ({ x: p.x + Math.sin
  */
 function hand(district: DistrictId): HandPlace[] {
   if (district === 'eastcoastpark') return coastDestinations.map(p => ({ ...p, kind: 'park', rank: 95, featured: true }))
+  if (district === 'kampongglam' || district === 'joochiat' || district === 'tiongbahru' || district === 'sentosa') {
+    const landmarks = { kampongglam, joochiat, tiongbahru, sentosa: sentosaDestinations }
+    return landmarks[district].map(p => ({ ...p, kind: 'landmark', rank: 95, featured: true }))
+  }
   if (district === 'marinabay') {
     const landmarks = ['w182819157', 'n6283080658', 'n4302905987', 'r14314416', 'w97582570', 'r18007977', 'w230082125']
     const mapped = landmarks.map(key => {
@@ -170,8 +180,8 @@ function build(district: DistrictId): MapPlace[] {
     if (correction?.closed) return []
     const name = correction?.name ?? p.name
     // Route to the public entrance when the building centre is inaccessible.
-    const fullerton = district === 'marinabay' ? fullertonEntrances[p.id] : undefined
-    const door = district === 'raffles' ? rafflesEntrances[p.id] : fullerton
+    const marina = district === 'marinabay' ? marinaEntrances[p.id] : undefined
+    const door = district === 'raffles' ? rafflesEntrances[p.id] : marina
     let { x, z } = door ?? p
     const unit = district === 'tanjongpagar' && correction?.building
       ? TP_OSM.buildings.find(b => b.id === correction.building) : undefined
@@ -180,14 +190,23 @@ function build(district: DistrictId): MapPlace[] {
       x = r2(unit.poly.reduce((sum, v) => sum + v[0], 0) / unit.poly.length)
       z = r2(unit.poly.reduce((sum, v) => sum + v[1], 0) / unit.poly.length)
     }
-    return [{ id, district, name, ...classify(p.cls, name, p.notable), ...feature(district, p.id), ...fullerton, x, z }]
+    return [{ id, district, name, ...classify(p.cls, name, p.notable), ...feature(district, p.id), ...marina, x, z }]
   })
   // the most prominent of a name wins, so a hawker centre's node and its building way show once
   osm.sort((a, b) => b.rank - a.rank || (a.id < b.id ? -1 : 1))
-  const handCount = out.length
+  const byName = new Map<string, MapPlace[]>()
+  function matches(name: string) {
+    const key = norm(name)
+    let places = byName.get(key)
+    if (!places) byName.set(key, (places = []))
+    return places
+  }
+  for (const p of out) matches(p.name).push(p)
   for (const p of osm) {
-    const dupe = out.some((q, i) => norm(q.name) === norm(p.name) && Math.hypot(q.x - p.x, q.z - p.z) < (i < handCount ? HAND_R : SAME_R))
-    if (!dupe) out.push(p)
+    const nearby = matches(p.name)
+    if (nearby.some(q => Math.hypot(q.x - p.x, q.z - p.z) < (q.id.startsWith('hand:') ? HAND_R : SAME_R))) continue
+    nearby.push(p)
+    out.push(p)
   }
   // plain code-unit order, the same in every browser
   const before = (a: string, b: string) => (a < b ? -1 : a > b ? 1 : 0)

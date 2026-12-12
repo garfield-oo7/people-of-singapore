@@ -3,6 +3,8 @@ import { R } from './palette'
 import { RAFFLES_OSM } from './osm.generated'
 import { rafflesCore } from '../../../../shared/net/boatQuay'
 
+// Paths and the park apron overlap the carriageway in plan at Battery Road.
+export const pavingY = { path: 0.025, park: 0.035, asphalt: 0.05, stripe: 0.065 }
 const rect = rafflesCore
 export const nearWindow = (x: number, z: number, pad = 0) =>
   x >= rect.minX - pad && x <= rect.maxX + pad && z >= rect.minZ - pad && z <= rect.maxZ + pad
@@ -35,7 +37,7 @@ export const kerbRuns = RAFFLES_OSM.roads
         return []
       const length = Math.hypot(bx - ax, bz - az)
       if (!length) return []
-      return [{ ax, az, ux: (bx - ax) / length, uz: (bz - az) / length, length, r: road.width / 2, name: road.name }]
+      return [{ road, i, ax, az, bx, bz, ux: (bx - ax) / length, uz: (bz - az) / length, length, r: road.width / 2, name: road.name }]
     }),
   )
 export type KerbRun = (typeof kerbRuns)[number]
@@ -54,10 +56,10 @@ export const streetTrees: Pt[] = [
   [-134, 29],
   [-134, -24],
   [-131, -46],
-  [-118, -46],
+  [-117.1, -46],
   [-120, -13],
   [-122, 19],
-  [-16, -86],
+  [-19.8, -86],
   [-38, -84],
   [-59, -87],
   [-81, -88],
@@ -76,13 +78,13 @@ export const streetTrees: Pt[] = [
   [-48, -86],
   [-68, -89],
   [-91, -89],
-  [-119, -70],
-  [-119, -57],
+  [-115.8, -70],
+  [-116.5, -57],
   [-118, -34],
-  [-120, -21],
-  [-121, -4],
-  [-122, 10],
-  [-123, 28],
+  [-119.1, -21],
+  [-120.4, -4],
+  [-121.4, 10],
+  [-122.6, 28],
   [-123, 39],
   [-112, 62],
   [-96, 64],
@@ -104,10 +106,10 @@ export const streetSignals: Pt[] = [
 // Kerbside standards following the approaches in frames 1877589465, 1877791241,
 // 1877791497 and 1880689961. Spacing and outreach are photographic estimates.
 export const streetLamps: Pt[] = [
-  [-121, -62],
-  [-122, -26],
-  [-124, 12],
-  [-125, 42],
+  [-116.8, -62],
+  [-119.5, -26],
+  [-122.1, 12],
+  [-124, 42],
   [-98, 64],
   [-62, 68],
   [-36, 70],

@@ -2,19 +2,12 @@
 
 import { useEffect, useMemo } from 'react'
 import { Geo, cap } from '../build'
-import { WaterMaterial } from '../../scene/Water'
+import { WaterMaterial, waterRipples } from '../../scene/Water'
 import { JET_IMPACT, WATER, waterY } from './layout'
 import { MB } from './palette'
 
 const bayFunctions = `
-vec2 baySkySlopes(vec2 p, float t, float a, float b){
-  // Cross the long waves with shorter ripples, fading their slopes below pixel resolution.
-  vec2 phase = vec2(dot(p, vec2(6.8, 3.1)), dot(p, vec2(-2.9, 8.4)));
-  phase += 2.8 * vec2(b,a) + vec2(t,-t);
-  vec2 resolved = 1. - smoothstep(vec2(.6), vec2(2.4), fwidth(phase));
-  return .008 * vec2(a,b) + .025 * resolved * sin(phase);
-}
-
+${waterRipples}
 float reflection(vec3 ray, vec2 tower, float wobble){
   if(ray.x<0.025)return 0.0;
   float t=(tower.x-cameraPosition.x)/ray.x;
@@ -47,6 +40,6 @@ export function Bay() {
   }, [])
   useEffect(() => () => geo.dispose(), [geo])
   return <mesh geometry={geo}>
-    <WaterMaterial tint={MB.water} declarations={bayFunctions} skySlopes="baySkySlopes(p, t, a, b) * fade" landmarks={landmarks} fog={false} />
+    <WaterMaterial tint={MB.water} declarations={bayFunctions} skySlopes="waterRipples(p, t, a, b) * fade" landmarks={landmarks} fog={false} />
   </mesh>
 }

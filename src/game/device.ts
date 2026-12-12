@@ -16,8 +16,6 @@ export const isTablet = isTouch && !isPhone
 
 export const freePointerLook = hasWindow && /^Mac/.test(navigator.platform)
 
-const deviceDpr = hasWindow ? window.devicePixelRatio || 1 : 1
-
 /** 2 = high · 1 = medium · 0 = low */
 export type Level = 0 | 1 | 2
 
@@ -32,14 +30,15 @@ const PROFILE: Record<Level, Profile> = isTouch
       0: { dpr: 1.5, pixels: 1.5e6, ao: null },
     }
   : {
-      2: { dpr: 1.75, pixels: Infinity, ao: 'medium' },
-      1: { dpr: 1.5, pixels: Infinity, ao: 'performance' },
-      0: { dpr: 1.25, pixels: Infinity, ao: null },
+      2: { dpr: 1.75, pixels: 2560 * 1440, ao: 'medium' },
+      1: { dpr: 1.5, pixels: 2240 * 1260, ao: 'performance' },
+      0: { dpr: 1.25, pixels: 1600 * 900, ao: null },
     }
 
 const params = hasWindow ? new URLSearchParams(window.location.search) : null
 /** ?q=high|medium|low pins the quality level (adaptive stepping off). */
-const pinned = ({ high: 2, medium: 1, low: 0 } as Record<string, Level>)[params?.get('q') ?? '']
+const preset = params?.get('q')
+const pinned = preset === 'high' ? 2 : preset === 'medium' ? 1 : preset === 'low' ? 0 : undefined
 export const qualityPinned = pinned !== undefined
 /** Diagnostic URL switches, e.g. ?shadows=off|static, ?post=off|nobloom|nosmaa. */
 export const flag = (k: string) => params?.get(k) ?? null
@@ -61,35 +60,45 @@ export const rendererCounters = showQualityDebug || !!params?.has('perf') || !!p
 type QualityState = {
   level: Level
   fps: number
-  /** Settled: no more switching this session (switching back and forth is what stutters). */
+  /** Pinned by URL or already at the only sustainable level. */
   locked: boolean
   /** Lowest level reached so far this session. */
   low: Level
   step: (d: 1 | -1) => void
-  lock: () => void
+  ceiling: Level
   setFps: (f: number) => void
 }
 
+// When even the high tier is at most half the viewport width, start without AO.
+// This avoids two expensive resizes on entry. A smooth walk can still raise quality.
+const largeDesktop = hasWindow && !isTouch && window.innerWidth * window.innerHeight >= 4 * PROFILE[2].pixels
+const initialLevel = pinned ?? (largeDesktop ? 0 : 2)
+
 export const useQuality = create<QualityState>((set, get) => ({
-  level: pinned ?? 2,
+  level: initialLevel,
   fps: 0,
   locked: qualityPinned,
-  low: pinned ?? 2,
+  ceiling: 2,
+  low: initialLevel,
   step: (d) => {
-    if (get().locked) return
-    const level = Math.max(0, Math.min(2, get().level + d)) as Level
-    set({ level, low: Math.min(get().low, level) as Level })
+    const { level, low, ceiling, locked } = get()
+    if (locked) return
+    const next = Math.max(0, Math.min(ceiling, level + d)) as Level
+    if (next === level) return
+    // If a recovery failed, don't keep trying it. A heavier district can still step down.
+    const limit = d < 0 && level > low ? next : ceiling
+    set({ level: next, low: Math.min(low, next) as Level, ceiling: limit, locked: limit === 0 })
   },
-  // settle at the LOWEST level this device needed, not wherever the last flip landed
-  lock: () => set({ locked: true, level: get().low }),
   setFps: (fps) => set({ fps }),
 }))
 
 export function profile(level: Level) {
   const p = PROFILE[level]
   const css = hasWindow ? window.innerWidth * window.innerHeight : 1
-  const budget = Math.sqrt(p.pixels / css)
-  return { dpr: Math.max(1, Math.min(deviceDpr, p.dpr, budget)), ao: p.ao }
+  const deviceDpr = hasWindow ? window.devicePixelRatio || 1 : 1
+  // Only the 3D canvas scales below CSS resolution. Keep ?q=high for full-size desktop captures.
+  const budget = !isTouch && pinned === 2 ? Infinity : Math.sqrt(p.pixels / css)
+  return { dpr: Math.min(deviceDpr, p.dpr, budget), ao: p.ao }
 }
 
 /** Fixed per device (changing these at runtime would rebuild every shadow / pass). */

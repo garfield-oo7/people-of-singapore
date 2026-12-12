@@ -4,7 +4,8 @@ import { useEffect } from 'react'
 import { useNet } from '../net/useNet'
 import { useDirectory } from '../people/directory'
 import { useOnboarding } from '../onboarding'
-import { useAccess } from '../access'
+import { guestOnly, signInFirst, useAccess } from '../access'
+import { isMapOpen } from '../map/state'
 import { activeStatus, useExpiryTick, useMyStatus } from '../status'
 import { openYou } from './YouPanel'
 import { useCanSetStatus } from './StatusEditor'
@@ -39,6 +40,7 @@ export function YouCard() {
   const canStatus = useCanSetStatus()
   const invited = useAccess((s) => !!s.linkCode)
   const signedIn = useDirectory((s) => !!s.userId)
+  const combinedEntry = signInFirst(status, invited, signedIn)
 
   const become = () => {
     const ob = useOnboarding.getState()
@@ -57,7 +59,7 @@ export function YouCard() {
 
   // links from the approval email: /?signin opens the sign-in screen
   useEffect(() => {
-    if (phase !== 'play' || signedIn) return
+    if (guestOnly || phase !== 'play' || signedIn) return
     const url = new URL(window.location.href)
     if (!url.searchParams.has('signin')) return
     url.searchParams.delete('signin')
@@ -65,20 +67,25 @@ export function YouCard() {
     signIn()
   }, [phase, signedIn])
 
-  // ghosts: V = become visible · L = sign in (not signed in only). Members' V / N / I live in the YOU panel.
+  // Y opens the entry screen for guests. Members use Y for Nearby.
   useEffect(() => {
+    if (guestOnly) return
     const onKey = (e: KeyboardEvent) => {
+      if (e.code !== 'KeyV' && e.code !== 'KeyL' && e.code !== 'KeyY') return
+      if (e.repeat || e.ctrlKey || e.metaKey || e.altKey || e.isComposing || isTyping(e)) return
       const g = useGame.getState()
-      if ((e.code !== 'KeyV' && e.code !== 'KeyL') || isTyping(e) || g.phase !== 'play' || g.openId || g.searchOpen || g.statusOpen || g.connectOpen || g.invitesOpen || g.profileOpen || g.paused || g.portalOpen || g.travel) return
-      if (useDirectory.getState().me) return
-      if (e.code === 'KeyV') return become()
-      if (!useDirectory.getState().userId && canSignIn(useAccess.getState().status)) signIn()
+      if (g.phase !== 'play' || g.openId || g.searchOpen || g.statusOpen || g.connectOpen || g.invitesOpen || g.profileOpen || g.portalOpen || g.travel || isMapOpen()) return
+      const { me, userId } = useDirectory.getState()
+      if (me) return
+      const { status, linkCode } = useAccess.getState()
+      if (e.code === 'KeyV' || signInFirst(status, !!linkCode, !!userId)) return become()
+      if (e.code === 'KeyL' && !userId && canSignIn(status)) signIn()
     }
     window.addEventListener('keydown', onKey)
     return () => window.removeEventListener('keydown', onKey)
   })
 
-  if (phase !== 'play' || busy) return null
+  if (guestOnly || phase !== 'play' || busy) return null
 
   if (!me) {
     // the tracking banner owns top-centre while you're heading to someone
@@ -92,14 +99,14 @@ export function YouCard() {
           </svg>
           <span className="ghostbar-text">
             <b>{GHOST_COPY[status].title}</b>
-            <span>{GHOST_COPY[status].line}</span>
+            <span>{combinedEntry ? 'Sign in or join to appear on the map.' : GHOST_COPY[status].line}</span>
           </span>
           <button className={`btn-primary slant ghostbar-cta${status === 'rejected' ? ' ghostbar-cta--quiet' : ''}`} onClick={become}>
             <span className="unslant">
               {status === 'ghost' && invited ? 'USE YOUR INVITE' : GHOST_COPY[status].cta} <span className="keycap">V</span>
             </span>
           </button>
-          {!signedIn && canSignIn(status) && (
+          {!signedIn && !combinedEntry && canSignIn(status) && (
             <button className="btn-primary slant ghostbar-cta ghostbar-signin" onClick={signIn}>
               <span className="unslant">
                 SIGN IN <span className="keycap">L</span>

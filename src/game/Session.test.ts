@@ -14,6 +14,11 @@ const db = vi.hoisted(() => ({
   removeChannel: vi.fn(),
   stopChat: vi.fn(),
   loadApplication: vi.fn(),
+  pendingAction: vi.fn(),
+  save: vi.fn(),
+  pay: vi.fn(),
+  showToast: vi.fn(),
+  setAccess: vi.fn(),
 }))
 vi.mock('react', () => ({ useEffect: db.effect }))
 vi.mock('@/lib/apply', () => ({ APPLICATIONS_FREE: true }))
@@ -28,12 +33,12 @@ vi.mock('@/lib/supabase', () => ({
 }))
 vi.mock('./chat', () => ({ startChat: db.startChat, catchUpChat: db.chat, stopChat: db.stopChat }))
 vi.mock('./connect', () => ({ useConnect: { getState: () => ({ loadSettings: vi.fn(), load: vi.fn(), reset: vi.fn(), setLive: vi.fn() }) } }))
-vi.mock('./access', () => ({ useAccess: { setState: vi.fn(), getState: () => ({ loadApplication: db.loadApplication, status: db.status }) } }))
-vi.mock('./onboarding', () => ({ clearOnboardingDraft: vi.fn(), useOnboarding: { getState: () => ({ draft: {} }) } }))
+vi.mock('./access', () => ({ useAccess: { setState: db.setAccess, getState: () => ({ loadApplication: db.loadApplication, status: db.status, pay: db.pay, result: 'confirm' }) } }))
+vi.mock('./onboarding', () => ({ pendingAction: db.pendingAction, submitApplication: db.save, clearOnboardingDraft: vi.fn(), useOnboarding: { getState: () => ({ draft: {} }) } }))
 vi.mock('@shared/net/protocol', () => import('../../shared/net/protocol'))
 vi.mock('./people/bodies', () => ({ player: {} }))
 vi.mock('./net/remotes', () => ({ clearRemotes: () => {} }))
-vi.mock('./store', () => ({ useGame: { setState: vi.fn(), getState: () => ({ phase: 'play', district: 'raffles' }), subscribe: () => () => {} } }))
+vi.mock('./store', () => ({ useGame: { setState: vi.fn(), getState: () => ({ phase: 'play', district: 'raffles', showToast: db.showToast }), subscribe: () => () => {} } }))
 
 import './districts'
 import { useDirectory } from './people/directory'
@@ -63,6 +68,27 @@ afterEach(() => {
   vi.unstubAllEnvs()
   vi.useRealTimers()
   vi.unstubAllGlobals()
+})
+
+it('leaves a saved draft ready to retry if review submission fails after email verification', async () => {
+  db.pendingAction.mockReturnValue('apply')
+  db.save.mockResolvedValue({ ok: true, status: 'draft' })
+  db.profiles.mockResolvedValue({ data: [], error: null })
+  await db.subscribe.mock.calls[0][0]('SIGNED_IN', restored)
+  await vi.advanceTimersByTimeAsync(0)
+  expect(db.pay).toHaveBeenCalledWith(db.member.email)
+  expect(db.setAccess).toHaveBeenCalledWith(expect.objectContaining({ status: 'applied', stage: 'result', result: 'saved' }))
+  expect(db.showToast).not.toHaveBeenCalledWith(expect.stringMatching(/sent for review/i), 'good')
+})
+
+it('returns to the application if saving fails after email verification', async () => {
+  db.pendingAction.mockReturnValue('apply')
+  db.save.mockResolvedValue({ ok: false, error: 'Offline' })
+  db.profiles.mockResolvedValue({ data: [], error: null })
+  await db.subscribe.mock.calls[0][0]('SIGNED_IN', restored)
+  await vi.advanceTimersByTimeAsync(0)
+  expect(db.pay).not.toHaveBeenCalled()
+  expect(db.setAccess).toHaveBeenCalledWith(expect.objectContaining({ stage: 'steps', result: null }))
 })
 
 it('restores an approved member during boot when the first profiles read fails temporarily', async () => {

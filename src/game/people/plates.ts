@@ -1,9 +1,18 @@
 export type Lod = 'near' | 'mid' | 'far' | 'off'
 
-type Plate = { el: HTMLDivElement; d: number; want: Lod; x: number; y: number; behind: boolean; shown: Lod; tall?: boolean }
+type Label = { dataset: { lod?: string }; style: Pick<CSSStyleDeclaration, 'translate'> }
+type Plate = { el: Label; d: number; want: Lod; x: number; y: number; behind: boolean; shown: Lod; tall?: boolean }
 
 /** Per-frame nameplate requests, written by each <Person/>, resolved by declutter(). */
 export const plates = new Map<string, Plate>()
+
+export function mountPlate(id: string, el: Label) {
+  const plate: Plate = { el, d: Infinity, want: 'off', x: 0, y: 0, behind: true, shown: 'off' }
+  plates.set(id, plate)
+  return () => {
+    if (plates.get(id) === plate) plates.delete(id)
+  }
+}
 
 // Approximate on-screen footprint (px) of a plate at each detail level.
 const SIZE: Record<Exclude<Lod, 'off'>, [number, number]> = {
@@ -20,10 +29,10 @@ const DEMOTE: Record<Lod, Lod> = { near: 'far', mid: 'far', far: 'off', off: 'of
  * collide is demoted (to name-only, then hidden). Keeps crowds readable.
  */
 export function declutter(width: number, height: number) {
-  const list = [...plates.values()].sort((a, b) => a.d - b.d)
+  const list = [...plates.values()].filter(p => p.shown !== 'off' || p.want !== 'off').sort((a, b) => a.d - b.d)
   const placed: [number, number, number, number][] = []
   for (const p of list) {
-    let lod: Lod = p.behind ? 'off' : p.want
+    let lod: Lod = p.behind || Math.abs(p.x) > 1.5 || Math.abs(p.y) > 1.5 ? 'off' : p.want
     const cx = ((p.x + 1) / 2) * width
     const cy = ((1 - p.y) / 2) * height
     while (lod !== 'off') {
@@ -36,6 +45,10 @@ export function declutter(width: number, height: number) {
         break
       }
       lod = DEMOTE[lod]
+    }
+    if (lod !== 'off') {
+      const translate = `${cx.toFixed(1)}px ${cy.toFixed(1)}px`
+      if (p.el.style.translate !== translate) p.el.style.translate = translate
     }
     if (lod !== p.shown) {
       p.shown = lod
