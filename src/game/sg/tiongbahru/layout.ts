@@ -193,7 +193,8 @@ export const lamps: Pt[] = [
 ]
 export const signs = [
   { name: 'Seng Poh Rd', x: 12.2, z: 6, yaw: south },
-  { name: 'Seng Poh Lane', x: 12.85, z: -4.4, yaw: west },
+  // Mount below the Bak Kut Teh fascia so it clears both sightlines from Seng Poh Road.
+  { name: 'Seng Poh Lane', x: 13.78, z: -4.06, yaw: west, y: 2.35 },
   { name: 'Eng Hoon St', x: 12.3, z: -61, yaw: south },
   { name: 'Eng Watt St', x: 13.2, z: 65, yaw: north },
 ]

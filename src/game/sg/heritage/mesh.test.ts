@@ -51,6 +51,17 @@ it('keeps street sign ends clear of buildings, the carriageway and kerb', () => 
   }
 })
 
+it('shows the full Seng Poh Lane plate beneath the shop fascia on both approaches', () => {
+  const sign = tiongBahru.signs.find(s => s.name === 'Seng Poh Lane')!
+  // The 60 cm shop sign is centred at 3.03 m with a 6 cm frame on each edge.
+  expect((sign.y ?? streetSign.y) + streetSign.height / 2).toBeLessThan(3.03 - 0.3 - 0.06)
+  // East-facing camera positions from the 960 × 600 street and junction walks.
+  for (const [x, z] of [[6.1, -3.85], [7.1, 0.05]]) {
+    const halfView = (sign.x - x) * Math.tan(28 * Math.PI / 180) * (960 / 600)
+    expect(Math.abs(sign.z - z) + streetSign.width / 2).toBeLessThan(halfView)
+  }
+})
+
 it('keeps both Koon Seng Road front gates on the parcel line with the houses behind them', () => {
   const batch = { solid: new Geo(), windows: new Geo() }
   terraces(batch)

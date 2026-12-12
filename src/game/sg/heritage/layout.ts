@@ -26,6 +26,7 @@ export function plot(kind: Facade, x0: number, z0: number, x1: number, z1: numbe
 }
 
 export const streetSign = { width: 2.4, height: 0.46, y: 2.76 }
+export const postHeight = (y = streetSign.y) => y + streetSign.height / 2
 export const street = (width: number, ...pts: Pt[]): Street => ({ width, pts, foot: false })
 export const lane = (width: number, ...pts: Pt[]): Street => ({ width, pts, foot: true })
 export const bench = (x: number, z: number, yaw: number): Seat => ({ x, z, yaw, w: 2, h: 0.48 })
@@ -43,7 +44,7 @@ export type DistrictLayout = {
   park?: Pt[]
   crossings: Pt[]
   lamps: Pt[]
-  signs: { name: string; x: number; z: number; yaw: number }[]
+  signs: { name: string; x: number; z: number; yaw: number; y?: number }[]
   shops: Shop[]
   landmarks: { key: string; name: string; x: number; z: number }[]
 }
@@ -70,7 +71,7 @@ export function neighbourhood(layout: DistrictLayout) {
   }
   for (const { x, z } of trees) obstacle(x, z, 0.24, 0.24, 4)
   for (const [x, z] of lamps) obstacle(x, z, 0.13, 0.13, 8.6)
-  for (const { x, z } of signs) obstacle(x, z, 0.07, 0.07, 3)
+  for (const { x, z, y } of signs) obstacle(x, z, 0.07, 0.07, postHeight(y))
   for (const { x, z, w, yaw } of benches) {
     const across = Math.abs(Math.sin(yaw)) > 0.5
     obstacle(x, z, across ? 0.29 : w / 2, across ? w / 2 : 0.29, 1)

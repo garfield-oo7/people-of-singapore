@@ -10,7 +10,7 @@ import { Box, LiteKit } from '../../world/kit'
 import { cap, dashes, Geo, pathEdges, ribbon } from '../build'
 import { LampPools, NightLights, SignBoard, SignGlow, StoneTable, StreetLamp } from '../kit'
 import type { Pt } from '../osm'
-import { streetSign, type DistrictLayout } from './layout'
+import { postHeight, streetSign, type DistrictLayout } from './layout'
 import { roadPaint, type Batch } from './mesh'
 import { p } from './palette'
 import { ShopSigns } from './ShopSigns'
@@ -77,16 +77,16 @@ function Streets({ layout }: { layout: DistrictLayout }) {
         </group>
       ))}
       <ShopSigns shops={layout.shops} />
-      {layout.signs.map(({ name, x, z, yaw }) => (
+      {layout.signs.map(({ name, x, z, yaw, y = streetSign.y }) => (
         <group key={name} position={[x, 0, z]} rotation-y={yaw}>
-          <Box s={[0.12, 3, 0.12]} p={[0, 1.5, 0]} c={p.iron} />
+          <Box s={[0.12, postHeight(y), 0.12]} p={[0, postHeight(y) / 2, 0]} c={p.iron} />
           {[0, Math.PI].map((angle) => (
             <SignBoard
               key={angle}
               spec={{ en: name, style: 'plate', bg: p.rail, fg: p.plaster }}
               w={streetSign.width}
               h={streetSign.height}
-              p={[0, streetSign.y, 0]}
+              p={[0, y, 0]}
               r={[0, angle, 0]}
               depth={0.14}
               frame={null}
