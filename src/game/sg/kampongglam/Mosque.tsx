@@ -41,7 +41,28 @@ function buildMosque() {
         [rt, top] = profile[i]
       drum(x, z, base + radius * y, radius * r, base + radius * top, radius * rt, i === 1 ? p.shadow : i < 4 ? p.ochre : p.gold, n)
     }
-    drum(x, z, base + radius * 1.31, radius * 0.045, base + radius * 1.65, 0.015, p.ochre)
+    const finial = base + radius * 1.31
+    drum(x, z, finial, radius * 0.045, finial + radius * 0.23, 0.035, p.ochre)
+    if (radius <= 2) return
+    // The gilded crescent above the main domes reads against the sky from Bussorah Street.
+    for (const y of [0.28, 1.18]) {
+      drum(x, z, finial+y-0.18, 0.1, finial+y, 0.34, p.gold)
+      drum(x, z, finial+y, 0.34, finial+y+0.18, 0.1, p.ochre)
+    }
+    const arc = (i: number, inner: boolean, dz: number): V3 => {
+      const angle = Math.PI * (0.77 + i * 1.46 / 24)
+      const r = inner ? 0.65 : 0.82
+      return [x + Math.cos(angle) * r, finial + 2.67 + Math.sin(angle) * r + (inner ? 0.22 : 0), z + dz]
+    }
+    for (let i = 0; i < 24; i++) {
+      for (const dz of [-0.08, 0.08]) {
+        g.color(p.gold).quad(arc(i,false,dz), arc(i+1,false,dz), arc(i+1,true,dz), arc(i,true,dz), [0,0,dz])
+      }
+      for (const inner of [true, false]) {
+        const a = arc(i, inner, -0.08), b = arc(i+1, inner, -0.08)
+        g.color(p.ochre).quad(a, b, arc(i+1,inner,0.08), arc(i,inner,0.08), [0, inner ? 1 : -1, 0])
+      }
+    }
   }
   function arch(x: number, y: number, z: number, w: number, h: number, mesh: Geo, color: string) {
     const v = (u: number, height: number): V3 => [x + u * w, y + height * h, z]
@@ -71,7 +92,14 @@ function buildMosque() {
       drum(x, corner, 14.8, 2, 15.6, 2.45, p.limewash, 8)
       drum(x, corner, 15.6, 2.45, 16.3, 2.45, p.jade, 8)
       drum(x, corner, 16.3, 2.45, 16.6, 1.44, p.limewash, 8)
-      drum(x, corner, 16.6, 1.44, 20.6, 1.34, p.sandstone, 8)
+      drum(x, corner, 16.6, 1.44, 20.6, 1.34, p.limewash, 8)
+      for (let i = 0; i < 8; i++) {
+        const a = i * Math.PI / 4
+        const at = (u: number, y: number): V3 => [x + Math.sin(a)*1.34 + u*Math.cos(a), y, corner + Math.cos(a)*1.34 - u*Math.sin(a)]
+        g.color(p.shadow).quad(at(-0.23,17.1), at(0.23,17.1), at(0.23,19.6), at(-0.23,19.6))
+        g.tri(at(-0.23,19.6), at(0.23,19.6), at(0,19.92))
+      }
+      drum(x, corner, 20.1, 1.42, 20.42, 1.65, p.ochre, 8)
       dome(x, corner, 20.7, 1.65)
     }
   }

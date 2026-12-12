@@ -1,4 +1,5 @@
-import { Vector3 } from 'three'
+import { Mesh, MeshBasicMaterial, Raycaster, Vector3 } from 'three'
+import { buildStructures } from './structures'
 import { expect, it, vi } from 'vitest'
 import { active, getDistrict } from '../../districts/active'
 import { approach, findPath } from '../../nav'
@@ -87,6 +88,16 @@ it('keeps walkers out of the lagoon along steep shoreline bends', () => {
           expect(covered, `shoreline at ${x}, ${z}`).toBe(true)
         }
       }
+    }
+  }
+})
+
+it('shows solid lower and upper tower roofs when looking up from the bridge', () => {
+  const mesh = new Mesh(buildStructures(), new MeshBasicMaterial())
+  for (const { x, z } of towers) {
+    for (const dx of [0.8, 3.2]) {
+      const hits = new Raycaster(new Vector3(x + dx, 10.3, z + 0.3), new Vector3(0, 1, 0)).intersectObject(mesh)
+      expect(hits.some(h => h.face!.normal.y < -0.7)).toBe(true)
     }
   }
 })

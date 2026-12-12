@@ -347,7 +347,8 @@ export function addStreets(batch: Batch) {
     }
   }
   for (const [i, [x, z]] of streetTrees.entries()) {
-    post(batch, x, z, 0.18, 0.1, 5.9, asphaltEdge)
+    const trunk = color(R.BRONZE_DARK)
+    post(batch, x, z, 0.23, 0.05, 4.8, trunk)
     // Low shrubs in the planted strips below the canopy (Market and Malacca frames).
     const alongMarket = x < -115 && z > -90
     for (let j = -3; j <= 3; j++) {
@@ -362,25 +363,35 @@ export function addStreets(batch: Batch) {
         batch.tri([u, 0.22, v], [a, 0.22, b], [cx, 0.72 + variation, cz], hedge)
       }
     }
-    // Three overlapping faceted leaf masses form a street canopy with a clear trunk below.
+    // Fork the trunk into the three crowns. Previously the higher crowns
+    // floated more than a metre above the end of the straight post.
     for (let k = 0; k < 3; k++) {
       const ox = x + Math.cos(i + k * 2.1) * 2.1,
         oz = z + Math.sin(i + k * 2.1) * 2.1,
         h = 6.85 + (i % 3) * 0.65 + k * 0.28
       const leaf = color(k % 2 ? R.STREET_LEAF : R.PLANTER_GREEN)
+      const limb = (j: number, top: boolean) => {
+        const a = j * Math.PI / 2, r = top ? 0.12 : 0.21
+        return [(top ? ox : x) + r * Math.cos(a), top ? h : 3.25, (top ? oz : z) + r * Math.sin(a)]
+      }
+      for (let j = 0; j < 4; j++) panel(batch, limb(j+1,false), limb(j,false), limb(j,true), limb(j+1,true), trunk)
       for (let j = 0; j < 8; j++) {
         const a = (j * Math.PI) / 4,
           b = ((j + 1) * Math.PI) / 4
-        const crown = (angle: number, r: number, y: number) => [ox + Math.cos(angle) * r * 1.65, y, oz + Math.sin(angle) * r * 1.65]
+        const crown = (angle: number, r: number, y: number) => {
+          const variation = Math.sin(3 * angle + i + 2 * k)
+          const spread = r * (1.55 + 0.19 * variation)
+          return [ox + Math.cos(angle) * spread, y + 0.24 * variation, oz + Math.sin(angle) * spread]
+        }
         const lowA = crown(a, 1.3, h - 0.95),
           lowB = crown(b, 1.3, h - 0.95)
         const aMid = crown(a, 2.05, h + 0.08),
           bMid = crown(b, 2.05, h + 0.08)
-        const hiA = crown(a, 0.94, h + 1.35),
-          hiB = crown(b, 0.94, h + 1.35)
+        const hiA = crown(a, 1.32, h + 1.35),
+          hiB = crown(b, 1.32, h + 1.35)
         panel(batch, lowB, lowA, aMid, bMid, leaf)
         panel(batch, bMid, aMid, hiA, hiB, leaf)
-        batch.tri(hiB, hiA, [ox, h + 2.5, oz], leaf)
+        batch.tri(hiB, hiA, [ox, h + 1.86, oz], leaf)
         batch.tri(lowA, lowB, [ox, h - 1.15, oz], leaf)
       }
     }

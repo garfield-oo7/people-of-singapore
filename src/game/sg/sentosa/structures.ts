@@ -86,14 +86,24 @@ function tower(g: Geo, { x, z, width, height }: (typeof towers)[number]) {
       if (y < 9) for (const d of [-1, 1]) beam(g.color(p.timber), corner(0, y + 1.5), corner(d * (s - 0.7), y + 3.8), 0.2)
     }
     const eave = s + 0.8
-    const peak = corner(0, height, 0)
-    g.color(face % 2 ? p.tile : p.tileLight).tri(corner(-eave, height - 4, eave), corner(eave, height - 4, eave), peak, [0, 1, 0])
-    beam(g.color(p.tileDark), corner(-eave, height - 4, eave), corner(eave, height - 4, eave), 0.3)
-    beam(g.color(p.tile), corner(-eave, height - 4, eave), peak, 0.29)
-    for (let i = 1; i <= 9; i++) {
-      const t = 1 - i / 10
-      beam(g.color(p.tile), corner(-eave * t, height - 4 * t, eave * t), corner(eave * t, height - 4 * t, eave * t), 0.06)
+    // Both roof tiers need soffits. The walk up the bridge sees the underside.
+    const roof = (bottom: number, radius: number, top: number, ridge: number) => {
+      const a = corner(-radius, bottom, radius), b = corner(radius, bottom, radius)
+      const c = corner(ridge, top, ridge), d = corner(-ridge, top, ridge)
+      g.color(face % 2 ? p.tile : p.tileLight).quad(a, b, c, d, [0, 1, 0])
+      g.color(p.timber).quad(a, b, c, d, [0, -1, 0])
+      beam(g.color(p.tileDark), a, b, 0.25)
+      beam(g.color(p.tile), a, d, 0.18)
+      for (let i = 1; i < 6; i++) {
+        const t = i / 6
+        const w = radius + (ridge - radius) * t, y = bottom + (top - bottom) * t
+        beam(g.color(p.tileDark), corner(-w, y, w), corner(w, y, w), 0.055)
+      }
     }
+    roof(height - 4, eave, height - 1.85, 1.9)
+    g.color(p.beam).quad(corner(-1.9, height - 1.85, 1.9), corner(1.9, height - 1.85, 1.9),
+      corner(1.9, height - 0.95, 1.9), corner(-1.9, height - 0.95, 1.9))
+    roof(height - 1, 2.65, height, 0.18)
   }
   for (const y of [5.1, 9.1]) {
     beam(g.color(p.beam), [x, y - 0.07, z - s], [x, y - 0.07, z + s], width, 0.14)
@@ -101,7 +111,7 @@ function tower(g: Geo, { x, z, width, height }: (typeof towers)[number]) {
     for (let i = 0; i < 18; i++)
       beam(g.color(p.timber), [x - 1.2, y - 0.21 * i, z - 3.4 + i * 0.36], [x + 1.2, y - 0.21 * i, z - 3.4 + i * 0.36], 0.38, 0.14)
   }
-  beam(g.color(p.timber), [x, height, z], [x, height + 1.5, z], 0.12)
+  beam(g.color(p.tileDark), [x, height - 0.09, z], [x, height + 0.06, z], 0.42)
 }
 function sunshade(g: Geo, x: number, z: number, colour: string) {
   beam(g.color(p.timber), [x, sandY, z], [x, 2.7, z], 0.075)

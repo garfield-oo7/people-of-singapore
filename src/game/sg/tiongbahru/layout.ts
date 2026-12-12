@@ -86,8 +86,18 @@ export const buildings = [
 export const columns: Pt[] = []
 for (const x of [-7.4, -27]) for (let z = -35; z <= 37; z += 8) columns.push([x, z])
 for (let i = 0; i < 9; i++) columns.push([-89 + i * 5.4, 16 - i * 7.1], [-85 + i * 5.7, 23 + i * 4.25])
+// The main entrance turns the corner at the north end of the market.
+export const rotunda = { x: -23, z: -42, radius: 17.6, yaw: 2.32 }
+export function marketFront(distance: number, angle = rotunda.yaw) {
+  return { x: rotunda.x + Math.sin(angle) * distance, z: rotunda.z + Math.cos(angle) * distance }
+}
+export const entranceColumns: Pt[] = [-0.82, -0.49, -0.22, 0.22, 0.49, 0.82].map(offset => {
+  const { x, z } = marketFront(rotunda.radius - 1.1, rotunda.yaw + offset)
+  return [x, z]
+})
+columns.push(...entranceColumns)
 export const landmarks = [
-  { key: 'tiongmarket', name: 'Tiong Bahru Market', x: -8, z: -30 },
+  { key: 'tiongmarket', name: 'Tiong Bahru Market', x: -2, z: -60, arrivalLookAt: marketFront(rotunda.radius) },
   { key: 'courtyard', name: 'Market courtyard', x: -36, z: 5 },
   { key: 'sengpoh', name: 'Seng Poh Lane', x: 53, z: 6 },
   { key: 'enghoon', name: 'Eng Hoon Street', x: 32, z: -73 },

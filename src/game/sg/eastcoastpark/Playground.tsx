@@ -29,6 +29,30 @@ function SlidesAndSails() {
         for (const side of [-1,1]) g.color(ECP.playSlideEdge).quad(point(i-1,side,0), point(i,side,0), point(i,side,0.38), point(i-1,side,0.38))
       }
     }
+    // Marine Cove's lighthouse has pale deck bands and dark netting. Keep
+    // openings at the three slide mouths and the west rope bridge.
+    for (const y of [2, 3.6, 5.2, 6.9]) {
+      for (const sign of [-1, 1]) {
+        for (const axis of ['x', 'z']) {
+          const at = (u: number, dy: number, r = 2.19): V3 =>
+            axis === 'x' ? [sign*r, y+dy, u] : [u, y+dy, sign*r]
+          g.color(ivory).quad(at(-2.16, -0.12), at(2.16, -0.12), at(2.16, 0.15), at(-2.16, 0.15))
+          const exit = slides.find(s => (axis === 'x' ? s.dx : s.dz) === sign && Math.abs(s.height - y) < 0.1)
+          const gap = exit ? exit.width / 2 : axis === 'x' && sign < 0 && y === 2 ? 0.74 : 0
+          const top = y > 6 ? 0.82 : 1.24
+          for (const side of [-1, 1]) {
+            for (let i = 1; i <= 5; i++) {
+              const h = top * i / 5
+              g.color(rope).quad(at(side*gap,h), at(side*2,h), at(side*2,h+0.035), at(side*gap,h+0.035))
+            }
+            for (let u = 0.12; u < 2; u += 0.24) {
+              if (u < gap) continue
+              g.quad(at(side*u,0.14), at(side*(u+0.035),0.14), at(side*(u+0.035),top), at(side*u,top))
+            }
+          }
+        }
+      }
+    }
     for (const [i, [x,z]] of sailPoles.entries()) {
       const [nx,nz] = sailPoles[(i+1) % sailPoles.length]
       if (i < 2) g.color(ivory).tri([x,4.95,z], [nx,4.4,nz], [i ? 2 : -2,5.6,2], [0,1,0])

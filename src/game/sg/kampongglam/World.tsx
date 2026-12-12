@@ -4,6 +4,7 @@ import { useEffect, useMemo } from 'react'
 import { lampMat, roomGlassMat } from '../../materials'
 import { Portal } from '../../world/Portal'
 import { StaticMerge } from '../../world/StaticMerge'
+import { StreetPalm } from '../tanjongpagar/Street'
 import { RainTree } from '../../world/Trees'
 import { Box, LiteKit } from '../../world/kit'
 import { ShopSigns } from '../heritage/ShopSigns'
@@ -89,7 +90,9 @@ function StreetFurniture() {
         </group>
       ))}
       {trees.map(({ x, z }, i) => (
-        <RainTree key={i} p={[x, 0, z]} s={0.72 + (i % 3) * 0.06} seed={101 + i} detail={1} />
+        (z < 0 || (Math.abs(x) === 5 && z < 40))
+          ? <group key={i} position={[x, -0.34, z]} scale={1.14}><StreetPalm /></group>
+          : <RainTree key={i} p={[x, 0, z]} s={0.72 + (i % 3) * 0.06} seed={101 + i} detail={1} />
       ))}
     </>
   )

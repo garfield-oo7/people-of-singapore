@@ -2,7 +2,7 @@ import { cap, Geo, walls } from '../build'
 import { frontage, row, neighbourhoodEdge, shell, type Batch, type Front } from '../heritage/mesh'
 import { p } from '../heritage/palette'
 import type { Pt } from '../osm'
-import { buildings, columns, court, market } from './layout'
+import { buildings, columns, court, entranceColumns, market, rotunda } from './layout'
 
 function walkUp(g: Geo, f: Front, u: number, w: number, i: number) {
   const { panel, ledge, at } = f
@@ -54,6 +54,43 @@ function balconies(g: Geo, at: Front['at'], width: number) {
   }
 }
 
+// Curved art deco entrance, horizontal sunshades and glazed clerestory.
+// All fascia work is above the open aisle. The street-level walk stays clear.
+function marketEntrance(g: Geo) {
+  const { x, z, radius, yaw } = rotunda
+  const at = (a: number, r: number, y: number): [number, number, number] =>
+    [x + r * Math.sin(a), y, z + r * Math.cos(a)]
+  const segments = 32
+  for (let i = 0; i < segments; i++) {
+    const a = yaw - 0.91 + 1.82 * i / segments, b = a + 1.82 / segments
+    const wall = (r: number, y: number, top: number, colour: string) =>
+      g.color(colour).quad(at(a,r,y), at(b,r,y), at(b,r,top), at(a,r,top))
+    const slab = (r: number, y: number, h: number, colour: string) => {
+      wall(r, y, y+h, colour)
+      g.color(p.sill).quad(at(a,12,y), at(b,12,y), at(b,r,y), at(a,r,y), [0,-1,0])
+      g.color(colour).quad(at(a,11.8,y+h), at(b,11.8,y+h), at(b,r,y+h), at(a,r,y+h), [0,1,0])
+    }
+    slab(radius+0.55, 3.82, 0.22, p.plaster)
+    wall(radius+0.12, 4.04, 5.63, p.plaster)
+    wall(radius+0.17, 4.13, 4.26, p.market)
+    wall(radius, 5.63, 8.35, p.shadow)
+    for (let n = 0; n < 10; n++) {
+      const y = 5.72 + n * 0.26
+      g.color(p.sill).quad(at(a,radius+0.18,y), at(b,radius+0.18,y), at(b,radius,y+0.15), at(a,radius,y+0.15))
+    }
+    wall(radius+0.12, 8.35, 9.85, p.plaster)
+    wall(radius-0.3, 9.85, 11.04, p.sky)
+    slab(radius+0.7, 11.04, 0.22, p.iron)
+
+    for (const [r,y,top] of [[radius+0.21,5.63,8.35],[radius-0.26,9.85,11.04]]) {
+      g.color(p.plaster).quad(at(a,r,y), at(a+0.005,r,y), at(a+0.005,r,top), at(a,r,top))
+    }
+  }
+  const roof: Pt[] = Array.from({ length: 32 }, (_, i) => [x + Math.sin(i*Math.PI/16)*12, z + Math.cos(i*Math.PI/16)*12])
+  cap(g.color(p.sill), roof, 11.24)
+  walls(g.color(p.plaster), roof.reverse(), 8.7, () => 11.25)
+}
+
 function marketHall({ solid: g, windows }: Batch) {
   // A covered aisle surrounds the air well. Reverse the inner winding so the
   // inside of the deck and its parapet are visible from the tables below.
@@ -77,7 +114,9 @@ function marketHall({ solid: g, windows }: Batch) {
       [x + 0.22, z + 0.22],
       [x - 0.22, z + 0.22],
     ]
-    shell(g, post, 0, 8.32, p.plaster)
+    const entrance = entranceColumns.some(([cx, cz]) => cx === x && cz === z)
+    if (entrance) shell(g, post, 0, 1.16, p.awning[0])
+    shell(g, post, entrance ? 1.16 : 0, 8.32, p.plaster)
   }
   const { panel, ledge } = frontage({ solid: g, windows }, -6, 3, Math.PI / 2)
   for (let n = -4; n <= 4; n++) {
@@ -105,4 +144,5 @@ export function estate(batch: Batch) {
     balconies(batch.solid, front.at, side ? b.z1 - b.z0 : b.x1 - b.x0)
   })
   marketHall(batch)
+  marketEntrance(batch.solid)
 }
