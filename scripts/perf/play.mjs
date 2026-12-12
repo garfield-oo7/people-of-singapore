@@ -77,7 +77,7 @@ try {
     }
     const steady = samples.filter(([ms]) => ms >= walkMs - 5000)
     const times = steady.slice(1).map(([ms], i) => ms - steady[i][0]).sort((a, b) => a - b)
-    const gaps = samples.slice(1).map(([ms], i) => ms - samples[i][0])
+    const gaps = samples.map(([ms], i) => ms - (i ? samples[i - 1][0] : 0)).sort((a, b) => a - b)
     const delta = window.__dob.pos().map((v, i) => v - pos[i])
     const resources = performance.getEntriesByType('resource').filter(r => r.responseEnd <= window.readyAt)
     return {
@@ -86,8 +86,10 @@ try {
       readyMs: Math.round(window.readyAt), bytesAtReady: resources.reduce((sum,r) => sum + r.encodedBodySize, 0),
       moved: Math.hypot(...delta), delta,
       calls: stats.calls, tris: stats.tris,
+      viewport: { width: innerWidth, height: innerHeight, devicePixelRatio },
       sizes: samples.filter((s,i) => !i || samples[i-1][1] !== s[1]).map(([ms,w,h]) => [Math.round(ms),w,h]),
-      fullFps: 1000 * samples.length / samples.at(-1)[0], worstMs: Math.max(...gaps),
+      fullFps: 1000 * samples.length / samples.at(-1)[0], worstMs: gaps.at(-1),
+      fullP95ms: gaps[Math.floor(gaps.length * 0.95)], fullOver25ms: gaps.filter(t => t > 25).length,
       frames: steady.length, fps: 1000 * times.length / (steady.at(-1)[0] - steady[0][0]),
       p95ms: times[Math.floor(times.length * 0.95)], over25ms: times.filter(t => t > 25).length,
     }
