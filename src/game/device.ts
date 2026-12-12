@@ -1,9 +1,5 @@
 import { create } from 'zustand'
 
-// Device profile + adaptive render quality (CLAUDE.md Phase 6B).
-// Phones START at high quality; a frame-rate monitor steps down only if this
-// particular phone can't keep up, and back up when it can.
-
 const hasWindow = typeof window !== 'undefined'
 
 export const isTouch =
@@ -19,15 +15,14 @@ export const isMac = hasWindow && /^Mac/.test(navigator.platform)
 /** 2 = high · 1 = medium · 0 = low */
 export type Level = 0 | 1 | 2
 
-// Touch devices (phones AND tablets) run mobile GPUs: no screen-space AO, and
-// resolution is set by a PIXEL BUDGET, not a fixed ratio — a phone stays at a crisp
-// 2x while an iPad's much bigger screen gets a ratio that costs about the same.
+// The HUD's isPhone breakpoint includes small tablets. Keep their larger canvas budget.
+const compactPhone = isTouch && Math.min(window.innerWidth, window.innerHeight) < 600
 type Profile = { dpr: number; pixels: number; ao: 'medium' | 'performance' | null }
 const PROFILE: Record<Level, Profile> = isTouch
   ? {
       2: { dpr: 2, pixels: 2.6e6, ao: null },
-      1: { dpr: 1.75, pixels: 2.0e6, ao: null },
-      0: { dpr: 1.5, pixels: 1.5e6, ao: null },
+      1: { dpr: 1.75, pixels: compactPhone ? 1280 * 720 : 2.0e6, ao: null },
+      0: { dpr: 1.5, pixels: compactPhone ? 1024 * 576 : 1.5e6, ao: null },
     }
   : {
       2: { dpr: 1.75, pixels: 2560 * 1440, ao: 'medium' },
@@ -72,7 +67,7 @@ type QualityState = {
 // When even the high tier is at most half the viewport width, start without AO.
 // This avoids two expensive resizes on entry. A smooth walk can still raise quality.
 const largeDesktop = hasWindow && !isTouch && window.innerWidth * window.innerHeight >= 4 * PROFILE[2].pixels
-const initialLevel = pinned ?? (largeDesktop ? 0 : 2)
+const initialLevel = pinned ?? (largeDesktop ? 0 : compactPhone ? 1 : 2)
 
 export const useQuality = create<QualityState>((set, get) => ({
   level: initialLevel,
