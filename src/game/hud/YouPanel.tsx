@@ -9,6 +9,7 @@ import { isTyping, requestLook } from '../player/input'
 import { useGame } from '../store'
 import { hasApplicationToView, useAccess, viewApplication } from '../access'
 import { useCanSetStatus } from './StatusEditor'
+import { MemberDialog } from './MemberDialog'
 
 // THE YOU PANEL — one panel, three tabs: GOAL (N) · INVITES (I) · PROFILE (P). V opens it (on your goal when you
 // can set one), as on the live cities. Opened from your tag bottom-right, the keys, the pause menu or the missions. design.md §10.6: the same
@@ -17,6 +18,7 @@ import { useCanSetStatus } from './StatusEditor'
 
 /** When the last tab switch happened: a switch keeps the panel still instead of sliding it in again. */
 let switchedAt = 0
+let openedFromYou = false
 
 export type YouTab = 'profile' | 'status' | 'invites'
 
@@ -35,33 +37,46 @@ export function youTab(g: { profileOpen: boolean; statusOpen: boolean; invitesOp
 export function openYou(tab: YouTab) {
   const g = useGame.getState()
   if (youTab(g)) switchedAt = performance.now()
+  else openedFromYou = document.activeElement?.matches('button.you') ?? false
   if (tab === 'profile') g.setProfileOpen(true)
   else if (tab === 'status') g.setStatusOpen(true)
   else g.setInvitesOpen(true)
 }
 
 export function closeYou() {
+  const restoreYou = openedFromYou
+  openedFromYou = false
   useGame.setState({
     profileOpen: false,
     statusOpen: false,
     invitesOpen: false,
   })
   requestLook()
+  if (restoreYou && useNet.getState().status !== 'replaced') {
+    requestAnimationFrame(() => document.querySelector<HTMLButtonElement>('button.you')?.focus())
+  }
 }
 
 /** The panel itself, shared by the three tabs. */
-export function YouShell({ children }: { children: ReactNode }) {
+export function YouShell({ label, children, onClose = closeYou, onCancel }: {
+  label: string
+  children: ReactNode
+  onClose?: () => void
+  onCancel?: () => void
+}) {
   const character = useDirectory((s) => s.me?.character)
   const [still] = useState(() => performance.now() - switchedAt < 400)
   return (
-    <aside
-      className={`pp you-pp${still ? ' you-pp--still' : ''}`}
-      style={{
-        ['--accent' as string]: character ? getCharacter(character).accent : 'var(--saffron)',
-      }}
-    >
-      <div className="pp-inner">{children}</div>
-    </aside>
+    <MemberDialog label={label} onClose={onClose} onCancel={onCancel}>
+      <aside
+        className={`pp you-pp${still ? ' you-pp--still' : ''}`}
+        style={{
+          ['--accent' as string]: character ? getCharacter(character).accent : 'var(--saffron)',
+        }}
+      >
+        <div className="pp-inner">{children}</div>
+      </aside>
+    </MemberDialog>
   )
 }
 
@@ -146,6 +161,7 @@ const host = (u: string) => u.replace(/^https?:\/\/(www\.)?/, '').replace(/\/$/,
 export function ProfilePanel() {
   const open = useGame((s) => s.profileOpen && s.phase === 'play')
   const me = useDirectory((s) => s.me)
+  const hasProfile = !!me
   const net = useNet((s) => s.status)
   const access = useAccess((s) => s.status)
   const resend = useAccess((s) => s.resend)
@@ -153,6 +169,7 @@ export function ProfilePanel() {
 
   useEffect(() => {
     if (!open) return
+    if (!hasProfile) return closeYou()
     const onKey = (e: KeyboardEvent) => {
       if (e.code === 'Escape') {
         e.preventDefault()
@@ -161,12 +178,13 @@ export function ProfilePanel() {
       }
       if (e.code === 'Enter' && !e.repeat && !(e.target as HTMLElement).closest('button')) {
         e.preventDefault()
+        e.stopPropagation()
         edit(1)
       }
     }
     window.addEventListener('keydown', onKey, true)
     return () => window.removeEventListener('keydown', onKey, true)
-  }, [open])
+  }, [open, hasProfile])
 
   if (!open || !me) return null
 
@@ -188,9 +206,9 @@ export function ProfilePanel() {
   ]
 
   return (
-    <YouShell>
+    <YouShell label="Your profile">
       <YouTabs active="profile" />
-      <h2 className="cr-title">{me.name.toUpperCase()}</h2>
+      <h2 className="cr-title" tabIndex={-1} data-dialog-initial-focus>{me.name.toUpperCase()}</h2>
       <p className={`you-p-state${live && !elsewhere ? ' you-p-state--live' : ''}`}>
         <span className="np-dot" /> {state}
       </p>

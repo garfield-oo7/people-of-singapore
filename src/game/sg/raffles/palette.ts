@@ -6,6 +6,7 @@ export const R = {
   GRANITE_JOINT: '#919391',
   SEAT_FACE: '#353632',
   SEAT_CAP: '#727776',
+  CANOPY_GOLD: '#D8BD82',
   IRON: '#43464A',
   UOB_STONE: '#BBC0C2',
   HYDRANT: '#A64742',
@@ -19,6 +20,11 @@ export const R = {
   SEA_GLASS: '#629398',
   ROSE_GRANITE: '#A78F90',
   PODIUM_GLASS: '#24664D',
+  // The Arcade's warm grey concrete and its dark entrance recess
+  ARCADE_STONE: '#CDC7B9',
+  ARCADE_RECESS: '#2D3436',
+  // Ocean Financial Centre's pale canopy glass
+  OFC_CANOPY: '#DDE4E3',
   // pavilion
   PAVILION_IVORY: '#DADEDF',
   PAVILION_CORNICE: '#EBEFF0',
@@ -38,6 +44,8 @@ export const R = {
   // city: building tones are picked by id, so order matters
   OFFICE_STONE: ['#B5CAC9', '#829FAE', '#ABB3AE', '#A8BFCE', '#CEC5B3', '#8DADAD'],
   QUAY_PASTEL: ['#D9B685', '#A7BBAC', '#D2A092', '#D9C8A6'],
+  QUAY_PAVERS: '#BA8F79',
+  QUAY_BLUE: '#254E94',
   QUAY_ROOF: '#C16C4E',
   RIVER: '#909987',
   LAWN: '#A8B69A',

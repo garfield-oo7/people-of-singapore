@@ -19,7 +19,7 @@ const grids = new Map<string, Grid>()
 const cellX = (g: Grid, x: number) => Math.floor((x - g.x) / NAV_CELL)
 const cellZ = (g: Grid, z: number) => Math.floor((z - g.z) / NAV_CELL)
 
-export function buildWalkGrid(district: DistrictDef): Grid {
+export function buildWalkGrid(district: DistrictDef, lower = false): Grid {
   const { minX, minZ, maxX, maxZ } = walkRectOf(district)
   const cols = Math.ceil((maxX - minX) / NAV_CELL),
     rows = Math.ceil((maxZ - minZ) / NAV_CELL)
@@ -35,7 +35,8 @@ export function buildWalkGrid(district: DistrictDef): Grid {
   if (district.closedToTravel) {
     for (let j = 0; j < rows; j++) {
       for (let i = 0; i < cols; i++) {
-        if (district.closedToTravel(...center(g, i, j))) g.cells[j * cols + i] = ISOLATED
+        const [x, z] = center(g, i, j)
+        if (district.closedToTravel(x, z) || (lower && district.footbridges?.lowerClosed(x, z))) g.cells[j * cols + i] = ISOLATED
       }
     }
   }
@@ -47,8 +48,8 @@ export function buildWalkGrid(district: DistrictDef): Grid {
 }
 const free = (g: Grid, i: number, j: number) => i >= 0 && j >= 0 && i < g.cols && j < g.rows && g.cells[j * g.cols + i] === OPEN
 
-function nearestFree(g: Grid, i: number, j: number): [number, number] | null {
-  if (i >= 0 && j >= 0 && i < g.cols && j < g.rows && g.cells[j * g.cols + i] === ISOLATED) return null
+function nearestFree(g: Grid, i: number, j: number, allowBoundary = false): [number, number] | null {
+  if (!allowBoundary && i >= 0 && j >= 0 && i < g.cols && j < g.rows && g.cells[j * g.cols + i] === ISOLATED) return null
   if (free(g, i, j)) return [i, j]
   for (let r = 1; r < 8; r++)
     for (let dj = -r; dj <= r; dj++)
@@ -91,9 +92,10 @@ function lineOfSight(g: Grid, ax: number, az: number, bx: number, bz: number) {
   return true
 }
 
-function gridOf(district: DistrictDef): Grid {
-  let grid = grids.get(district.id)
-  if (!grid) grids.set(district.id, (grid = buildWalkGrid(district)))
+function gridOf(district: DistrictDef, lower = false): Grid {
+  const key = lower ? district.id + "/lower" : district.id
+  let grid = grids.get(key)
+  if (!grid) grids.set(key, (grid = buildWalkGrid(district, lower)))
   return grid
 }
 
@@ -205,15 +207,52 @@ function searchGrid(g: Grid) {
 
 /** Build walking data while the district scene mounts, before its first trip. */
 export function prepareWalking(district: DistrictId) {
-  searchGrid(gridOf(getDistrict(district)))
+  const def = getDistrict(district)
+  const publicGrid = gridOf(def)
+  searchGrid(def.footbridges ? gridOf(def, true) : publicGrid)
+}
+
+// A dry shore step can share a grid cell whose centre is in the water.
+function shoreExitCell(g: Grid, x: number, z: number, i: number, j: number): Point | null {
+  const { id, closedToTravel, footbridges } = active.def
+  if (!closedToTravel || !footbridges || !inWalk(id, x, z) || !closedToTravel(...center(g, i, j))) return null
+  const closed = (px: number, pz: number) => closedToTravel(px, pz) || footbridges.lowerClosed(px, pz)
+  if (closed(x, z)) return null
+
+  let best: Point | null = null
+  let distance = Infinity
+  for (let row = j - 1; row <= j + 1; row++) {
+    for (let col = i - 1; col <= i + 1; col++) {
+      if (!free(g, col, row)) continue
+      const [cx, cz] = center(g, col, row)
+      const d = Math.hypot(cx - x, cz - z)
+      if (d >= distance) continue
+      const steps = Math.ceil(d / (NAV_CELL * 0.4))
+      let step = 1
+      for (; step < steps; step++) {
+        const t = step / steps
+        if (closed(x + (cx - x) * t, z + (cz - z) * t)) break
+      }
+      if (step < steps) continue
+      best = [col, row]
+      distance = d
+    }
+  }
+  return best
 }
 
 /** Cardinal grid path through connected regions, smoothed into clear walking segments. */
-export function findPath(fx: number, fz: number, tx: number, tz: number): [number, number][] | null {
-  const g = gridOf(active.def)
+function gridPath(g: Grid, fx: number, fz: number, tx: number, tz: number): [number, number][] | null {
   const N = g.cols
-  const s = nearestFree(g, cellX(g, fx), cellZ(g, fz))
-  const e = nearestFree(g, cellX(g, tx), cellZ(g, tz))
+  // A legal point on a sloped corridor edge can share a cell with an exterior centre.
+  const bridges = active.def.footbridges
+  const quayEdge = (x: number, z: number) => !!bridges && bridges.deckAt(x, z) >= 0 && !bridges.lowerClosed(x, z)
+  const onBoundary = quayEdge(fx, fz) || active.def.id === 'raffles' && fz < -90 && inWalk('raffles',fx,fz)
+  const i = cellX(g, fx), j = cellZ(g, fz)
+  const startCell = nearestFree(g, i, j, onBoundary)
+  const shoreExit = startCell ? null : shoreExitCell(g, fx, fz, i, j)
+  const s = startCell ?? shoreExit
+  const e = nearestFree(g, cellX(g, tx), cellZ(g, tz), quayEdge(tx, tz))
   if (!s || !e) return null
   const start = s[1] * N + s[0]
   const goal = e[1] * N + e[0]
@@ -257,6 +296,10 @@ export function findPath(fx: number, fz: number, tx: number, tz: number): [numbe
   for (let c = goal; c >= 0; c = parent[c + 1] - 1) queue[++last] = c
   let ax = fx, az = fz
   const out: [number, number][] = [[ax, az]]
+  if (shoreExit) {
+    ;[ax, az] = center(g, ...shoreExit)
+    out.push([ax, az])
+  }
   const visible = (index: number) => {
     const cell = queue[last - index]
     return lineOfSight(g, ax, az,
@@ -286,13 +329,50 @@ export function findPath(fx: number, fz: number, tx: number, tz: number): [numbe
   return out
 }
 
+type Point = [number, number]
+type Deck = readonly (readonly [number, number])[]
+
+// The two Esplanade sidewalks run north from their ramp toes. Follow the centreline
+// through each bend and line up outside the open end before entering the rails.
+function rampEntry(path: Deck): Point {
+  const [[x, z], [bx, bz]] = path
+  const length = Math.hypot(bx - x, bz - z)
+  return [x + 2 * (x - bx) / length, z + 2 * (z - bz) / length]
+}
+
+function deckSegment(path: Deck, from: Point, to: Point): Point[] {
+  const lo = Math.min(from[1], to[1]), hi = Math.max(from[1], to[1])
+  const bends: Point[] = path.filter(([, z]) => z > lo && z < hi).map(([x, z]) => [x, z])
+  return [from, ...(from[1] < to[1] ? bends.reverse() : bends), to]
+}
+
+export function findPath(fx: number, fz: number, tx: number, tz: number, feet?: number, targetFeet?: number): Point[] | null {
+  const district = active.def
+  const bridges = district.footbridges
+  if (!bridges) return gridPath(gridOf(district), fx, fz, tx, tz)
+  if (!inWalk(district.id, tx, tz)) return null
+  const from: Point = [fx, fz], to: Point = [tx, tz]
+  const first = bridges.deckAt(fx, fz, feet), last = bridges.deckAt(tx, tz, targetFeet)
+  if (first >= 0 && first === last) return deckSegment(bridges.paths[first], from, to)
+  const exit = first >= 0 ? rampEntry(bridges.paths[first]) : from
+  const entry = last >= 0 ? rampEntry(bridges.paths[last]) : to
+  const ground = gridPath(gridOf(district, true), ...exit, ...entry)
+  if (!ground) return null
+  const prefix = first >= 0 ? deckSegment(bridges.paths[first], from, exit).slice(0, -1) : []
+  const suffix = last >= 0 ? deckSegment(bridges.paths[last], entry, to) : []
+  return [...prefix, ...ground, ...suffix]
+}
+
 /**
  * The walk from (fx, fz) to (tx, tz): the grid path, which ends on the open cell nearest the target,
  * then a last straight step to the target itself (someone against a wall can be out of reach of that
  * cell; collisions slide you along). Walled off: straight there.
  */
-export function routeTo(fx: number, fz: number, tx: number, tz: number): [number, number][] {
-  const path = findPath(fx, fz, tx, tz) ?? [[fx, fz]]
+export function routeTo(fx: number, fz: number, tx: number, tz: number, feet?: number, targetFeet?: number): [number, number][] {
+  const found = findPath(fx,fz,tx,tz,feet,targetFeet)
+  if (!found && active.def.footbridges) return [[fx,fz]]
+  if (active.def.id === 'raffles' && Math.min(fz,tz)<-90 && (!found || !inWalk('raffles',tx,tz))) return found ?? [[fx,fz]]
+  const path = found ?? [[fx,fz]]
   const [ex, ez] = path[path.length - 1]
   if (Math.hypot(ex - tx, ez - tz) > 0.5) path.push([tx, tz])
   return path

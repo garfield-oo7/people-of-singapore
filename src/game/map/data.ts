@@ -1,18 +1,20 @@
 // What the map draws for a district, read from its OpenStreetMap snapshot and its definition, and the places it names.
-import { WALK_RECT, type RoomDistrict, type WalkRect } from '@shared/net/config'
+import { quaySolids } from '../../../shared/net/boatQuay'
+import { inWalk, WALK_RECT, type RoomDistrict, type WalkRect } from '@shared/net/config'
 import { getDistrict } from '../districts/active'
 import type { DistrictId } from '../districts/registry'
 import type { OsmArea, OsmDistrict, Pt } from '../sg/osm'
 import { coastMap } from '../sg/eastcoastpark/layout'
 import { placesOf } from '../sg/places'
 import { MB_OSM } from '../sg/marinabay/osm.generated'
+import { marinaAreas } from '../sg/marinabay/mappedAreas'
 import { RAFFLES_OSM } from '../sg/raffles/osm.generated'
 import { TP_OSM } from '../sg/tanjongpagar/osm.generated'
 import type { MapPlace } from '../travel/target'
 import { FIXTURE_PLACES } from './fixtures'
-import { inRect, reachBox, type Box } from './model'
+import { reachBox, type Box } from './model'
 
-const OSM: Partial<Record<DistrictId, OsmDistrict>> = { marinabay: MB_OSM, raffles: RAFFLES_OSM, tanjongpagar: TP_OSM, eastcoastpark: coastMap }
+const OSM: Partial<Record<DistrictId, OsmDistrict>> = { marinabay: { ...MB_OSM, areas: marinaAreas }, raffles: RAFFLES_OSM, tanjongpagar: TP_OSM, eastcoastpark: coastMap }
 
 export type MapGeom = {
   id: DistrictId
@@ -57,13 +59,26 @@ export function geomOf(id: DistrictId): MapGeom {
     rotation: osm?.rotation ?? 0,
     reach,
     buildings: (osm?.buildings ?? [])
-      .filter((b) => b.minHeight < 2 && touches(b.poly, reach))
-      .map((b) => ({ poly: b.poly, holes: b.holes ?? [], walk: inRect(walk, ...centroid(b.poly)) })),
+      .filter((b) => !(id === 'raffles' && b.id === 106193385) && b.minHeight < 2 && touches(b.poly, reach))
+      .map((b) => ({ poly: b.poly, holes: b.holes ?? [], walk: inWalk(def.id, ...centroid(b.poly)) })),
     roads: (osm?.roads ?? []).filter((r) => touches(r.pts, reach)).map((r) => ({ pts: r.pts, width: r.width, foot: FOOT.has(r.kind) })),
     areas: (osm?.areas ?? []).filter((a) => touches(a.poly, reach)),
     trees: [...(osm?.trees ?? []).map((t): Pt => [t.x, t.z]), ...def.trees.map((t): Pt => [t.x, t.z])].filter(([x, z]) => touches([[x, z]], reach)),
     portal: { x: def.portal.x, z: def.portal.z },
   }
+  if (id === 'raffles')
+    for (const b of quaySolids) {
+      g.buildings.push({
+        poly: [
+          [b.minX, b.minZ],
+          [b.maxX, b.minZ],
+          [b.maxX, b.maxZ],
+          [b.minX, b.maxZ],
+        ],
+        holes: [],
+        walk: true,
+      })
+    }
   cache.set(id, g)
   return g
 }

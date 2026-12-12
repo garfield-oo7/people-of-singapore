@@ -1,7 +1,7 @@
 'use client'
 
 import * as THREE from 'three'
-import { useMemo, useRef } from 'react'
+import { useEffect, useMemo, useRef } from 'react'
 import { useFrame } from '@react-three/fiber'
 import { C } from '@/lib/palette'
 import { Box, Cyl, Sign } from './kit'
@@ -97,6 +97,10 @@ const SIGN: SignSpec = {
 export function Portal({ pose }: { pose: Pose }) {
   const energy = useMemo(energyMaterial, [])
   const floorGlow = useMemo(floorGlowMaterial, [])
+  useEffect(() => () => {
+    floorGlow.map?.dispose()
+    floorGlow.dispose()
+  }, [floorGlow])
   const motes = useRef<THREE.InstancedMesh>(null!)
   const ringLight = useRef<THREE.Mesh>(null!)
   const light = useRef<THREE.PointLight>(null!)

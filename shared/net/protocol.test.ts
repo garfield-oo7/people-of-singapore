@@ -123,3 +123,19 @@ describe('room names', () => {
     expect(parseRoom('tanjongpagar')).toBeNull()
   })
 })
+
+it('relays a stationary underpass pose in the spare flag bit and clears it on the deck', () => {
+  const pose = { x: -77, z: -20, yaw: 0, anim: 0, sit: false } as const
+  for (const underpass of [true, false]) {
+    const packet = encodePos({ ...pose, underpass })
+    expect(packet.byteLength).toBe(7)
+    const received = decodeClient(packet)
+    if (received?.op !== Op.Pos) throw new Error('expected a position packet')
+    expect(!!received.underpass).toBe(underpass)
+    const snap = encodeSnap(1, [{ ...received, qx: qPos(received.x), qz: qPos(received.z), qyaw: 0, slot: 1, gone: false }])
+    expect(snap.byteLength).toBe(13)
+    const result = decodeServer(snap)
+    if (result?.op !== Op.Snap) throw new Error('expected a room snapshot')
+    expect(!!result.entries[0].underpass).toBe(underpass)
+  }
+})

@@ -10,7 +10,6 @@ import { loadDistrictScene } from '../world/DistrictWorld'
 
 // panels: 0.6s each, staggered 0.05s → fully closed at ~0.8s. Swap only once they all are.
 const COVER = 900
-const ARRIVAL_TIMEOUT = 15_000
 const CARD = 1200 // on-screen time AFTER the new district has finished loading
 const REVEAL = 900
 
@@ -37,7 +36,6 @@ export function Travel() {
         setTravelStage(null)
         g.showToast('COULD NOT LOAD DISTRICT. TRY AGAIN.', 'bad')
       }
-      const deadline = setTimeout(fail, ARRIVAL_TIMEOUT)
       const download = loadDistrictScene(travel.to).then(() => true, () => false)
       id = setTimeout(() => {
         // Paint the closed panels before the swap. SceneLoop advances to the card after the first draw.
@@ -52,7 +50,6 @@ export function Travel() {
       }, COVER)
       return () => {
         clearTimeout(id)
-        clearTimeout(deadline)
         cancelAnimationFrame(raf)
       }
     } else if (travel.stage === 'card') {

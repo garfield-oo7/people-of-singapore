@@ -33,7 +33,7 @@ vi.mock('@/lib/supabase', () => ({
   },
 }))
 const directory = { userId: 'u1' as string | null, me: null as { status: 'pending' | 'approved' } | null }
-vi.mock('./people/directory', () => ({ getPeople: () => [], useDirectory: { getState: () => directory } }))
+vi.mock('./people/directory', () => ({ directorySessionVersion: () => 0, getPeople: () => [], useDirectory: { getState: () => directory } }))
 vi.mock('./onboarding', () => ({
   beginFlow: () => {},
   redeemInvite: async () => ({ ok: true }),

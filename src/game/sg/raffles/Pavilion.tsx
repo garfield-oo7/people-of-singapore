@@ -68,6 +68,7 @@ function Gable({ w, h, z, y, depth, c }: { w: number; h: number; z: number; y: n
     s.closePath()
     return new THREE.ExtrudeGeometry(s, { depth, bevelEnabled: true, bevelSize: 0.04, bevelThickness: 0.05, bevelSegments: 1 })
   }, [w, h, depth])
+  useEffect(() => () => geo.dispose(), [geo])
   return (
     <mesh geometry={geo} position={[0, y, z]} castShadow>
       <meshStandardMaterial color={c} />

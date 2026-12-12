@@ -25,10 +25,20 @@ export function Tracker() {
   useEffect(() => {
     if (!trip) return
     let raf = 0
+    let lastNode: HTMLSpanElement | null = null
+    let lastMetres: number | undefined
     const loop = () => {
       const b = legEnd(trip)
       const me = player.pos
-      if (b && me && dist.current) dist.current.textContent = `${Math.round(Math.hypot(b.x - me.x, b.z - me.z))}m`
+      const node = dist.current
+      if (b && me && node) {
+        const metres = Math.round(Math.hypot(b.x - me.x, b.z - me.z))
+        if (node !== lastNode || metres !== lastMetres) {
+          node.textContent = `${metres}m`
+          lastNode = node
+          lastMetres = metres
+        }
+      }
       raf = requestAnimationFrame(loop)
     }
     loop()
@@ -44,7 +54,7 @@ export function Tracker() {
       cancelAnimationFrame(raf)
       window.removeEventListener('keydown', onKey)
     }
-  }, [trip, stopTracking])
+  }, [trip, stage, stopTracking])
 
   const name = trip && nameOf(trip.target)
   if (!trip || !stage || !name) return null

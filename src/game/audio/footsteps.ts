@@ -3,12 +3,13 @@ import { active, type Surface } from '../districts/active'
 import { styleOf } from '../characters/roster'
 
 // Footsteps respond to the surface (sounddesign.md §6). One plain step per
-// animation footfall — no extra layers. CC0 Kenney samples, randomised
+// animation footfall — no extra layers. Kenney CC0 and original sand samples, randomised
 // (5 variations × slight pitch jitter) so they never sound looped.
 
 export const surfaceAt = (x: number, z: number) => active.def.surface(x, z)
 
 const SET: Record<Surface, { base: string; rate: number; gain: number }> = {
+  sand: { base: 'footstep_sand', rate: 1, gain: 0.55 },
   asphalt: { base: 'footstep_concrete', rate: 0.9, gain: 0.55 },
   pavers: { base: 'footstep_concrete', rate: 1.02, gain: 0.6 },
   grass: { base: 'footstep_grass', rate: 1, gain: 0.7 },
@@ -26,4 +27,4 @@ export function footstep(characterId: string, x: number, y: number, z: number, r
   playSample(`${s.base}_00${Math.floor(Math.random() * 5)}`, { at: local ? out('sfx') : at(x, y + 0.1, z, 'sfx', 2.5), rate, gain })
 }
 
-export const STEP_SAMPLES = ['concrete', 'grass', 'wood'].flatMap((s) => [0, 1, 2, 3, 4].map((i) => `footstep_${s}_00${i}`))
+export const STEP_SAMPLES = ['concrete', 'grass', 'wood', 'sand'].flatMap((s) => [0, 1, 2, 3, 4].map((i) => `footstep_${s}_00${i}`))

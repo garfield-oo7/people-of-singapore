@@ -8,6 +8,7 @@ type Handler = (e: { payload: unknown }) => void
 
 const env = vi.hoisted(() => ({
   supabase: null as unknown,
+  sessionVersion: 0,
   threadId: null as string | null,
   view: { open: false, visible: true, threadId: null } as View,
 }))
@@ -31,6 +32,7 @@ vi.mock('./connect', () => ({
   viewNow: () => env.view,
 }))
 vi.mock('./people/directory', () => ({
+  directorySessionVersion: () => env.sessionVersion,
   useDirectory: { getState: () => ({ userId: 'me', me: { status: 'approved' } }) },
 }))
 vi.mock('./store', () => ({ useGame: { getState: () => ({}) } }))
@@ -95,7 +97,13 @@ function server({ inbox = [], page = [], receipts = new Map(), failAck = () => f
       return channel
     },
   }
-  env.supabase = { rpc, realtime: { setAuth: async () => {} }, channel: () => channel, removeChannel: async () => {} }
+  env.supabase = {
+    rpc,
+    auth: { getSession: async () => ({ data: { session: { user: { id: ME }, access_token: 'me-token' } } }) },
+    realtime: { setAuth: async () => {} },
+    channel: () => channel,
+    removeChannel: async () => {},
+  }
   return {
     calls,
     acked,
@@ -109,6 +117,7 @@ let chat: typeof import('./chat')
 
 beforeEach(async () => {
   vi.resetModules()
+  env.sessionVersion = 0
   env.threadId = null
   env.view = { open: false, visible: true, threadId: null }
   chat = await import('./chat')
@@ -120,6 +129,28 @@ afterEach(() => {
 
 /** Lets queued acknowledgements (250 ms) and their requests finish. */
 const settle = (ms = 400) => new Promise((r) => setTimeout(r, ms))
+
+describe('chat after the account changes', () => {
+  it('drops a thread response and broadcasts that belong to the previous account', async () => {
+    const waiting = Promise.withResolvers<{ data: Msg[]; error: null }>()
+    const s = server()
+    const fixture = env.supabase as { rpc: (fn: string) => Promise<unknown> }
+    const rpc = fixture.rpc
+    fixture.rpc = (fn) => fn === 'thread_messages' ? waiting.promise : rpc(fn)
+    await chat.startChat()
+    const opening = chat.openThread('c1')
+    env.sessionVersion++
+    chat.stopChat()
+
+    waiting.resolve({ data: [msg('old account only', 1)], error: null })
+    s.emit('message', msg('old broadcast', 2))
+    s.emit('typing', { connection_id: 'c1', from: THEM })
+    s.status('SUBSCRIBED')
+    await opening
+    expect(chat.useChat.getState()).toMatchObject({ threads: {}, typing: {}, live: false })
+    expect(s.calls).toEqual([])
+  })
+})
 
 describe('receipts that arrive before their message', () => {
   it('a late Delivered does not overwrite an early Seen (Seen, Delivered, then the message twice)', async () => {
@@ -148,16 +179,34 @@ describe('receipts that arrive before their message', () => {
 })
 
 describe('sending', () => {
+  it('does not dispatch a queued message using the next account', async () => {
+    const s = server()
+    const auth = Promise.withResolvers<{ data: { session: { user: { id: string }; access_token: string } } }>()
+    const fixture = env.supabase as { auth: { getSession: () => typeof auth.promise } }
+    fixture.auth.getSession = () => auth.promise
+    const sending = chat.sendMessage('c1', 'first account only')
+    env.sessionVersion++
+    chat.stopChat()
+    auth.resolve({ data: { session: { user: { id: THEM }, access_token: 'next-token' } } })
+
+    await sending
+    expect(s.of('send_message')).toEqual([])
+    expect(chat.useChat.getState().threads).toEqual({})
+  })
+
   it('puts the confirmed copy in server time order, even when their message landed while it was sending', async () => {
     const s = server()
     await chat.startChat()
     const later = msg('theirs', 30)
     const rpc = (env.supabase as { rpc: (fn: string, args?: Record<string, unknown>) => Promise<unknown> }).rpc
-    ;(env.supabase as { rpc: unknown }).rpc = async (fn: string, args: Record<string, unknown> = {}) => {
+    ;(env.supabase as { rpc: unknown }).rpc = (fn: string, args: Record<string, unknown> = {}) => {
       if (fn !== 'send_message') return rpc(fn, args)
-      // their message arrives while yours is in flight; the server stamped yours earlier
-      s.emit('message', later)
-      return { data: { ok: true, state: 'sent', message: msg('mine', 10, { sender_id: ME, body: 'hello' }) }, error: null }
+      return { setHeader: async (header: string, value: string) => {
+        expect([header, value]).toEqual(['Authorization', 'Bearer me-token'])
+        // their message arrives while yours is in flight; the server stamped yours earlier
+        s.emit('message', later)
+        return { data: { ok: true, state: 'sent', message: msg('mine', 10, { sender_id: ME, body: 'hello' }) }, error: null }
+      } }
     }
     chat.useChat.setState({ threads: { c1: [msg('first', 1)] } })
     await chat.sendMessage('c1', 'hello')

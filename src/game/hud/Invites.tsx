@@ -3,8 +3,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { inviteLink, useInvites, type Slot } from '../invites'
 import { useDirectory } from '../people/directory'
-import { requestLook } from '../player/input'
-import { YouShell, YouTabs } from './YouPanel'
+import { closeYou, YouShell, YouTabs } from './YouPanel'
 import { useGame } from '../store'
 import { isTouch } from '../device'
 import { SITE_NAME } from '@/lib/site'
@@ -163,14 +162,13 @@ export function Invites() {
   const list = useRef<HTMLDivElement>(null)
   const ready = slots.filter((s) => s.state !== 'used').length
 
-  const close = () => {
-    setOpen(false)
-    requestLook()
-  }
+  const close = closeYou
 
   useEffect(() => {
-    if (open) void useInvites.getState().load()
-  }, [open])
+    if (!open) return
+    if (!member) return closeYou()
+    void useInvites.getState().load()
+  }, [open, member])
 
   // links from the welcome email: /?invites
   useEffect(() => {
@@ -207,7 +205,7 @@ export function Invites() {
   if (phase !== 'play' || !open || !member) return null
 
   return (
-    <YouShell>
+    <YouShell label="Your invites">
       <YouTabs active="invites" onClose={close} />
       <h2 className="cr-title">BRING SOMEONE IN</h2>
       <p className="cr-copy st-lede">People you invite go live as soon as they’re done. No review.</p>

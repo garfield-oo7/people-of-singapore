@@ -5,6 +5,7 @@ vi.mock('@/lib/palette', () => import('../../lib/palette'))
 vi.mock('@shared/net/config', () => import('../../../shared/net/config'))
 vi.mock('@/lib/supabase', () => ({ supabase: null }))
 import type * as THREE from 'three'
+import { rafflesCore } from '../../../shared/net/boatQuay'
 import { WALK_RECT } from '@shared/net/config'
 import '../districts'
 import { active, getDistrict } from '../districts/active'
@@ -29,7 +30,7 @@ const blocked = (x: number, z: number) => raffles.colliders.some((b) => b.min[1]
 const tower = (() => {
   const area = (b: (typeof raffles.colliders)[number]) => (b.max[0] - b.min[0]) * (b.max[2] - b.min[2])
   const b = raffles.colliders
-    .filter((c) => c.min[1] < 0.3 && c.max[1] > 1.6 && c.min[0] > WALK_RECT.raffles.minX && c.max[0] < WALK_RECT.raffles.maxX && c.min[2] > WALK_RECT.raffles.minZ && c.max[2] < WALK_RECT.raffles.maxZ)
+    .filter((c) => c.min[1] < 0.3 && c.max[1] > 1.6 && c.min[0] > rafflesCore.minX && c.max[0] < rafflesCore.maxX && c.min[2] > rafflesCore.minZ && c.max[2] < rafflesCore.maxZ)
     .sort((p, q) => area(q) - area(p))[0]
   return at('raffles', (b.min[0] + b.max[0]) / 2, (b.min[2] + b.max[2]) / 2, 'Tower Lobby Cafe')
 })()
@@ -163,4 +164,20 @@ describe('goTo', () => {
     goTo({ kind: 'portal' })
     expect(useGame.getState().trip).toEqual({ target: { kind: 'portal' }, via: null })
   })
+})
+
+it('leads a player standing on the sloped edge of the UOB approach back to the park', () => {
+  const path = findPath(-96.08, -92.9, raffles.spawn.x, raffles.spawn.z)
+  expect(path).not.toBeNull()
+  expect(path!.length).toBeGreaterThan(2)
+})
+
+it('routes from the park to the public entrance of each named quay stop', () => {
+  const places = placesOf('raffles')
+  for (const name of ['28 Boat Quay', 'Harry’s', 'The Penny Black', 'UOB Plaza', 'Bird']) {
+    const place = places.find(p => p.name === name)!
+    const door = approach('raffles', place.x, place.z)
+    expect(door, name).not.toBeNull()
+    expect(findPath(raffles.spawn.x, raffles.spawn.z, ...door!), name).not.toBeNull()
+  }
 })

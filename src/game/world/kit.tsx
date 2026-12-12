@@ -1,7 +1,7 @@
 'use client'
 
 import * as THREE from 'three'
-import { createContext, useContext, useMemo } from 'react'
+import { createContext, useContext, useEffect, useMemo } from 'react'
 import { C } from '@/lib/palette'
 import { mat, texMat } from '../materials'
 import { chamferBox, cyl, plane, rbox } from '../geometry'
@@ -92,6 +92,10 @@ export function Sign({ p, r, w, h, spec, frame = C.GRILLE, depth = 0.12, shadow 
     // eslint-disable-next-line react-hooks/exhaustive-deps
     [spec.title, spec.zh, spec.sub, spec.bg, spec.fg, w, h],
   )
+  useEffect(() => () => {
+    material.map?.dispose()
+    material.dispose()
+  }, [material])
   return (
     <group position={p} rotation={r}>
       <Box s={[w + 0.14, h + 0.14, depth]} c={frame} rough={0.6} grade={false} shadow={shadow} />

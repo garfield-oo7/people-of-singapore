@@ -5,11 +5,12 @@ import { Suspense, useEffect, useMemo, useRef } from 'react'
 import { useFrame, useThree } from '@react-three/fiber'
 import { Html } from '@react-three/drei'
 import { RUN, WALK } from '@shared/net/config'
+import { inWalk } from '@shared/net/config'
 import { active, walkRectOf } from '../districts/active'
 import { useGame } from '../store'
 import { Avatar, type AvatarState } from '../characters/Avatar'
 import { advancePointerLook, camRef, installInput, keys, look, stick } from './input'
-import { CAMERA_CLEARANCE, constrainFollowCamera, rayDistance, resolveCircle } from './collision'
+import { CAMERA_CLEARANCE, constrainFollowCamera, constrainUnderpass, rayDistance, resolveCircle } from './collision'
 import { bodies, player, resolveBodies } from '../people/bodies'
 import { routeTo } from '../nav'
 import { FLY, HOLD, REPATH, legEnd, nextStage, type Trip } from '../travel/trip'
@@ -99,6 +100,7 @@ export function Player() {
     phase: '' as string,
     manual: false,
     repathT: 0,
+    targetDeck: -1,
     pathCheck: new THREE.Vector3(),
     /** The walk's waypoints, world XZ; [0] follows you. Published to useRoute when they change. */
     path: [] as [number, number][],
@@ -110,6 +112,7 @@ export function Player() {
     moveHeld: false,
     /** look.yaw when FOUND came up: the camera turns from it to face a place inside a building */
     foundYaw: 0,
+    lastFoundLook: { yaw: 0, pitch: 0 },
   })
 
   useEffect(() => installInput(), [])
@@ -186,8 +189,10 @@ export function Player() {
     const tripTo = game.trip?.target
     const inside =
       tracking && tripTo?.kind === 'place' && !game.trip?.via && Math.hypot(tripTo.place.x - tracking.x, tripTo.place.z - tracking.z) > 0.5 ? tripTo.place : null
+    const frontage = tripTo?.kind === 'place' && !game.trip?.via ? tripTo.place.arrivalLookAt : undefined
     const mapOpen = isMapOpen()
-    const play = game.phase === 'play' && !talking && !game.searchOpen && !game.paused && !cinematic && !game.portalOpen && !game.travel && !mapOpen
+    const memberPanel = game.profileOpen || game.statusOpen || game.invitesOpen || game.connectOpen
+    const play = game.phase === 'play' && !talking && !memberPanel && !game.searchOpen && !game.paused && !cinematic && !game.portalOpen && !game.travel && !mapOpen
     const select = game.phase === 'create'
     if (game.district !== s.district) {
       // arrived in a district: step out of its portal (or start at its spawn)
@@ -218,7 +223,7 @@ export function Player() {
     const stageT = (performance.now() - game.trackT0) / 1000
     if (stage !== s.stage) {
       s.stage = stage
-      s.manual = false
+      if (stage !== 'found' || !frontage) s.manual = false
       s.repathT = 0
       if (stage === 'fly') {
         s.flyFrom.copy(s.camPos)
@@ -258,10 +263,21 @@ export function Player() {
 
     // --- the trip: fly → hold → walk → found ------------------------------
     if (tracking && stage) {
-      const dTarget = Math.hypot(tracking.x - s.pos.x, tracking.z - s.pos.z)
+      const bridges = active.def.footbridges
+      const targetDeck = bridges?.deckAt(tracking.x, tracking.z, tracking.y) ?? -1
+      const nearDeck = targetDeck >= 0 || (bridges?.deckAt(s.pos.x, s.pos.z, s.pos.y) ?? -1) >= 0
+      const floorMatches = !nearDeck || Math.abs(s.pos.y - tracking.y) < 0.8
+      const dTarget = floorMatches ? Math.hypot(tracking.x - s.pos.x, tracking.z - s.pos.z) : Infinity
       const next = nextStage(stage, stageT, dTarget)
       if (next === null) game.stopTracking()
-      else if (next !== stage) game.setTrackStage(next)
+      else if (next !== stage) {
+        if (next === 'found' && frontage) {
+          // Capture before publishing FOUND so a gesture between frames takes priority.
+          s.lastFoundLook.yaw = look.yaw
+          s.lastFoundLook.pitch = look.pitch
+        }
+        game.setTrackStage(next)
+      }
       s.repathT -= dt
       if (stage === 'walk' && next === 'walk') {
         let changed = false
@@ -270,10 +286,11 @@ export function Player() {
           s.repathT = REPATH
           const end = s.path.at(-1)
           const moved = s.pos.distanceTo(s.pathCheck)
-          const targetMoved = !end || Math.hypot(tracking.x - end[0], tracking.z - end[1]) > 0.5
+          const targetMoved = s.targetDeck !== targetDeck || !end || Math.hypot(tracking.x - end[0], tracking.z - end[1]) > 0.5
           // An automatic walker keeps its path until the target moves or progress stops.
           if (targetMoved || (s.manual ? moved > 0.5 : moved < 0.25)) {
-            s.path = routeTo(s.pos.x, s.pos.z, tracking.x, tracking.z)
+            s.targetDeck = targetDeck
+            s.path = routeTo(s.pos.x, s.pos.z, tracking.x, tracking.z, s.pos.y, tracking.y)
             changed = true
           }
           s.pathCheck.copy(s.pos)
@@ -293,11 +310,14 @@ export function Player() {
           look.yaw = dampAngle(look.yaw, Math.atan2(-v.wish.x, -v.wish.z), 2.2, dt)
         }
       } else {
-        if (stage === 'found' && inside && !s.manual) {
-          // turn round to look at it from where you stopped, the open side (timed, so a slow frame still gets there)
-          let d = Math.atan2(s.pos.x - inside.x, s.pos.z - inside.z) - s.foundYaw
+        const facing = frontage ?? inside
+        if (stage === 'found' && frontage && (look.yaw !== s.lastFoundLook.yaw || look.pitch !== s.lastFoundLook.pitch)) s.manual = true
+        if (stage === 'found' && facing && !s.manual) {
+          // Turn towards the frontage from the actual arrival position, in either direction of approach.
+          let d = Math.atan2(s.pos.x - facing.x, s.pos.z - facing.z) - s.foundYaw
           d = Math.atan2(Math.sin(d), Math.cos(d))
           look.yaw = s.foundYaw + d * ease(Math.min(1, stageT / FOUND_TURN))
+          s.lastFoundLook.yaw = look.yaw
         }
         if (s.path.length) {
           s.path = []
@@ -325,6 +345,7 @@ export function Player() {
     if (moving) v.wish.normalize()
     v.target.copy(v.wish).multiplyScalar((running ? RUN : WALK) * analog)
     s.vel.lerp(v.target, 1 - Math.exp(-(moving ? 9 : 12) * dt))
+    const beforeX = s.pos.x, beforeZ = s.pos.z
     if (seat) {
       s.vel.set(0, 0, 0)
       s.pos.x = seat.x
@@ -338,13 +359,22 @@ export function Player() {
     const w = walkRectOf(active.def)
     s.pos.x = THREE.MathUtils.clamp(s.pos.x, w.minX, w.maxX)
     s.pos.z = THREE.MathUtils.clamp(s.pos.z, w.minZ, w.maxZ)
-    s.pos.y = damp(s.pos.y, active.def.ground(s.pos.x, s.pos.z), 20, dt)
+    if (!inWalk(active.def.id, s.pos.x, s.pos.z)) {
+      if (inWalk(active.def.id, beforeX, s.pos.z)) s.pos.x = beforeX
+      else if (inWalk(active.def.id, s.pos.x, beforeZ)) s.pos.z = beforeZ
+      else s.pos.set(beforeX, s.pos.y, beforeZ)
+      resolveCircle(s.pos, RADIUS)
+      if (!inWalk(active.def.id, s.pos.x, s.pos.z)) s.pos.set(beforeX, s.pos.y, beforeZ)
+    }
+    constrainUnderpass(s.pos, beforeX, beforeZ)
+    s.pos.y = damp(s.pos.y, active.def.ground(s.pos.x, s.pos.z, s.pos.y), 20, dt)
 
     const speed = Math.hypot(s.vel.x, s.vel.z)
     const since = (performance.now() - game.enteredAt) / 1000
     if (seat) s.facing = seat.face
     else if (stage === 'found' && tripTo?.kind === 'place' && !game.trip?.via && !s.manual) {
-      const dx = tripTo.place.x - s.pos.x, dz = tripTo.place.z - s.pos.z
+      const face = frontage ?? tripTo.place
+      const dx = face.x - s.pos.x, dz = face.z - s.pos.z
       if (Math.hypot(dx, dz) > 0.1) s.facing = Math.atan2(dx, dz)
     }
     else if (speed > 0.15) s.facing = dampAngle(s.facing, Math.atan2(s.vel.x, s.vel.z), 12, dt)

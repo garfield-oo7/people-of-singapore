@@ -62,6 +62,46 @@ export const westPodium = { minFrontage: 65, parkSideX: -40, sailCentreZ: -13, e
 export const chevronCrownEastLimit = 40 // R13: radial louvres on the curved park-facing end
 export const republicGraniteTop = 67 // R11: approximate transition from granite to glass
 
-// Chulia junction, KartaView 1877791497. Approximate opening height and
-// setback of the stone podium across Chulia Street, outside the walk window.
-export const chuliaPodium = { id: 106193385, height: 11.8, insetScale: 0.62 }
+// Chulia Street panorama, June 2024. The soffit height is estimated.
+export const chuliaPodium = { id: 106193385, height: 11.8 }
+
+// The Arcade's park end, part 1566589604 of 11 Collyer Quay: one dark recessed bay behind a pale lintel and
+// square piers, narrow side openings and a raised name plate. March 2026 park approach (EU3LGnauuBRNNZkiXh2Szg, 54°)
+// and June 2024 Malacca Street (TNlHlnnSxsMl--h90PsMWw, 87°), docs/fidelity/2026-12-02-plan-note-leftovers-references.md.
+// Opening, recess, lintel and side openings are estimates. The recess stays behind the building's collider.
+export const arcadeEntrance = {
+  id: 1566589604,
+  edge: [[17.25, 51.49], [12.35, 69.22]] as const satisfies readonly Pt[],
+  width: 8,
+  height: 3.6,
+  depth: 2.5,
+  lintelTop: 5.2,
+  sideOpening: { width: 1.3, gap: 1.3, height: 3 },
+}
+/** True for the park-facing edge of The Arcade's west part, in either direction. */
+export function isArcadeFront(a: Pt, b: Pt) {
+  const [p, q] = arcadeEntrance.edge
+  const near = (u: Pt, v: readonly number[]) => Math.hypot(u[0] - v[0], u[1] - v[1]) < 0.05
+  return (near(a, p) && near(b, q)) || (near(a, q) && near(b, p))
+}
+
+// Ocean Financial Centre's plaza. OSM roof part 1566589607 is the open steel-and-glass canopy over the plaza,
+// not a solid block: a triangular grid of mostly pale panes with scattered colour, a silver fascia, rising from
+// the tower to a high free edge over the De Souza Street end (Architect61 gives 27 m at the top). The car-park
+// podium carries the planted wall above a shop band. June 2024 (TNlHlnnSxsMl--h90PsMWw, 112°) and March 2026
+// (EU3LGnauuBRNNZkiXh2Szg, 126°), docs/fidelity/2026-12-02-plan-note-leftovers-references.md. Heights, fascia
+// depth, panel pitch, column spacing and the planted extent are estimates.
+export const ofcPlaza = {
+  roof: 1566589607,
+  /** The roof edge that meets the tower (part 1566589608). The canopy is lowest here. */
+  towerEdge: [[72.78, 97.44], [10.16, 130.13]] as const satisfies readonly Pt[],
+  low: 17,
+  high: 24,
+  fascia: 0.8,
+  pitch: 2.5,
+  columns: [0.3, 0.55, 0.8],
+  greenWalls: [
+    { id: 1566589605, from: 4.6, edges: [[[11.95, 70.83], [15.05, 75.71]], [[15.05, 75.71], [26.94, 94.47]], [[26.94, 94.47], [69.03, 108.26]]] },
+    { id: 1566589606, from: 13.6, edges: [[[21.29, 81.44], [22.44, 77.81]], [[22.44, 77.81], [23.47, 74.53]], [[87.71, 102.08], [21.29, 81.44]]] },
+  ] as { id: number; from: number; edges: [Pt, Pt][] }[],
+}

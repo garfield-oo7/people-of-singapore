@@ -2,6 +2,8 @@
 
 import * as THREE from 'three'
 import { useMemo, useEffect } from 'react'
+import { lobby } from '../../../../shared/net/boatQuay'
+import { WaterMaterial } from '../../scene/Water'
 import { lights } from '../../materials'
 import type { OsmBuilding, Pt } from '../osm'
 import { SG } from '../palette'
@@ -10,8 +12,8 @@ import { buildings, foot, lobbyOutline, pavilionIds, porticoColumns } from './la
 import { streetLamps } from './streets'
 import { southernSkyline } from './southernSkyline'
 import { R } from './palette'
-import { addFrontage, addStreets, chuliaPiers, marketArcadeFins } from './streetMesh'
-import { chevronCrownEastLimit, chuliaPodium, northeastSetbacks, republicGraniteTop, towerOverrides, westPodium } from './overrides'
+import { addQuayPaving, addFrontage, addStreets, arcadeFront, chuliaPiers, marketArcadeFins, ofcCanopy, ofcGreenWall } from './streetMesh'
+import { arcadeEntrance, chevronCrownEastLimit, chuliaPodium, isArcadeFront, northeastSetbacks, ofcPlaza, republicGraniteTop, towerOverrides, westPodium } from './overrides'
 
 const { areas, roads } = RAFFLES_OSM
 /** Boat Quay's shophouse row on the river */
@@ -73,6 +75,40 @@ function curtainWall() {
             lit=0.;
           }
         }
+        if(abs(skin-10.)<.25 || abs(skin-11.)<.25) {
+          vec2 p=world.xz;
+          if(skin<10.5) {
+            p=vec2(p.x*.8+p.y*.6,-p.x*.6+p.y*.8)/vec2(.34,.17);
+            p.x+=mod(floor(p.y),2.)*.5;
+          } else p/=1.4;
+          vec2 edge=min(fract(p),1.-fract(p));
+          vec2 aa=max(fwidth(p),vec2(.002));
+          vec2 tile=smoothstep(vec2(.008)-aa,vec2(.016)+aa,edge);
+          diffuseColor.rgb*=mix(.68,1.,min(tile.x,tile.y));
+        }
+        vec3 skylight=vec3(0.);
+        if(abs(skin-12.)<.25) {
+          // OFC canopy: a triangular steel grid of pale panes, a few in colour.
+          vec2 p=world.xz/${ofcPlaza.pitch.toFixed(2)};
+          vec2 q=vec2(p.x-p.y*.57735,p.y*1.1547);
+          vec2 f=fract(q);
+          float upper=step(1.,f.x+f.y);
+          float edge=upper>.5?min(min(1.-f.x,1.-f.y),f.x+f.y-1.):min(min(f.x,f.y),1.-f.x-f.y);
+          float aa=max(fwidth(q.x),.002);
+          float glazed=smoothstep(.035-aa,.035+aa,edge);
+          float pick=fract(sin(dot(floor(q)+upper*.5,vec2(41.3,17.9)))*9137.31);
+          // Daylight through the glass: the pale panes are lifted and cooled against the warm bounce from the paving.
+          vec3 tint=pick<.025?vec3(.30,.50,.86):pick<.045?vec3(.86,.30,.26):pick<.065?vec3(.38,.66,.36):pick<.085?vec3(.96,.82,.30):pick<.1?vec3(.95,.56,.25):diffuseColor.rgb*vec3(1.1,1.26,1.4);
+          diffuseColor.rgb=mix(vec3(.46,.5,.53),tint,glazed)*mix(1.,.45,night);
+          skylight=tint*vec3(.3,.36,.44)*glazed*(1.-night);
+        }
+        if(abs(skin-13.)<.25) {
+          // OFC planted wall: broad dark and light patches over a fine leaf grain.
+          vec2 p=vec2(world.x+world.z,world.y);
+          float blot=sin(p.x*.09+sin(p.y*.21)*1.7)+sin(p.y*.17+p.x*.05)*.8+sin(p.x*.031-p.y*.07)*.9;
+          float grain=.5+.25*sin(p.x*3.7+sin(p.y*4.3)*2.)+.25*sin(p.y*5.1-p.x*1.9);
+          diffuseColor.rgb=mix(vColor.rgb*.7,vColor.rgb*1.45,smoothstep(-.4,.6,blot))*(.86+.24*grain)*mix(1.,.4,night);
+        }
         if(abs(skin-8.)<.25) lit=1.;
         if(night>0. && world.y<7.) {
           float streetLight=0.;
@@ -83,7 +119,7 @@ function curtainWall() {
       )
       .replace(
         '#include <emissivemap_fragment>',
-        '#include <emissivemap_fragment>\ntotalEmissiveRadiance+=night*lit*mix(vec3(.58,.52,.42),vec3(.92,.77,.56),fract(floor(bay.y)*.381));',
+        '#include <emissivemap_fragment>\ntotalEmissiveRadiance+=skylight+night*lit*mix(vec3(.58,.52,.42),vec3(.92,.77,.56),fract(floor(bay.y)*.381));',
       )
   }
   return m
@@ -172,7 +208,12 @@ function makeCity() {
     const cell = Math.floor(cx / 120) + ',' + Math.floor(cz / 120)
     const batch = batches.get(cell) ?? new Faces()
     batches.set(cell, batch)
+    if (b.id === ofcPlaza.roof) {
+      ofcCanopy(batch, p)
+      continue
+    }
     const color = new THREE.Color((quay ? pastel : stone)[b.id % (quay ? pastel : stone).length])
+    if (b.id === 126012559) color.set(R.PAVILION_IVORY)
     if (b.colour && !quay) color.lerp(new THREE.Color(b.colour), 0.55)
     const override = towerOverrides[b.id]
     if (override) color.set(override.color)
@@ -180,14 +221,19 @@ function makeCity() {
       override?.finish === 'punched' || override?.finish === 'stone' ? 1 : override?.finish === 'bands' ? 2 : override?.finish === 'glass' ? 3 : 0
     if (quay) batch.skin = 4
     if (override?.finish === 'screen') batch.skin = 5
+    const arcade = b.id === arcadeEntrance.id
+    if (arcade) {
+      color.set(R.ARCADE_STONE)
+      batch.skin = 2
+    }
     const top = override?.height ?? b.height,
       bottom = b.minHeight
     const winding = THREE.ShapeUtils.isClockWise(p.map(([x, z]) => new THREE.Vector2(x, z)))
     const ring = winding ? p : [...p].reverse()
     const inset = (s: number): Pt[] => ring.map(([x, z]) => [cx + (x - cx) * s, cz + (z - cz) * s])
-    function band(low: readonly Pt[], high: readonly Pt[], y: number, h: number, paint: THREE.Color, windows = false) {
+    const floorsPerMetre = (b.levels || Math.round(b.height / 3.9)) / Math.max(top, 0.1)
+    function band(low: readonly Pt[], high: readonly Pt[], y: number, h: number, paint: THREE.Color, windows = false, skip?: (a: Pt, b: Pt) => boolean) {
       let offset = b.id % 29
-      const floorsPerMetre = (b.levels || Math.round(b.height / 3.9)) / Math.max(top, 0.1)
       // Keep the existing window grid aligned above Singapore Land Tower's podium.
       const v0 = b.id === 46595418 ? y * floorsPerMetre : 0
       const v = v0 + (h - y) * floorsPerMetre
@@ -198,6 +244,10 @@ function makeCity() {
         const c = [high[j][0], h, high[j][1]],
           e = [high[i][0], h, high[i][1]]
         const bays = Math.max(1, Math.round(Math.hypot(a[0] - d[0], a[2] - d[2]) / (quay ? 2 : 3.1)))
+        if (skip?.(low[i], low[j])) {
+          offset += bays
+          continue
+        }
         const u = offset,
           w = u + bays
         batch.tri(a, d, c, paint, windows ? [u, v0, w, v0, w, v] : undefined)
@@ -216,15 +266,21 @@ function makeCity() {
       batch.cap(ring, 18, trim, 'down')
       marketArcadeFins(batch, ring)
     } else if (b.id === chuliaPodium.id) {
-      const lobby = inset(chuliaPodium.insetScale)
-      band(lobby, lobby, 0, chuliaPodium.height, new THREE.Color(R.DARK_GLASS), true)
+      const wall: Pt[] = [[lobby.minX,lobby.minZ],[lobby.minX,lobby.maxZ],[lobby.maxX,lobby.maxZ],[lobby.maxX,lobby.minZ]]
+      band(wall, wall, 0, chuliaPodium.height, new THREE.Color(R.DARK_GLASS), true)
+      batch.skin = 11
       batch.cap(ring, chuliaPodium.height, trim, 'down')
+      batch.skin = 1
       band(ring, ring, chuliaPodium.height, wallTop, color, true)
-      chuliaPiers(batch, ring)
+      chuliaPiers(batch)
     } else if (override?.finish === 'granite') {
       band(ring, ring, bottom, republicGraniteTop, new THREE.Color(R.ROSE_GRANITE), true)
       upper = inset(0.9)
       band(ring, upper, republicGraniteTop, wallTop, color, true)
+    } else if (arcade) {
+      band(ring, ring, bottom, wallTop, color, true, isArcadeFront)
+      arcadeFront(batch, ring, wallTop, color, (y) => y * floorsPerMetre)
+      batch.skin = 2
     } else {
       band(ring, ring, bottom, wallTop, color, true)
     }
@@ -368,6 +424,7 @@ function makeCity() {
         face(entryLeft, entryRight, gableY - 0.14, gableY, gableOut + 0.025, silver)
       }
     }
+    ofcGreenWall(batch, b.id, ring, wallTop)
     addFrontage(batch, b, ring)
     if (quay) {
       batch.pitchedRoof(ring, wallTop, top, new THREE.Color(R.QUAY_ROOF))
@@ -377,7 +434,7 @@ function makeCity() {
       batch.cap(cap, top, trim)
     }
   }
-  for (const a of areas) terrain.cap(a.poly, a.kind === 'water' ? 0.08 : 0.015, new THREE.Color(a.kind === 'water' ? R.RIVER : R.LAWN))
+  for (const a of areas) if (a.kind !== 'water') terrain.cap(a.poly, 0.015, new THREE.Color(R.LAWN))
   for (const r of roads) {
     const pedestrian = foot(r.kind),
       y = pedestrian ? 0.055 : 0.045
@@ -393,21 +450,29 @@ function makeCity() {
       terrain.tri([ex + dx, y, ez + dz], [x - dx, y, z - dz], [ex - dx, y, ez - dz], c)
     }
   }
+  addQuayPaving(terrain)
   addStreets(terrain)
   return [...batches.values(), terrain].map((batch) => batch.geometry())
 }
 export function City() {
   const material = useMemo(curtainWall, [])
   const meshes = useMemo(makeCity, [])
+  const river = useMemo(() => {
+    const batch = new Faces()
+    for (const area of areas) if (area.kind === 'water') batch.cap(area.poly,.08,new THREE.Color(R.RIVER))
+    return batch.geometry()
+  }, [])
   useEffect(
     () => () => {
+      river.dispose()
       material.dispose()
       meshes.forEach((g) => g.dispose())
     },
-    [material, meshes],
+    [material, meshes, river],
   )
   return (
     <>
+      <mesh geometry={river}><WaterMaterial tint={R.RIVER} /></mesh>
       {meshes.map((g, i) => (
         <mesh key={i} geometry={g} material={material} receiveShadow />
       ))}

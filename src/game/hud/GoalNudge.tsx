@@ -120,7 +120,7 @@ export function GoalNudge() {
   }
 
   return (
-    <div className="ga ga--card slant" role="status">
+    <div className="ga ga--card slant" data-goal-state={need ?? undefined} role="status">
       <div className="unslant ga-body">
         <span className="ga-mark" aria-hidden>
           ?

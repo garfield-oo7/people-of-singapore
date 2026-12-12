@@ -1,7 +1,7 @@
 import { C } from '@/lib/palette'
 import { WALK_RECT, inWalk } from '@shared/net/config'
 import { BASE, type AABB } from '../../layout'
-import { fillSlivers, insidePoly, isCarriageway, roadField, sample } from '../field'
+import { fillSlivers, insidePoly, isCarriageway, pathBounds, roadField, sample } from '../field'
 import type { OsmBuilding, OsmRoad, Pt } from '../osm'
 import { TP_OSM } from './osm.generated'
 import { GRILL_STOOLS, STONE_STOOLS, stoolsAround, tableBlock } from '../furniture'
@@ -67,14 +67,19 @@ export function lawnMargin(lawn: typeof lawns[number], x:number, z:number) {
   return Math.min(0.5,margin)
 }
 
+const carriageways = TP_OSM.roads.filter(isCarriageway).map(road => ({
+  road, bounds: pathBounds(road.pts, road.width / 2 + 1e-9),
+}))
+
 /** The road (carriageway) nearest a point, within `max` metres. */
 export function nearestRoad(x: number, z: number, max = 12) {
   let best: OsmRoad | null = null
   let bd = max
-  for (const r of TP_OSM.roads) {
-    if (!isCarriageway(r)) continue
-    const d = distToRoad(x, z, r) - r.width / 2
-    if (d < bd) (bd = d), (best = r)
+  for (const { road, bounds } of carriageways) {
+    const reach = Math.max(0, bd)
+    if (x < bounds.minX - reach || x > bounds.maxX + reach || z < bounds.minZ - reach || z > bounds.maxZ + reach) continue
+    const d = distToRoad(x, z, road) - road.width / 2
+    if (d < bd) (bd = d), (best = road)
   }
   return best
 }
@@ -317,12 +322,25 @@ function raster(grid: Uint8Array, poly: readonly Pt[], keep?: (x: number, z: num
   let z0 = Infinity
   let z1 = -Infinity
   for (const [x, z] of poly) (x0 = Math.min(x0, x)), (x1 = Math.max(x1, x)), (z0 = Math.min(z0, z)), (z1 = Math.max(z1, z))
-  for (let j = Math.max(0, cellOf(z0, Z0)); j <= Math.min(NZ - 1, cellOf(z1, Z0)); j++)
-    for (let i = Math.max(0, cellOf(x0, X0)); i <= Math.min(NX - 1, cellOf(x1, X0)); i++) {
-      const x = X0 + (i + 0.5) * CELL
-      const z = Z0 + (j + 0.5) * CELL
-      if (insidePoly(x, z, poly) && (!keep || keep(x, z))) grid[j * NX + i] = 1
+  const firstCol = Math.max(0, cellOf(x0, X0))
+  const lastCol = Math.min(NX - 1, cellOf(x1, X0))
+  const lastRow = Math.min(NZ - 1, cellOf(z1, Z0))
+  for (let row = Math.max(0, cellOf(z0, Z0)); row <= lastRow; row++) {
+    const z = Z0 + (row + 0.5) * CELL
+    const crossings: number[] = []
+    for (let i = 0, j = poly.length - 1; i < poly.length; j = i++) {
+      const [xi, zi] = poly[i], [xj, zj] = poly[j]
+      if ((zi > z) !== (zj > z)) crossings.push(((xj - xi) * (z - zi)) / (zj - zi) + xi)
     }
+    crossings.sort((a, b) => a - b)
+    let next = 0
+    for (let col = firstCol; col <= lastCol; col++) {
+      const x = X0 + (col + 0.5) * CELL
+      // insidePoly counts crossings strictly to the right of the sample.
+      while (next < crossings.length && crossings[next] <= x) next++
+      if ((crossings.length - next) % 2 && (!keep || keep(x, z))) grid[row * NX + col] = 1
+    }
+  }
 }
 
 /** Merge filled cells into few boxes: runs along X, then identical runs stacked along Z. */
@@ -352,25 +370,31 @@ function boxes(grid: Uint8Array, y0: number, y1: number): AABB[] {
   return out
 }
 
-const solid = new Uint8Array(NX * NZ)
 // Map the walking edge into the back of the Duxton terraces. The public route
 // around these blocks leaves the rectangle on Duxton Hill (OSM 739513985).
 // The three inner points lie inside the houses, behind the public elevations.
 const duxtonBacks: Pt[] = [[X0, Z0], [-65, Z0], [-58, -120], [-86, -106], [X0, -87]]
-raster(solid, duxtonBacks)
 export const behindDuxtonTerraces = (x: number, z: number) => insidePoly(x, z, duxtonBacks)
-const arcade = new Uint8Array(NX * NZ)
-const heroById = new Map(HEROES.map((f) => [f.b.id, f]))
-for (const b of TP_OSM.buildings) {
-  if (b.minHeight > 2.5) continue
-  const f = heroById.get(b.id)
-  if (b === VOID_DECK) continue
-  if (b.kind === 'pavilion') continue
-  if (f) {
-    raster(solid, b.poly, (x, z) => behind(f, x, z) > (f === BBQ_CORNER ? DINING_DEPTH : ARC))
-    raster(arcade, b.poly, (x, z) => behind(f, x, z) <= ARC)
-  } else raster(solid, b.poly, b.holes && ((x, z) => !b.holes!.some(hole => insidePoly(x, z, hole))))
+
+export function buildBuildingRasters() {
+  const solid = new Uint8Array(NX * NZ)
+  raster(solid, duxtonBacks)
+  const arcade = new Uint8Array(NX * NZ)
+  const heroById = new Map(HEROES.map((f) => [f.b.id, f]))
+  for (const b of TP_OSM.buildings) {
+    if (b.minHeight > 2.5) continue
+    const f = heroById.get(b.id)
+    if (b === VOID_DECK) continue
+    if (b.kind === 'pavilion') continue
+    if (f) {
+      raster(solid, b.poly, (x, z) => behind(f, x, z) > (f === BBQ_CORNER ? DINING_DEPTH : ARC))
+      raster(arcade, b.poly, (x, z) => behind(f, x, z) <= ARC)
+    } else raster(solid, b.poly, b.holes && ((x, z) => !b.holes!.some(hole => insidePoly(x, z, hole))))
+  }
+  return { solid, arcade }
 }
+
+const { solid, arcade } = buildBuildingRasters()
 /** Arcade cells, for footstep surfaces (the five-foot way is tiled). */
 export const onArcade = (x: number, z: number) => {
   const i = cellOf(x, X0)

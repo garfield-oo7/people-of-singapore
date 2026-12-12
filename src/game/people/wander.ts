@@ -47,6 +47,7 @@ export class Wanderer {
   z: number
   facing: number
   speed = 0
+  feet = 0
   private readonly area: { minX: number; maxX: number; minZ: number; maxZ: number }
   private readonly pace = WALK_MIN + Math.random() * (WALK_MAX - WALK_MIN)
   private readonly phase = Math.random() * 10
@@ -111,7 +112,7 @@ export class Wanderer {
     const stand = place && standOf(place)
     if (!stand || budget <= 0) return false
     budget--
-    const p = findPath(this.x, this.z, stand[0], stand[1])
+    const p = findPath(this.x, this.z, stand[0], stand[1], this.feet)
     // the route grid can't thread between close tables: leave those places to people who walk in by hand
     const end = p?.at(-1)
     if (!p || !end || Math.hypot(end[0] - stand[0], end[1] - stand[1]) > 1) return false
@@ -173,7 +174,7 @@ export class Wanderer {
       const tz = a.minZ + Math.random() * (a.maxZ - a.minZ)
       const far = Math.hypot(tx - this.x, tz - this.z)
       if (far < 8 && tries < 5) continue // keep exploring — prefer somewhere a bit away
-      const p = findPath(this.x, this.z, tx, tz)
+      const p = findPath(this.x, this.z, tx, tz, this.feet)
       if (!p || p.length < 2) continue
       // the path ends on a walkable cell; make sure it's still inside our area
       const [ex, ez] = p[p.length - 1]
@@ -213,7 +214,7 @@ export class Wanderer {
       const b = free[Math.floor(Math.random() * free.length)]
       if (b && budget > 0) {
         budget--
-        const p = findPath(this.x, this.z, b.x, b.z)
+        const p = findPath(this.x, this.z, b.x, b.z, this.feet)
         if (p) {
           p.push([b.x, b.z])
           this.path = p

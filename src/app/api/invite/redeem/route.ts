@@ -20,10 +20,17 @@ export async function POST(req: Request) {
   const r = data as { ok: boolean; state?: string }
 
   if (r.ok) {
-    const { data: auth } = await sb.auth.getUser(token)
-    const me = auth.user?.id
     const origin = siteOrigin(req)
-    if (me) after(() => emailRedeemed(me, origin).catch((e) => console.error('[invite] email', e)))
+    after(async () => {
+      try {
+        const { data: auth, error } = await sb.auth.getUser(token)
+        if (error) throw error
+        const me = auth.user?.id
+        if (me) await emailRedeemed(me, origin)
+      } catch (error) {
+        console.error('[invite] email', error)
+      }
+    })
   }
   return json(r)
 }

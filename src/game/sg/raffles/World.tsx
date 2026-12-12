@@ -1,7 +1,7 @@
 'use client'
 
 import * as THREE from 'three'
-import { useLayoutEffect, useMemo, useRef } from 'react'
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { useFrame } from '@react-three/fiber'
 import { Box, Cyl, LiteKit } from '../../world/kit'
 import { StaticMerge } from '../../world/StaticMerge'
@@ -21,10 +21,22 @@ import { Pavilion } from './Pavilion'
 import { bronzePlinth, inPark, RAFFLES_SEATS, lawnBeds, parkYaw, pavilions, plantedTrees, portal } from './layout'
 import type { Pt } from '../osm'
 import { RAFFLES_OSM } from './osm.generated'
+import { arcadeEntrance } from './overrides'
 import { R } from './palette'
+import { countLampsAtMount, updateLampPools } from './lampPools'
 
 const cimbPlaza = placesOf('raffles').find(({ id }) => id === 'osm:w171999336')?.name
-const changeAlley = RAFFLES_OSM.roads.find(({ id }) => id === 679922633)?.name
+const bniTower = placesOf('raffles').find(({ id }) => id === 'osm:w106193388')?.name
+const arcadeName = placesOf('raffles').find(({ id }) => id === 'osm:w171999284')?.name
+// The raised name sits centred on the lintel above the recess, facing the park.
+const arcadePlate = (() => {
+  const [[ax, az], [bx, bz]] = arcadeEntrance.edge
+  const len = Math.hypot(bx - ax, bz - az)
+  const nx = -(bz - az) / len,
+    nz = (bx - ax) / len
+  const y = (arcadeEntrance.height + arcadeEntrance.lintelTop) / 2
+  return { p: [(ax + bx) / 2 + nx * 0.12, y, (az + bz) / 2 + nz * 0.12] as [number, number, number], yaw: Math.atan2(nx, nz) }
+})()
 
 function graniteSlabs() {
   const canvas = document.createElement('canvas')
@@ -92,6 +104,7 @@ function ProgressRibbon() {
     g.computeVertexNormals()
     return g
   }, [])
+  useEffect(() => () => geometry.dispose(), [geometry])
   return <mesh geometry={geometry} material={mat(R.BRONZE, { metal: 0.35 })} castShadow />
 }
 function ScrewPine({ side }: { side: number }) {
@@ -130,6 +143,7 @@ function ExitBPalms() {
     g.computeVertexNormals()
     return g
   }, [])
+  useEffect(() => () => frond.dispose(), [frond])
   const leaf = useMemo(() => [R.PLANTER_GREEN, C.LEAF_MID].map((color) => new THREE.MeshStandardMaterial({ color, side: THREE.DoubleSide })), [])
   return (
     <group position={[7.8, 0.1, 8.5]}>
@@ -180,13 +194,9 @@ function Repeated({ pts, geo, m, y }: { pts: Pt[]; geo: THREE.BufferGeometry; m:
 }
 
 function LampPools() {
+  const [counted] = useState(countLampsAtMount)
   const ref = useRef<THREE.Group>(null!)
-  useFrame(() => {
-    ref.current.visible = lights.value > 0.001
-    ref.current.children.forEach((o) => {
-      ;(o as THREE.PointLight).intensity = lights.value * 33
-    })
-  })
+  useFrame(() => updateLampPools(ref.current, lights.value, counted))
   return (
     <group ref={ref}>
       {[
@@ -219,11 +229,25 @@ export function RafflesWorld() {
               h={0.45} p={[x, height - 0.45, z]} r={[0, yaw, 0]} frame={null} />
           })}
           <group position={[22.72, 0, -11.225]} rotation-y={Math.atan2(-13.65, -1.3)}>
-            {cimbPlaza && <SignBoard spec={{ en: cimbPlaza.toUpperCase(), bg: R.IRON, fg: C.WALL_WHITE, style: 'plate' }}
-              w={3.84} h={1.2} p={[0, 4.85, 0.05]} frame={R.IRON} />}
-            {changeAlley && <SignBoard spec={{ en: changeAlley, bg: R.PAVILION_SLATE, fg: C.WALL_WHITE, style: 'plate' }}
-              w={2.24} h={0.7} p={[3.15, 2.25, 0.16]} frame={R.IRON} />}
+            <Box s={[5.1, 2.45, 0.22]} p={[-0.15, 6.72, 0.2]} c={R.CANOPY_GOLD} metal={0.35} />
+            <Box s={[4.6, 1.7, 0.15]} p={[4.7, 4.8, 0.15]} c={R.IRON} />
+            {Array.from({ length: 24 }, (_, i) => (
+              <Box key={i} s={[0.042, 1.66, 0.06]} p={[2.5 + i * 0.19, 4.8, 0.25]} c={R.PAVILION_SLATE} />
+            ))}
+            {[-2.78, 2.42].map(x => (
+              <Box key={x} s={[0.16, 5.6, 0.18]} p={[x, 2.8, 0.16]} c={R.IRON} />
+            ))}
+            {cimbPlaza && <SignBoard spec={{ en: cimbPlaza.toUpperCase(), bg: R.IRON, fg: R.CANOPY_GOLD, style: 'plate' }}
+              w={3.84} h={0.8} p={[0, 4.85, 0.42]} frame={null} />}
+            <Box s={[5.1, 0.1, 0.74]} p={[0, 4.33, 0.19]} c={R.CANOPY_GOLD} />
           </group>
+          <group position={[27.3, 0, -3.15]} rotation-y={-0.68}>
+            <Box s={[2.6, 0.18, 1.5]} p={[0, 4.08, -0.64]} c={R.IRON} />
+            {bniTower && <SignBoard spec={{ en: bniTower.toUpperCase(), bg: R.IRON, fg: R.PAVILION_CORNICE, style: 'plate' }}
+              w={2.24} h={0.48} p={[0, 3.76, 0]} frame={R.IRON} />}
+          </group>
+          {arcadeName && <SignBoard spec={{ en: arcadeName.toUpperCase(), bg: R.ARCADE_STONE, fg: R.IRON, style: 'plate' }}
+            w={4.6} h={0.55} p={arcadePlate.p} r={[0, arcadePlate.yaw, 0]} frame={null} />}
           <Park />
           <Sculptures />
           <group position={[8.7, 0.1, -23.4]}>

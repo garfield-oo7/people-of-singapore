@@ -20,6 +20,7 @@ export const C = {
   WALL_SALMON: '#E8A08A',
   WALL_PINK: '#E59AA6',
   WALL_WHITE: '#F3EDE1',
+  FASCIA_BLACK: '#08090B',
 
   LEAF_DEEP: '#2F5E34',
   LEAF_MID: '#4E8A3E',

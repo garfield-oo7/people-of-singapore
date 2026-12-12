@@ -1,6 +1,7 @@
 import { create } from 'zustand'
+import { APPLICATIONS_FREE } from '../lib/apply'
 import { supabase } from '@/lib/supabase'
-import { getPeople, useDirectory } from './people/directory'
+import { directorySessionVersion, getPeople, useDirectory } from './people/directory'
 import { beginFlow, redeemInvite, sendEmailCode, sessionOf, submitApplication, useOnboarding } from './onboarding'
 import { useGame } from './store'
 import { filedBefore } from '../lib/filed'
@@ -255,6 +256,7 @@ export const useAccess = create<Access>((set, get) => ({
     if (GATE_MOCK || !supabase) return
     const { userId, me } = useDirectory.getState()
     if (!userId) return
+    const owner = directorySessionVersion()
     try {
       localStorage.removeItem(APPLIED_KEY)
     } catch {}
@@ -268,7 +270,7 @@ export const useAccess = create<Access>((set, get) => ({
       .limit(1)
       .maybeSingle()
     // couldn't read it: keep what we know rather than take it for "no application"
-    if (error) return
+    if (error || owner !== directorySessionVersion()) return
     const row = data as { status: string; reason: string | null; created_at: string } | null
     const st = row?.status
     // no application on this account: the "applied here" hint was for another email
@@ -282,6 +284,7 @@ export const useAccess = create<Access>((set, get) => ({
             ? 'visible'
             : 'rejected'
     const { data: auth } = await supabase.auth.getSession()
+    if (owner !== directorySessionVersion() || auth.session?.user.id !== userId) return
     const confirmed = auth.session?.user.email_confirmed_at
     const resend = status === 'review' && filedBefore(row.created_at, confirmed)
     set({ status, reason: row?.reason ?? null, resend })
@@ -365,7 +368,7 @@ export const useAccess = create<Access>((set, get) => ({
 }))
 
 /** Fee label from app_settings (public read). */
-if (typeof window !== 'undefined' && supabase && !GATE_MOCK) {
+if (typeof window !== 'undefined' && supabase && !GATE_MOCK && !APPLICATIONS_FREE) {
   void supabase
     .from('app_settings')
     .select('value')

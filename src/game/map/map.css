@@ -3,11 +3,23 @@
 .map-ov {
   position: fixed;
   inset: 0;
+  width: 100%;
+  height: 100%;
+  max-width: none;
+  max-height: none;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  color: inherit;
   z-index: 65;
   display: grid;
   place-items: center;
   background: rgba(12, 14, 20, 0.6);
   animation: map-fade 0.2s both;
+}
+
+.map-ov::backdrop {
+  background: transparent;
 }
 
 .map-card {
@@ -155,7 +167,7 @@
 /* a name pill: LABEL_H (22 px) tall, GAP (8 px) above or below its dot, 12 px beside it (model.ts labelRect) */
 .map-place span {
   position: absolute;
-  bottom: 17px;
+  bottom: var(--label-offset, 17px);
   left: 9px;
   box-sizing: border-box;
   height: 22px;
@@ -177,7 +189,7 @@
 }
 
 .map-place--down span {
-  top: 17px;
+  top: var(--label-offset, 17px);
   bottom: auto;
 }
 
@@ -244,6 +256,7 @@
 }
 
 .map-place--portal span {
+  --label-offset: 23px; /* button centre plus PORTAL_GAP */
   background: #4b3a73;
 }
 
@@ -292,10 +305,17 @@
 .map-you {
   width: 18px;
   height: 22px;
-  background: var(--cream);
+  background: var(--ink);
   clip-path: polygon(50% 0, 100% 100%, 50% 74%, 0 100%);
-  filter: drop-shadow(0 0 2px rgba(12, 14, 22, 0.9));
   pointer-events: none;
+}
+
+.map-you::before {
+  content: "";
+  position: absolute;
+  inset: 3px 2.5px 3px;
+  background: var(--cream);
+  clip-path: inherit;
 }
 
 .map-ping {

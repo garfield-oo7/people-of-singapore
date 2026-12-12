@@ -2,7 +2,7 @@ import { describe, expect, it, vi } from 'vitest'
 import { Vector3 } from 'three'
 vi.mock('@shared/net/config', () => import('../../../../shared/net/config'))
 import '.'
-import { WALK_RECT } from '../../../../shared/net/config'
+import { inWalk, WALK_RECT } from '../../../../shared/net/config'
 import { activateDistrict, getDistrict } from '../../districts/active'
 import { findPath } from '../../nav'
 import { nearbyColliderIds, resolveCircle } from '../../player/collision'
@@ -71,6 +71,7 @@ describe('Raffles traffic', () => {
     const { minX, maxX, minZ, maxZ } = WALK_RECT.raffles
     const viewpoints: Pt[] = []
     for (let x = minX - 4; x <= maxX + 4; x += 4) for (let z = minZ - 4; z <= maxZ + 4; z += 4) {
+      if (!inWalk('raffles',x,z,4)) continue
       if (!buildings.some(b => x >= b.minX && x <= b.maxX && z >= b.minZ && z <= b.maxZ && insidePoly(x, z, b.poly))) {
         viewpoints.push([x, z])
       }

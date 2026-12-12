@@ -43,6 +43,9 @@ jobs:
       - name: Tests (message format, movement checks)
         run: npm test
 
+      - name: Check the generated shop tenant assignments
+        run: realtime/node_modules/.bin/tsx scripts/osm/build-shop-tenants.ts --check
+
       - name: Type-check the game and website
         run: npx tsc --noEmit -p .
 

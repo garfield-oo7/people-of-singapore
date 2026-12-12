@@ -1,7 +1,7 @@
 // LIVE CITY wire format (CLAUDE.md Phase 8A). Binary, little-endian; byte 0 is the message type.
 // Positions are centimetres in an i16 (±327 m, the district is ±46 m), facing is a u8 turn (256 steps).
 //
-// The flags byte on a position (and on each snapshot entry): bits 0–1 anim, bit 2 gone, bit 3 seated.
+// The flags byte on a position (and on each snapshot entry): bits 0–1 anim, bit 2 gone, bit 3 seated, bit 4 under an elevated footway.
 // Versions grow by taking spare flag bits, never by changing a message's length, so a game or room that
 // predates a bit still reads every message and ignores the bit: before bit 3 (sitting, 2026-11) a seated
 // person reads as standing idle on the seat.
@@ -26,7 +26,9 @@ export const FLAG_GONE = 0b100
 /** flags bit 3: seated, at the place on a seat their position names (the receiver looks the seat up). */
 export const FLAG_SIT = 0b1000
 
-export type Pose = { x: number; z: number; yaw: number; anim: Anim; sit: boolean }
+const FLAG_UNDERPASS = 0b10000
+
+export type Pose = { x: number; z: number; yaw: number; anim: Anim; sit: boolean; underpass?: boolean }
 export type Entry = Pose & { slot: number; gone: boolean }
 
 export type ServerMsg =
@@ -46,7 +48,7 @@ export const qPos = (m: number) => Math.max(-32768, Math.min(32767, Math.round(m
 export const dqPos = (q: number) => q / 100
 export const qYaw = (rad: number) => ((Math.round((rad / TAU) * 256) % 256) + 256) % 256
 export const dqYaw = (q: number) => (q / 256) * TAU
-const flagsOf = (anim: Anim, gone = false, sit = false) => (anim & 0b11) | (gone ? FLAG_GONE : 0) | (sit ? FLAG_SIT : 0)
+const flagsOf = (anim: Anim, gone = false, sit = false, underpass = false) => (anim & 0b11) | (gone ? FLAG_GONE : 0) | (sit ? FLAG_SIT : 0) | (underpass ? FLAG_UNDERPASS : 0)
 const animOf = (flags: number) => Math.min(2, flags & 0b11) as Anim
 
 // ---- uuid <-> 16 bytes ----
@@ -81,7 +83,7 @@ export function encodePos(p: Omit<Pose, 'sit'> & { sit?: boolean }): ArrayBuffer
   v.setInt16(1, qPos(p.x), true)
   v.setInt16(3, qPos(p.z), true)
   v.setUint8(5, qYaw(p.yaw))
-  v.setUint8(6, flagsOf(p.anim, false, p.sit))
+  v.setUint8(6, flagsOf(p.anim, false, p.sit, p.underpass))
   return v.buffer
 }
 
@@ -100,6 +102,7 @@ export function decodeClient(buf: ArrayBuffer): ClientMsg | null {
         z: dqPos(v.getInt16(3, true)),
         yaw: dqYaw(v.getUint8(5)),
         anim: animOf(v.getUint8(6)),
+        ...(v.getUint8(6) & FLAG_UNDERPASS ? { underpass: true } : {}),
         sit: (v.getUint8(6) & FLAG_SIT) !== 0,
       }
     default:
@@ -139,7 +142,7 @@ export function encodeLeave(slots: number[]): ArrayBuffer {
 }
 
 /** Entries are already quantized (the room keeps poses quantized): x/z in cm, yaw 0–255. */
-export type QEntry = { slot: number; qx: number; qz: number; qyaw: number; anim: Anim; sit: boolean; gone: boolean }
+export type QEntry = { slot: number; qx: number; qz: number; qyaw: number; anim: Anim; sit: boolean; underpass?: boolean; gone: boolean }
 
 export function encodeSnap(tick: number, entries: QEntry[]): ArrayBuffer {
   const v = new DataView(new ArrayBuffer(5 + entries.length * 8))
@@ -152,7 +155,7 @@ export function encodeSnap(tick: number, entries: QEntry[]): ArrayBuffer {
     v.setInt16(o + 2, e.qx, true)
     v.setInt16(o + 4, e.qz, true)
     v.setUint8(o + 6, e.qyaw)
-    v.setUint8(o + 7, flagsOf(e.anim, e.gone, e.sit))
+    v.setUint8(o + 7, flagsOf(e.anim, e.gone, e.sit, e.underpass))
   })
   return v.buffer
 }
@@ -217,6 +220,7 @@ export function decodeServer(buf: ArrayBuffer): ServerMsg | null {
           z: dqPos(v.getInt16(o + 4, true)),
           yaw: dqYaw(v.getUint8(o + 6)),
           anim: animOf(flags),
+          ...(flags & FLAG_UNDERPASS ? { underpass: true } : {}),
           sit: (flags & FLAG_SIT) !== 0,
           gone: (flags & FLAG_GONE) !== 0,
         })

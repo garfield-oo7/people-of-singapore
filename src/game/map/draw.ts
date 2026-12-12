@@ -2,6 +2,7 @@
 // road read from the district's own surface(), so the map matches what you walk on), water, buildings with a
 // soft shadow, and trees. Shapes are Path2D in local metres, built once per district; a transform places them,
 // so the big map stays sharp at every zoom and the minimap can turn.
+import { quayOutline } from '../../../shared/net/boatQuay'
 import { getDistrict } from '../districts/active'
 import { insidePoly } from '../sg/field'
 import type { Pt } from '../sg/osm'
@@ -15,6 +16,7 @@ type Layers = {
   parksOff: Path2D
   walk: Path2D
   walkRoad: Path2D
+  walkSand: Path2D
   walkGrass: Path2D
   water: Path2D
   ripples: Path2D
@@ -74,20 +76,23 @@ function build(g: MapGeom): Layers {
   // the walkable window, sampled on a grid and merged into runs along each row
   const { minX, maxX, minZ, maxZ } = g.walk
   const walk = new Path2D()
-  walk.rect(minX, minZ, maxX - minX, maxZ - minZ)
+  if (g.id === 'raffles') ring(walk, quayOutline)
+  else walk.rect(minX, minZ, maxX - minX, maxZ - minZ)
   const walkRoad = new Path2D()
   const walkGrass = new Path2D()
+  const walkSand = new Path2D()
+  const fills = { asphalt: walkRoad, grass: walkGrass, sand: walkSand }
   const cell = cellFor(maxX - minX, maxZ - minZ)
   const nx = Math.round((maxX - minX) / cell)
   const nz = Math.round((maxZ - minZ) / cell)
   for (let j = 0; j < nz; j++) {
     const z = minZ + (j + 0.5) * cell
-    let run: { kind: string; from: number } | null = null
+    let run: { kind: keyof typeof fills | 'paved'; from: number } | null = null
     for (let i = 0; i <= nx; i++) {
       const s = i < nx ? def.surface(minX + (i + 0.5) * cell, z) : 'end'
-      const kind = s === 'asphalt' || s === 'grass' ? s : 'paved'
+      const kind = s === 'asphalt' || s === 'grass' || s === 'sand' ? s : 'paved'
       if (run && run.kind !== kind) {
-        if (run.kind !== 'paved') (run.kind === 'asphalt' ? walkRoad : walkGrass).rect(minX + run.from * cell, z - cell / 2, (i - run.from) * cell, cell)
+        if (run.kind !== 'paved') fills[run.kind].rect(minX + run.from * cell, z - cell / 2, (i - run.from) * cell, cell)
         run = null
       }
       if (!run) run = { kind, from: i }
@@ -111,7 +116,7 @@ function build(g: MapGeom): Layers {
     treesHi.arc(x - 0.6, z - 0.6, 1.3, 0, Math.PI * 2)
   }
 
-  return { ground, roadsOff: [...byWidth], footOff, parksOff, walk, walkRoad, walkGrass, water, ripples, bIn, bOut, trees, treesHi }
+  return { ground, roadsOff: [...byWidth], footOff, parksOff, walk, walkRoad, walkGrass, walkSand, water, ripples, bIn, bOut, trees, treesHi }
 }
 
 const layers = new WeakMap<MapGeom, Layers>()
@@ -143,10 +148,15 @@ export function paintMap(ctx: CanvasRenderingContext2D, g: MapGeom, m: DOMMatrix
 
   ctx.fillStyle = MAP.WALK
   ctx.fill(L.walk)
+  ctx.save()
+  ctx.clip(L.walk)
+  ctx.fillStyle = MAP.SAND
+  ctx.fill(L.walkSand)
   ctx.fillStyle = MAP.WALK_ROAD
   ctx.fill(L.walkRoad)
   ctx.fillStyle = MAP.GRASS
   ctx.fill(L.walkGrass)
+  ctx.restore()
 
   ctx.fillStyle = MAP.WATER
   ctx.fill(L.water)

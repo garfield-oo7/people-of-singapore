@@ -27,6 +27,7 @@ export function Trail() {
     if (path.length > 1 && me) {
       let carry = SPACING - ((state.clock.elapsedTime * 1.8) % SPACING)
       let travelled = 0
+      let feet = me.y
       for (let i = 0; i < path.length - 1 && n < MAX; i++) {
         const [ax, az] = i === 0 ? [me.x, me.z] : path[i]
         const [bx, bz] = path[i + 1]
@@ -39,7 +40,8 @@ export function Trail() {
           const along = travelled + d
           // grow in from the player's feet
           const s = THREE.MathUtils.smoothstep(along, 0.6, 2.2)
-          m.makeScale(s, 1, s).setPosition(x, active.def.ground(x, z) + 0.045, z)
+          feet = active.def.ground(x, z, feet)
+          m.makeScale(s, 1, s).setPosition(x, feet + 0.045, z)
           ref.current.setMatrixAt(n++, m)
           d += SPACING
         }

@@ -16,7 +16,7 @@ import type { Profile } from './profiles'
 import { activeStatus } from '../status'
 import { StatusBubble } from '../hud/StatusBubble'
 import { Wanderer } from './wander'
-import { rayDistance, resolveCircle } from '../player/collision'
+import { constrainUnderpass, rayDistance, resolveCircle } from '../player/collision'
 import { poseOf } from '../net/remotes'
 import { placeAt } from '../sit/occupancy'
 import { useNet } from '../net/useNet'
@@ -167,10 +167,15 @@ export function Person({ p }: { p: Profile }) {
         if (!walker.onSeat) s.facing = dampAngle(s.facing, Math.atan2(player.pos.x - s.pos.x, player.pos.z - s.pos.z), 7, dt)
         walker.speed = 0
       } else {
+        const beforeX = s.pos.x, beforeZ = s.pos.z
+        walker.feet = s.pos.y
         walker.update(dt)
         s.pos.x = walker.x
         s.pos.z = walker.z
-        if (!walker.onSeat) resolveCircle(s.pos, 0.3) // never clip into buildings or props
+        if (!walker.onSeat) {
+          resolveCircle(s.pos, 0.3)
+          constrainUnderpass(s.pos, beforeX, beforeZ)
+        }
         walker.x = s.pos.x
         walker.z = s.pos.z
         s.facing = walker.facing
@@ -180,7 +185,8 @@ export function Person({ p }: { p: Profile }) {
       mode = speed > 0.1 ? 'walk' : 'idle'
       sit = walker.sit
     }
-    s.pos.y = THREE.MathUtils.damp(s.pos.y, active.def.ground(s.pos.x, s.pos.z), 20, dt)
+    const feet = pose ? (pose.underpass ? 0 : undefined) : s.pos.y
+    s.pos.y = THREE.MathUtils.damp(s.pos.y, active.def.ground(s.pos.x, s.pos.z, feet), 20, dt)
     root.current.position.copy(s.pos)
     root.current.rotation.y = s.facing
     if (isTouch) {

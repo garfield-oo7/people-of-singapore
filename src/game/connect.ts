@@ -50,7 +50,7 @@ type ConnectState = {
   /** Open the tray, optionally on one connection. */
   openTray: (focus?: string | null) => void
   dismissArrival: () => void
-  load: () => Promise<void>
+  load: () => Promise<Conn[] | null>
   /** A chat message arrived (or you sent one). Marks it read if that chat is on screen; true if it was. */
   messageArrived: (m: { connection_id: string; body: string; created_at: string }, mine: boolean) => boolean
   /** You've read this chat: here at once, on the server shortly after. */
@@ -63,7 +63,7 @@ type ConnectState = {
   send: (to: string, intent: Intent, note?: string) => Promise<{ ok: boolean; state: string; id?: string }>
   respond: (id: string, accept: boolean) => Promise<{ ok: boolean; state: string }>
   withdraw: (id: string) => Promise<void>
-  remove: (id: string) => Promise<void>
+  remove: (id: string) => Promise<boolean>
   markSeen: () => Promise<void>
   setTab: (t: Tab) => void
   showMatch: (id: string | null) => void
@@ -71,7 +71,10 @@ type ConnectState = {
   reset: () => void
 }
 
-const isMember = () => useDirectory.getState().me?.status === 'approved'
+const memberId = () => {
+  const { me, userId } = useDirectory.getState()
+  return me?.status === 'approved' && me.id === userId ? me.id : null
+}
 /** The tray, the tab, the chat open in the tray and anything drawn over it (Playing Elsewhere, the warp, search, pause…), right now. */
 export const viewNow = (): View => {
   const g = useGame.getState()
@@ -86,18 +89,18 @@ export const viewNow = (): View => {
 const viewing = (): string | null => onScreenThread(viewNow())
 
 let readTimer: ReturnType<typeof setTimeout> | null = null
+let connectionRevision = 0
+let sessionRevision = 0
 
-async function token() {
+const sameSession = (owner: string, session: number) => session === sessionRevision && owner === memberId()
+
+async function post(path: string, body: unknown, owner: string, revision: number) {
   const { data } = (await supabase?.auth.getSession()) ?? { data: { session: null } }
-  return data.session?.access_token ?? null
-}
-
-async function post(path: string, body: unknown) {
-  const t = await token()
-  if (!t) return { ok: false, state: 'signed_out' }
+  const session = data.session
+  if (session?.user.id !== owner || !sameSession(owner, revision)) return { ok: false, state: 'signed_out' }
   const res = await fetch(path, {
     method: 'POST',
-    headers: { Authorization: `Bearer ${t}`, 'Content-Type': 'application/json' },
+    headers: { Authorization: `Bearer ${session.access_token}`, 'Content-Type': 'application/json' },
     body: JSON.stringify(body),
   }).catch(() => null)
   if (!res) return { ok: false, state: 'error' }
@@ -118,11 +121,17 @@ export const useConnect = create<ConnectState>((set, get) => ({
   focus: null,
 
   load: async () => {
-    if (!supabase || !isMember()) return
+    const owner = memberId()
+    if (!supabase || !owner) return null
+    const revision = connectionRevision
+    const session = sessionRevision
     const { data, error } = await supabase.rpc('my_connections_v2')
-    if (error) return
+    if (error || session !== sessionRevision || owner !== memberId() || !Array.isArray(data)) return null
+    const fetched = data as Conn[]
+    // A newer mutation can supersede the list without invalidating the caller's removal check.
+    if (revision !== connectionRevision) return fetched
     const prev = get().items
-    const items = apply(prev, { type: 'fetched', items: (data ?? []) as Conn[], viewing: viewing() })
+    const items = apply(prev, { type: 'fetched', items: fetched, viewing: viewing() })
     set({ items, loaded: true })
     // the chat you were in ended (unmatched, blocked, or they left the city)
     const t = get().threadId
@@ -141,11 +150,12 @@ export const useConnect = create<ConnectState>((set, get) => ({
         // the card only when you're out in the city (the screen shows it anyway)
         arrival: useGame.getState().connectOpen ? null : { conn: newest, more: freshMatches.length + freshAsks.length - 1 },
       })
-      return
+      return items
     }
     // anything else new (messages, when the live channel is down) is a toast
     const news = whatsNew(prev, items, get().live)
     if (news) useGame.getState().showToast(news.msg, news.tone)
+    return items
   },
 
   messageArrived: (m, mine) => {
@@ -181,53 +191,85 @@ export const useConnect = create<ConnectState>((set, get) => ({
   loadSettings: async () => {
     const uid = useDirectory.getState().userId
     if (!supabase || !uid) return
+    const session = sessionRevision
     const { data } = await supabase.from('member_settings').select('emails').eq('user_id', uid).maybeSingle()
+    if (session !== sessionRevision || uid !== useDirectory.getState().userId) return
     set({ emails: (data as { emails: boolean } | null)?.emails ?? true })
   },
 
   setEmails: async (on) => {
     const uid = useDirectory.getState().userId
     if (!supabase || !uid) return
+    const session = sessionRevision
     const was = get().emails
     set({ emails: on })
     const { error } = await supabase.from('member_settings').upsert({ user_id: uid, emails: on })
-    if (error) set({ emails: was })
+    if (error && session === sessionRevision && uid === useDirectory.getState().userId) set({ emails: was })
   },
 
   send: async (to, intent, note = '') => {
+    const owner = memberId()
+    if (!owner) return { ok: false, state: 'signed_out' }
+    const session = sessionRevision
     set({ busy: true })
-    const r = await post('/api/connect/send', { to, intent, note: note.trim().slice(0, NOTE_MAX) })
+    const r = await post('/api/connect/send', { to, intent, note: note.trim().slice(0, NOTE_MAX) }, owner, session)
+    if (!sameSession(owner, session)) return { ok: false, state: 'signed_out' }
     await get().load()
+    if (!sameSession(owner, session)) return { ok: false, state: 'signed_out' }
     set({ busy: false })
     if (r.ok && r.state === 'matched' && r.id) get().showMatch(r.id)
     return r
   },
 
   respond: async (id, accept) => {
+    const owner = memberId()
+    if (!owner) return { ok: false, state: 'signed_out' }
+    const session = sessionRevision
     set({ busy: true })
-    const r = await post('/api/connect/respond', { id, accept })
+    const r = await post('/api/connect/respond', { id, accept }, owner, session)
+    if (!sameSession(owner, session)) return { ok: false, state: 'signed_out' }
     await get().load()
+    if (!sameSession(owner, session)) return { ok: false, state: 'signed_out' }
     set({ busy: false })
     if (r.ok && r.state === 'matched') get().showMatch(id)
     return r
   },
 
   withdraw: async (id) => {
-    if (!supabase) return
+    const owner = memberId()
+    if (!supabase || !owner) return
+    const session = sessionRevision
     await supabase.rpc('withdraw_connect', { p_id: id })
-    await get().load()
+    if (sameSession(owner, session)) await get().load()
   },
 
   remove: async (id) => {
-    if (!supabase) return
-    await supabase.rpc('remove_connect', { p_id: id })
-    set({ matchId: null, threadId: null })
-    await get().load()
+    const owner = memberId()
+    if (!supabase || !owner) return false
+    const session = sessionRevision
+    const { data, error } = await supabase.rpc('remove_connect', { p_id: id })
+    if (error || session !== sessionRevision || owner !== memberId()) return false
+    // Reads started before the mutation must not put the old match back.
+    connectionRevision++
+    const refreshed = await get().load()
+    if (session !== sessionRevision || owner !== memberId()) return false
+    // Older databases can return false when they removed a match with no messages to delete.
+    if (data?.ok !== true && (!refreshed || refreshed.some((c) => c.id === id))) return false
+    const { items, matchId, threadId } = get()
+    set({
+      items: items.filter((c) => c.id !== id),
+      matchId: matchId === id ? null : matchId,
+      threadId: threadId === id ? null : threadId,
+    })
+    return true
   },
 
   markSeen: async () => {
-    if (!supabase || !get().items.some((c) => !c.seen)) return
+    const owner = memberId()
+    if (!supabase || !owner || !get().items.some((c) => !c.seen)) return
+    const session = sessionRevision
     await supabase.rpc('mark_connections_seen')
+    if (!sameSession(owner, session)) return
     set({ items: get().items.map((c) => ({ ...c, seen: true })) })
   },
 
@@ -246,6 +288,9 @@ export const useConnect = create<ConnectState>((set, get) => ({
     set({ threadId, matchId: null })
   },
   reset: () => {
+    sessionRevision++
+    if (readTimer) clearTimeout(readTimer)
+    readTimer = null
     set({ items: [], loaded: false, emails: true, tab: 'requests', matchId: null, threadId: null, live: false, busy: false, ring: null, arrival: null, focus: null })
   },
 }))

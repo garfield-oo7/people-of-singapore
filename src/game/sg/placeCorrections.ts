@@ -1,25 +1,37 @@
 // Local tenant audit, keyed by globally unique OSM element ID. A null building hides
 // the fascia only. A closed location disappears from the map too. Evidence for each
-// decision is recorded in docs/fidelity/2026-11-24-real-signs-audit.md.
-export type PlaceCorrection = { building: number | null; name?: string; closed?: true }
+// decision is recorded in the dated street-front audits under docs/fidelity/.
+export type PlaceCorrection = { building: number | null; name?: string; closed?: true; entrance?: readonly [number, number] }
 export const placeCorrections: Readonly<Record<string, PlaceCorrection | undefined>> = {
-  'osm:w106193388': { building: null, name: '30 Raffles Place' },
+  'osm:n6385321985': { building: null, closed: true }, // Jing, former #01-02/03
+  'osm:n4543655089': { building: null, closed: true }, // Issho Izakaya, former #01-05
+  'osm:n6385322385': { building: null, closed: true }, // Little Sheep, former #01-05
+  'osm:n6385322386': { building: null, closed: true }, // Cone Jipangyi, former One Fullerton outlet
+  'osm:n9061703517': { building: null, closed: true }, // Bistro Aseana, former #01-11
+  'osm:n6358007834': { building: null, closed: true }, // former Pelican, One Fullerton #01-01
+  'osm:n3759784399': { building: null, closed: true }, // former Singkoba listing, 83 Tanjong Pagar Road
+  'osm:n3759789268': { building: 172815289, entrance: [22.26, -88.7] }, // Cha Rim, 65 Tanjong Pagar Road
+  'osm:n3759833732': { building: 172814557, entrance: [20.60, -115.51] }, // Yixing Xuan, 78 Tanjong Pagar Road
+  'osm:n11352862203': { building: 172814507, entrance: [-57.58, -48.02] }, // Routine, 60 Duxton Road
+  'osm:n3980085399': { building: 126012585 }, // The Penny Black, 26/27 Boat Quay
+  'osm:n3756952871': { building: 126012559, name: 'Harry’s' },
+  'osm:w106193388': { building: null, name: 'BNI Tower' },
   'osm:w106193390': { building: null, name: 'Bank of China Building' }, // 4 Battery Road
-  'osm:n4302906353': { building: null, name: 'Duxton Reserve Singapore' },
+  'osm:n4302906353': { building: null, name: 'Duxton Reserve Singapore', entrance: [-38.4, -138.7] },
   'osm:n6348180686': { building: null, closed: true }, // former Six Senses listing at the same address
   'osm:n11918907392': { building: null }, // Little Glass Stand, unconfirmed portico entrance
   'osm:n3759784409': { building: 172815297 }, // 5 The Moments Cafe, 73 Tanjong Pagar Road
   'osm:n10135477917': { building: null }, // 5thelement, 73 Duxton Road
-  'osm:n10277272612': { building: 172815285 }, // Anju, 62 Tras Street
+  'osm:n10277272612': { building: null, closed: true }, // former Anju listing, 62 Tras Street
   'osm:n4745227697': { building: null }, // Atlante, 39 Duxton Road
   'osm:n3759866017': { building: null, closed: true }, // Bam Tapas Sake Bar, 38 Tras Street
-  'osm:n6349196383': { building: 172892292 }, // Baristart Coffee Singapore, 65 Tras Street
+  'osm:n6349196383': { building: 172892292, entrance: [80.89, -28.44] }, // Baristart Coffee Singapore, 65 Tras Street
   'osm:n6349196384': { building: null, closed: true }, // Bearded Bella, 7A Craig Road
   'osm:n3759784389': { building: null }, // Blues Tavern, 104 Tanjong Pagar Road
   'osm:n4745227702': { building: 172814414 }, // Bottoms Pub, 46 Duxton Road
   'osm:n4745192796': { building: null }, // Bourbon Street, 72 Duxton Road
   'osm:n10277272712': { building: null, name: 'Brasserie Gavroche', closed: true }, // Brasserie Gaurocke, 66 Tras Street
-  'osm:n3756850476': { building: 172814100 }, // Buko Nero, 128 Tanjong Pagar Road
+  'osm:n3756850476': { building: 172814100 }, // Buko Nero, 126 Tanjong Pagar Road
   'osm:n10277272713': { building: null, name: 'Café & Bar Gavroche', closed: true }, // Cafe & Bar Gaurocre, 69 Tras Street
   'osm:n13685988601': { building: 172815274 }, // Cafe Mary Grace, 52 Tras Street
   'osm:n10277272714': { building: null, closed: true }, // Chef’s Table, 61 Tras Street
@@ -82,7 +94,8 @@ export const placeCorrections: Readonly<Record<string, PlaceCorrection | undefin
   'osm:n14094499401': { building: null }, // 10 Design, 41 Duxton Hill
   'osm:n3759784387': { building: null, closed: true }, // Best Wash, 106 Tanjong Pagar Road
   'osm:n3756813814': { building: null }, // Bonheur Patisserie, 70 Duxton Road
-  'osm:n4745192785': { building: 172815307 }, // Cang-Ai Wedding, 85 Tanjong Pagar Road
+  'osm:n3759804153': { building: null, closed: true }, // former Cang-Ai Wedding location, 39 Tanjong Pagar Road
+  'osm:n4745192785': { building: 172815307, entrance: [8.32, -29.22] }, // Cang-Ai Wedding, 85 Tanjong Pagar Road
   'osm:n3759797733': { building: null }, // Chakra, 76 Tanjong Pagar Road
   'osm:n4745227692': { building: null, closed: true }, // Charm Beauty Zone, 92 Tanjong Pagar Road
   'osm:n3759784391': { building: null }, // EES Freight Services Pte Ltd, 110 Tanjong Pagar Road
@@ -99,6 +112,6 @@ export const placeCorrections: Readonly<Record<string, PlaceCorrection | undefin
   'osm:n4745227698': { building: null, closed: true }, // Sprout, 41 Duxton Road
   'osm:n3759784386': { building: null }, // The Centre Stage, 100 Tanjong Pagar Road
   'osm:n3759797741': { building: null }, // Vivo Diamonds, 57 Tanjong Pagar Road
-  'osm:n10277273711': { building: 172814249 }, // Weber, 34 Duxton Road
+  'osm:n10277273711': { building: null, closed: true }, // former Weber listing, 34 Duxton Road
   'osm:n10277272617': { building: null, closed: true }, // Wedding Design, 35 Tras Street
 }

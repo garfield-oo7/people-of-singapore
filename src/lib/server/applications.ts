@@ -13,8 +13,10 @@ import { setting } from './supabaseAdmin'
 
 const db = () => admin().from('applications')
 
+export const lookupApplication = (id: string) => db().select('*').eq('id', id).maybeSingle<ApplicationRow>()
+
 export async function getApplication(id: string) {
-  const { data } = await db().select('*').eq('id', id).maybeSingle()
+  const { data } = await lookupApplication(id)
   return data as ApplicationRow | null
 }
 

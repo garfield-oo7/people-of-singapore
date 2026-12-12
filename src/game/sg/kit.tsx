@@ -18,14 +18,17 @@ import { GRILL_STOOLS, SHELTER_BENCH, STONE_STOOLS } from './furniture'
 // --- signs ---------------------------------------------------------------------------------------
 
 let signMaterial: THREE.MeshStandardMaterial | null = null
-/** Every sign shares one material over one atlas; at night the boards glow a little (lightboxes, lit fascias). */
-function signMat() {
+/** The matte fascia and reflective signs share the letter atlas and night lighting. */
+let matteFascia: THREE.MeshLambertMaterial | null = null
+function signMat(matte: boolean) {
   const map = signAtlas()
-  return (signMaterial ??= new THREE.MeshStandardMaterial({ map, roughness: 0.7, emissive: SG.EMISSIVE_BASE, emissiveMap: map, emissiveIntensity: 0 }))
+  if (matte) return (matteFascia ??= new THREE.MeshLambertMaterial({ map, emissive: SG.EMISSIVE_BASE, emissiveMap: map, emissiveIntensity: 0 }))
+  return (signMaterial ??= new THREE.MeshStandardMaterial({ map, alphaTest: 0.35, roughness: 0.7, emissive: SG.EMISSIVE_BASE, emissiveMap: map, emissiveIntensity: 0 }))
 }
 export function SignGlow() {
   useFrame(() => {
     if (signMaterial) signMaterial.emissiveIntensity = lights.value * 0.55
+    if (matteFascia) matteFascia.emissiveIntensity = lights.value * 0.55
   })
   return null
 }
@@ -46,8 +49,9 @@ function signGeo(w: number, h: number, uv: [number, number, number, number]) {
 /** A painted board facing local +Z. */
 export function SignBoard({ spec, w, h, p, r, frame = UI.INK_SOFT, depth = 0.1 }: { spec: SgSign; w: number; h: number; p: V3; r?: V3; frame?: string | null; depth?: number }) {
   useFontsReady()
-  const uv = useMemo(() => signCell(spec), [spec])
-  const material = signMat()
+  const matte = spec.style === 'serif' || spec.style === 'fascia'
+  const uv = useMemo(() => signCell(matte ? { ...spec, aspect: w / h } : spec), [spec, w, h, matte])
+  const material = signMat(matte)
   return (
     <group position={p} rotation={r}>
       {frame && <Box s={[w + 0.12, h + 0.12, depth]} c={frame} rough={0.6} grade={false} />}

@@ -1,6 +1,8 @@
 // LIVE CITY (CLAUDE.md Phase 8A) — numbers shared by the game (src/game/net) and the room server (realtime/).
 // Plain TypeScript only: no `@/` imports, no DOM, no Node — both builds compile this folder.
 
+import { inRaffles } from './boatQuay'
+
 /** Districts that have rooms (the built ones, src/game/districts/registry.ts). */
 export const ROOM_DISTRICTS = ['tanjongpagar', 'raffles', 'marinabay', 'eastcoastpark'] as const
 export type RoomDistrict = (typeof ROOM_DISTRICTS)[number]
@@ -33,14 +35,14 @@ export type WalkRect = { readonly minX: number; readonly maxX: number; readonly 
 export const WALK_RECT: Record<RoomDistrict, WalkRect> = {
   marinabay: { minX: -115, maxX: 150, minZ: -270, maxZ: 208 },
   tanjongpagar: { minX: -96, maxX: 90, minZ: -152, maxZ: 144 },
-  raffles: { minX: -130, maxX: 35, minZ: -90, maxZ: 80 },
+  raffles: { minX: -172, maxX: 35, minZ: -207, maxZ: 80 },
   eastcoastpark: { minX: -358, maxX: 426, minZ: -57, maxZ: 136 },
 }
 
 /** True when (x, z) lies inside the district's walkable window, grown by `pad` m on every side. */
 export const inWalk = (district: RoomDistrict, x: number, z: number, pad = 0) => {
   const r = WALK_RECT[district]
-  return x >= r.minX - pad && x <= r.maxX + pad && z >= r.minZ - pad && z <= r.maxZ + pad
+  return (district !== 'raffles' || inRaffles(x,z,pad)) && x >= r.minX - pad && x <= r.maxX + pad && z >= r.minZ - pad && z <= r.maxZ + pad
 }
 
 /** Player speeds, m/s (src/game/player/Player.tsx). */

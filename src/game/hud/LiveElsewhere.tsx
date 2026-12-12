@@ -1,11 +1,12 @@
 'use client'
 
-import { useEffect } from 'react'
+import { useEffect, useRef } from 'react'
 import { useGame } from '../store'
 import { useDirectory } from '../people/directory'
 import { keys } from '../player/input'
 import { takeOver } from '../net/client'
 import { useNet } from '../net/useNet'
+import { useMap } from '../map/state'
 
 /**
  * LIVE CITY (CLAUDE.md Phase 8A): you went live in another tab or on another device, so this tab was
@@ -17,6 +18,13 @@ export function LiveElsewhere() {
   const member = useDirectory((s) => s.me?.status === 'approved')
   const paused = useNet((s) => s.status === 'replaced')
   const show = phase === 'play' && member && paused
+  const panelOpen = useGame((s) => s.profileOpen || s.statusOpen || s.invitesOpen || s.connectOpen || s.searchOpen || !!s.openId)
+  const mapOpen = useMap((s) => s.open)
+  const playHere = useRef<HTMLButtonElement>(null)
+
+  useEffect(() => {
+    if (show && !panelOpen && !mapOpen) playHere.current?.focus()
+  }, [show, panelOpen, mapOpen])
 
   useEffect(() => {
     if (!show) return
@@ -26,7 +34,13 @@ export function LiveElsewhere() {
     // the card owns the keyboard: H / Enter play here, every other game key is swallowed
     const onKey = (e: KeyboardEvent) => {
       e.stopImmediatePropagation()
-      if (e.type !== 'keydown' || e.repeat) return
+      if (e.type !== 'keydown') return
+      if (e.code === 'Tab') {
+        e.preventDefault()
+        playHere.current?.focus()
+        return
+      }
+      if (e.repeat) return
       if (e.code === 'KeyH' || e.code === 'Enter') {
         e.preventDefault()
         takeOver()
@@ -42,7 +56,7 @@ export function LiveElsewhere() {
 
   if (!show) return null
   return (
-    <div className="pause elsewhere-screen" role="alertdialog" aria-labelledby="elsewhere-title">
+    <div className="pause elsewhere-screen" role="alertdialog" aria-modal="true" aria-labelledby="elsewhere-title">
       <div className="pause-card">
         <header className="pause-bar">
           <span className="elsewhere-icon" aria-hidden>
@@ -57,7 +71,7 @@ export function LiveElsewhere() {
           <p className="elsewhere-copy">
             You went live in another tab or on another device, so this one was disconnected. Close this tab, or play here instead.
           </p>
-          <button className="pause-row pause-row--primary" onClick={takeOver} autoFocus>
+          <button ref={playHere} className="pause-row pause-row--primary" onClick={takeOver}>
             <span className="pause-label">PLAY HERE</span>
             <span className="keycap">H</span>
           </button>

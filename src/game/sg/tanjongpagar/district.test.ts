@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto'
 import { describe, expect, it, vi } from 'vitest'
 import { Mesh, MeshBasicMaterial, Raycaster, Vector3 } from 'three'
 
@@ -19,7 +20,7 @@ import { insidePoly } from '../field'
 import { buildPinnacle } from './Pinnacle'
 import { occupants, marketOccupant } from './shopUnits'
 import { TP_ID } from '.'
-import { CRAIG_VERGE, HEROES, PARKED, TERRACE_CARS, BANQUETTES, DINING_DEPTH, BBQ_CORNER, SHOPHOUSES, STOPS, TP_SEATS, behind, curb, inWindow, stopPose } from './layout'
+import { buildBuildingRasters, tpColliders, CRAIG_VERGE, HEROES, PARKED, TERRACE_CARS, BANQUETTES, DINING_DEPTH, BBQ_CORNER, SHOPHOUSES, STOPS, TP_SEATS, behind, curb, inWindow, stopPose } from './layout'
 
 const parkBenches = TP_SEATS.filter(s => s.parkBench)
 const tp = getDistrict(TP_ID)
@@ -302,4 +303,18 @@ describe('Tanjong Pagar', () => {
       peak = Math.max(peak, nearbyColliderIds(tp.colliders,x,z).length)
     expect(peak).toBeLessThan(900)
   })
+})
+
+
+it('preserves every building and five-foot-way raster cell', () => {
+  const { solid, arcade } = buildBuildingRasters()
+  expect(solid).toHaveLength(252096)
+  expect(arcade).toHaveLength(252096)
+  expect(createHash('sha256').update(solid).digest('hex')).toBe('c7f8db1fa0f10b51c63a7176b215d8ee21c73f1b6aeb2280c4895e32306c7cff')
+  expect(createHash('sha256').update(arcade).digest('hex')).toBe('7ad80db7c569609864eacebd770ac9efb9df27c5eda684af6c6ffe3d08de4f67')
+})
+
+it('preserves the stock Tanjong Pagar layout boxes in order', () => {
+  expect(tpColliders).toHaveLength(2252)
+  expect(createHash('sha256').update(JSON.stringify(tpColliders)).digest('hex')).toBe('c5a65effa6ff2caa35cf0b43a9285a5ad7072ba7216f7f48828d124e95bd5a98')
 })

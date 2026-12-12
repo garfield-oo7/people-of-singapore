@@ -1,6 +1,7 @@
 import { useGame } from '../store'
 import { active } from '../districts/active'
 import { isTouch, freePointerLook } from '../device'
+import { useNet } from '../net/useNet'
 
 // Keyboard + mouse-look state, read every frame by the player controller.
 
@@ -26,7 +27,10 @@ let installed = false
 let dragPoint: { x: number; y: number } | null = null
 let pointerPoint: { x: number; y: number; canvas: HTMLCanvasElement } | null = null
 let macLookCanvas: HTMLCanvasElement | null = null
+/** The player let go of a confirmed capture: hover look stays off until the next capture click. Set only by lockChange. */
 let macLookReleased = false
+/** The capture is being dropped because another tab took over, not by the player: Play Here keeps hover look. */
+let replacedUnlock = false
 let edgeSide = 0
 let edgeRate = 0
 const EDGE_WIDTH = 36
@@ -44,10 +48,7 @@ function resetPointerLook() {
 export function releaseMacLook() {
   const canvas = macLookCanvas
   macLookCanvas = null
-  if (canvas && document.pointerLockElement === canvas) {
-    macLookReleased = true
-    document.exitPointerLock()
-  }
+  if (canvas && document.pointerLockElement === canvas) document.exitPointerLock()
 }
 
 function lookBlocked(g: ReturnType<typeof useGame.getState>) {
@@ -57,7 +58,7 @@ function lookBlocked(g: ReturnType<typeof useGame.getState>) {
 
 function canFreeLook(g: ReturnType<typeof useGame.getState>) {
   return !isTouch && !document.hidden && document.hasFocus() && !lookBlocked(g) &&
-    g.trackStage !== 'fly' && g.trackStage !== 'hold'
+    g.trackStage !== 'fly' && g.trackStage !== 'hold' && useNet.getState().status !== 'replaced'
 }
 
 function macLookDenied() {
@@ -90,7 +91,6 @@ export function installInput() {
     releaseDrag()
     resetPointerLook()
     releaseMacLook()
-    if (freePointerLook && useGame.getState().phase === 'play') macLookReleased = true
   }
   const shortcut = (e: KeyboardEvent) => {
     if (e.metaKey || e.key === 'Meta') blur()
@@ -173,7 +173,9 @@ export function installInput() {
       resetPointerLook()
       if (!element) {
         macLookCanvas = null
-        if (g.pointerLocked) macLookReleased = true
+        // g.pointerLocked: this ends a capture that was granted and accepted, not a pending or rejected one.
+        if (g.pointerLocked && !replacedUnlock && useNet.getState().status !== 'replaced') macLookReleased = true
+        replacedUnlock = false
       } else if (element.closest('#game-world') && (element !== macLookCanvas || !canFreeLook(g))) {
         macLookCanvas = null
         document.exitPointerLock()
@@ -182,9 +184,18 @@ export function installInput() {
     }
     g.setPointerLocked(!!element)
   }
-  const unsubscribe = freePointerLook ? useGame.subscribe((g) => {
-    if (macLookCanvas && !document.pointerLockElement && !canFreeLook(g)) releaseMacLook()
-  }) : undefined
+  const releaseIfBlocked = () => {
+    if (macLookCanvas && !document.pointerLockElement && !canFreeLook(useGame.getState())) releaseMacLook()
+  }
+  const netChange = (net: ReturnType<typeof useNet.getState>, prev: ReturnType<typeof useNet.getState>) => {
+    if (net.status === 'replaced' && prev.status !== 'replaced' && document.pointerLockElement) {
+      replacedUnlock = true
+      macLookCanvas = null
+      document.exitPointerLock()
+    }
+    releaseIfBlocked()
+  }
+  const unsubscribes = freePointerLook ? [useGame.subscribe(releaseIfBlocked), useNet.subscribe(netChange)] : []
 
   window.addEventListener('keydown', down)
   if (freePointerLook) window.addEventListener('keydown', shortcut, true)
@@ -199,7 +210,8 @@ export function installInput() {
   document.addEventListener('visibilitychange', blur)
   return () => {
     installed = false
-    unsubscribe?.()
+    replacedUnlock = false
+    for (const stop of unsubscribes) stop()
     releaseDrag()
     resetPointerLook()
     releaseMacLook()
@@ -223,6 +235,7 @@ export function requestMacLook() {
   const canvas = document.querySelector<HTMLCanvasElement>('#game-world canvas')
   if (!canvas) return
   macLookReleased = false
+  replacedUnlock = false
   macLookCanvas = canvas
   try {
     canvas.requestPointerLock()?.catch?.(macLookDenied)

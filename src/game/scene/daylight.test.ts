@@ -74,6 +74,12 @@ describe('the light', () => {
     expect(lightsOn(lookAt(23).night)).toBe(1)
   })
 
+  it('moves the sun west through midday and keeps the night continuous across midnight', () => {
+    const x = [11, 12, 13, 14, 15, 16].map(h => lookAt(h).sunDir[0])
+    expect(x.every((v, i) => i === 0 || v < x[i - 1])).toBe(true)
+    expect(lookAt(23.999)).toEqual(lookAt(0))
+  })
+
   it('names the hour', () => {
     expect([4, 8, 13, 18, 21].map(phaseAt)).toEqual(['night', 'morning', 'day', 'evening', 'night'])
   })

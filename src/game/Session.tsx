@@ -1,14 +1,16 @@
 'use client'
 
 import { useEffect } from 'react'
+import type { AuthChangeEvent, Session as AuthSession } from '@supabase/supabase-js'
 import { APPLICATIONS_FREE } from '@/lib/apply'
 import { supabase } from '@/lib/supabase'
-import { refreshDirectory, useDirectory } from './people/directory'
-import { pendingAction, redeemInvite, submitApplication, submitProfile, useOnboarding } from './onboarding'
+import { directorySessionVersion, refreshDirectory, setDirectorySession, useDirectory } from './people/directory'
+import { clearOnboardingDraft, pendingAction, redeemInvite, submitApplication, submitProfile, useOnboarding } from './onboarding'
 import { SIGNIN_KEY, isMember, useAccess } from './access'
 import { useGame } from './store'
 import { useConnect } from './connect'
 import { catchUpChat, startChat, stopChat } from './chat'
+import { useInvites } from './invites'
 
 /** Requests, matches, chats and your email setting (Phase 5G). Members only; a no-op otherwise. */
 function refreshConnect() {
@@ -38,10 +40,28 @@ function takeSignin() {
 /** Keeps auth + the people directory in sync; finishes a profile once the emailed code signs you in. */
 export function Session() {
   useEffect(() => {
-    refreshDirectory()
-    if (!supabase) return
-    const { data } = supabase.auth.onAuthStateChange(async (event, session) => {
-      await refreshDirectory()
+    let disposed = false
+    const unbind = useDirectory.subscribe((next, prev) => {
+      if (next.userId === prev.userId) return
+      stopChat()
+      useConnect.getState().reset()
+      useInvites.getState().reset()
+      useGame.setState({ connectOpen: false, invitesOpen: false, profileOpen: false, statusOpen: false, openId: null, toast: null })
+      if (prev.userId) {
+        clearOnboardingDraft()
+        const game = useGame.getState()
+        if (game.phase === 'create' && useAccess.getState().stage !== 'signin') game.endCreate()
+        useAccess.setState({ status: 'ghost', reason: null, resend: false, editing: false })
+      }
+    })
+    if (!supabase) {
+      void refreshDirectory()
+      return unbind
+    }
+    const finishAuth = async (event: AuthChangeEvent, session: AuthSession | null, owner: number) => {
+      if (disposed || owner !== directorySessionVersion()) return
+      await refreshDirectory({ initialUserId: event === 'INITIAL_SESSION' ? session?.user.id : undefined })
+      if (disposed || owner !== directorySessionVersion()) return
       refreshConnect()
       const d = useOnboarding.getState().draft
       const email = session?.user.email
@@ -52,6 +72,7 @@ export function Session() {
       if (todo === 'apply') {
         // pay path: the email is confirmed — save the application (nothing goes live)
         const r = await submitApplication(email)
+        if (owner !== directorySessionVersion()) return
         if (!r.ok) return useGame.getState().showToast(`COULDN’T SAVE — ${r.error?.toUpperCase()}`, 'bad')
         // sent again over one filed before the email was confirmed: it's in the queue already, nothing to pay
         if (r.status === 'under_review') {
@@ -74,6 +95,7 @@ export function Session() {
         return
       }
       await useAccess.getState().loadApplication()
+      if (owner !== directorySessionVersion()) return
       if (event === 'SIGNED_IN' && takeSignin()) {
         // back from a plain sign-in: say where they stand
         const { me } = useDirectory.getState()
@@ -93,20 +115,29 @@ export function Session() {
       if (todo === 'invite' || todo === 'profile') {
         // invite path: the code makes you live instantly; otherwise the old profile save
         const r = todo === 'invite' ? await redeemInvite(email) : await submitProfile(email)
+        if (owner !== directorySessionVersion()) return
         const okMsg = todo === 'invite' ? 'YOU’RE LIVE · WELCOME TO THE CITY' : 'YOU’RE VISIBLE · LIVE FOR EVERYONE ONCE APPROVED'
         useGame.getState().showToast(r.ok ? okMsg : `COULDN’T FINISH — ${r.error?.toUpperCase()}`, r.ok ? 'good' : 'bad')
       }
+    }
+    const { data } = supabase.auth.onAuthStateChange((event, session) => {
+      setDirectorySession(session?.user ?? null)
+      const owner = directorySessionVersion()
+      // The auth callback runs under the auth client's lock. Reads can start after it returns.
+      setTimeout(() => void finishAuth(event, session, owner), 0)
     })
     // keep the street fresh as new people get approved
     // and your connections: new requests and matches show up within a minute, or when you come back
     const tick = async () => {
       await refreshDirectory()
-      refreshConnect()
+      if (!disposed) refreshConnect()
     }
     const id = setInterval(tick, 60_000)
     const onVisible = () => document.visibilityState === 'visible' && void tick()
     document.addEventListener('visibilitychange', onVisible)
     return () => {
+      disposed = true
+      unbind()
       data.subscription.unsubscribe()
       clearInterval(id)
       document.removeEventListener('visibilitychange', onVisible)

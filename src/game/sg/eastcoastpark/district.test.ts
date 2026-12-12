@@ -1,10 +1,15 @@
+import { createHash } from 'node:crypto'
 import { expect, it, vi } from 'vitest'
 
 vi.mock('@shared/net/config', () => import('../../../../shared/net/config'))
 
 import { active, getDistrict } from '../../districts/active'
-import { approach, findPath } from '../../nav'
-import { chunkAt, CHUNK_COUNT, crossSection, destinations, isWater, paths, shore, walk } from './layout'
+import { approach, buildWalkGrid, findPath } from '../../nav'
+import { insidePoly } from '../field'
+import { chunkAt, CHUNK_COUNT, coastMap, crossSection, destinations, isWater, landEdge, linkway, paths, shore, shoreZAt, surface, walk } from './layout'
+import { tower } from './playgroundLayout'
+import { basket, hut } from './raintree'
+import { siglapFingerpost, siglapLamp } from './siglap'
 import './index'
 
 it('routes from Marine Cove to both eastern destinations', () => {
@@ -34,4 +39,96 @@ it('keeps the footpath open and closes the sea across chunk boundaries', () => {
       expect(district.colliders.some(({ min, max }) => min[0] <= x && max[0] >= x && min[2] <= waterZ && max[2] >= waterZ)).toBe(true)
     }
   }
+})
+
+it('classifies the promenade, cycleway and sand across the coast', () => {
+  for (const x of [-330, -202, 0, 120, 335]) {
+    expect(surface(x, crossSection(paths[0].pts, x))).toBe('pavers')
+    expect(surface(x, crossSection(paths[1].pts, x))).toBe('asphalt')
+    const start = crossSection(landEdge, x)
+    const end = crossSection(shore, x)
+    expect(surface(x, start - 0.05)).toBe('grass')
+    expect(surface(x, start + 0.05)).toBe('sand')
+    expect(surface(x, end - 0.05)).toBe('sand')
+    expect(surface(x, end + 0.05)).not.toBe('sand')
+  }
+})
+
+it('changes from concrete to grass at the rotated linkway slab edges', () => {
+  const cos = Math.cos(linkway.yaw), sin = Math.sin(linkway.yaw)
+  const floor = (along: number, across: number) =>
+    surface(linkway.x + along * cos + across * sin, linkway.z - along * sin + across * cos)
+  for (const sign of [-1, 1]) {
+    expect(floor(sign * (linkway.length / 2 - 0.05), 0)).toBe('pavers')
+    expect(floor(-20, sign * (linkway.width / 2 - 0.05))).toBe('pavers')
+    expect(floor(-20, sign * (linkway.width / 2 + 0.05))).toBe('grass')
+  }
+  expect(floor(-linkway.length / 2 - 0.05, 0)).toBe('grass')
+  expect(floor(linkway.length / 2 + 0.05, 0)).toBe('pavers')
+})
+
+it('keeps the covered linkway and routes to open areas of both playgrounds and shelters', () => {
+  const district = getDistrict('eastcoastpark')
+  active.def = district
+  for (let along = -linkway.length / 2; along <= linkway.length / 2; along += 0.5) {
+    const x = linkway.x + along * Math.cos(linkway.yaw)
+    const z = linkway.z - along * Math.sin(linkway.yaw)
+    expect(approach(district.id, x, z)).toEqual([x, z])
+  }
+  for (const [x, z] of [[tower.x + 4, tower.z + 4], hut, [108, 1], [basket.x, basket.z + 2.1]]) {
+    expect(surface(x, z)).toBe('pavers')
+    expect(approach(district.id, x, z)).toEqual([x, z])
+    const [endX, endZ] = findPath(district.spawn.x, district.spawn.z, x, z)?.at(-1) ?? [Infinity, Infinity]
+    expect(Math.hypot(endX - x, endZ - z)).toBeLessThan(0.55)
+  }
+  expect(approach(district.id, tower.x, tower.z)).not.toEqual([tower.x, tower.z])
+  expect(district.seats).toContain(basket)
+})
+
+it('shows the three breakwaters on the map and keeps them closed to travel', () => {
+  const water = coastMap.areas.find(area => area.kind === 'water')
+  expect(water).toBeDefined()
+  if (!water) return
+  for (const [x, z] of [[-370, 144], [-60, 124], [232, 119]]) {
+    expect(insidePoly(x, z, water.poly)).toBe(false)
+    expect(insidePoly(x, z + 15, water.poly)).toBe(true)
+    expect(approach('eastcoastpark', x, z)).toBeNull()
+  }
+})
+
+it('preserves the connector crossing and follows the asphalt through the east walk limit', () => {
+  const district = getDistrict('eastcoastpark')
+  const asphalt = paths.find(path => path.id === 174718074)
+  expect(asphalt?.pts.at(-1)).toEqual([433.3, 73.9])
+  for (const [x, z] of [[410.1, 66.5], [420, 69.66], [425, 71.25]]) {
+    expect(surface(x, z)).toBe('asphalt')
+    expect(approach(district.id, x, z)).toEqual([x, z])
+  }
+  expect(paths.find(path => path.id === 229864739)?.pts).toEqual([[410.1, 66.5], [411, 73.2]])
+  expect(surface(410.55, 69.85)).toBe('pavers')
+  expect(surface(414.4, 69.3)).toBe('asphalt')
+  for (const { x, z } of [siglapFingerpost, siglapLamp]) {
+    expect(surface(x, z)).toBe('grass')
+    expect(approach(district.id, x, z)).not.toEqual([x, z])
+  }
+})
+
+
+it('interpolates the sorted shoreline exactly at segment endpoints, neighbours and out-of-range points', () => {
+  expect(shore.every(([x], i) => !i || x > shore[i - 1][0])).toBe(true)
+  const samples = shore.flatMap(([x]) => [x - 1e-9, x, x + 1e-9])
+  for (let x = -650; x <= 650; x += 0.0625) samples.push(x)
+  expect(samples).toHaveLength(20987)
+  expect(samples.find(x => !Object.is(shoreZAt(x), crossSection(shore, x)))).toBeUndefined()
+  for (const [x] of shore) {
+    const boundary = crossSection(shore, x) - 1
+    expect(isWater(x, boundary)).toBe(false)
+    expect(isWater(x, boundary + 1e-9)).toBe(true)
+  }
+})
+
+it('preserves every East Coast Park walking-grid cell', () => {
+  const { cells } = buildWalkGrid(getDistrict('eastcoastpark'))
+  expect(cells).toHaveLength(269868)
+  expect(createHash('sha256').update(cells).digest('hex')).toBe('50686e2440d925dfc78490cda1c6eac331a691c56acfe09cc1713b142686fddc')
 })

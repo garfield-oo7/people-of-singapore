@@ -12,13 +12,14 @@ const north = [652572546, 665485314, 481596966, 665485311, 538922847]
   .map((id) => oneWay(id, id === 481596966 ? [-0.15, -1.05] : id === 652572546 ? -0.4 : -0.15))
 
 export const rafflesWays = {
-  // Enter from Flint Street and continue from Chulia to South Canal Road.
+  // Enter from Fullerton Square and leave via Synagogue Street, out of sight from Boat Quay.
   'battery-chulia': [
-    { id: 23132150, oneway: 'no', offset: 1.35 },
+    oneWay(633398275, -1.55), oneWay(836659054, -1.55),
     ...[479332226, 798221355, 1200991649, 23132204, 747798873, 477957447, 477957448, 633295966, 22034471]
       .map((id) => oneWay(id, -1.55)),
     oneWay(633299535, [-1.55, 1.4]),
     { id: 22920818, oneway: 'no', offset: 0.45 },
+    oneWay(126520588, 0),
   ],
   // Enter via Collyer Quay. The left lane of Chulia turns onto Phillip Street.
   'dalmeida-market': [
@@ -27,7 +28,7 @@ export const rafflesWays = {
       .map((id) => oneWay(id, 0.4)),
     oneWay(738898808, 1.45),
     oneWay(747798873, 1.85), oneWay(477957447, 1.85),
-    oneWay(22921317, [0.65, 0]), oneWay(666811291, 0),
+    oneWay(22921317, [0.65, 0]), oneWay(666811291, 0), oneWay(747792287, 0), oneWay(666811292, 0), oneWay(666811293, 0), oneWay(477933142, 0), oneWay(663073352, 0),
   ],
 } satisfies Record<string, readonly Way[]>
 

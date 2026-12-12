@@ -4,7 +4,7 @@ import { freePointerLook } from '../device'
 
 import { useEffect } from 'react'
 import { useGame } from '../store'
-import { refreshDirectory } from '../people/directory'
+import { refreshDirectory, useDirectory } from '../people/directory'
 import { useMap } from '../map/state'
 import { GoalNudge } from './GoalNudge'
 import { freshReads } from './fresh'
@@ -41,6 +41,7 @@ function Keycap({ k, wide }: { k: string; wide?: boolean }) {
 /** In-game HUD (design.md §10.4) — minimal; the world is the hero. */
 export function HUD() {
   const phase = useGame((s) => s.phase)
+  const memberKey = useDirectory((s) => s.userId) ?? 'guest'
   const landmark = useGame((s) => s.landmark)
   const locked = useGame((s) => s.pointerLocked)
   const talking = useGame((s) => !!s.openId || s.searchOpen || s.paused || s.connectOpen || s.statusOpen || s.invitesOpen || s.profileOpen)
@@ -69,8 +70,8 @@ export function HUD() {
 
       <div className="hud-status">
         <div className="hud-find-row">
-          <InvitesHud />
-          <ConnectHud />
+          <InvitesHud key={`invites-${memberKey}`} />
+          <ConnectHud key={`connections-${memberKey}`} />
           {/* touch: the magnifier alone (globals.css), so the top-right row fits a phone */}
           <button className="slant hud-find" aria-label="Find someone" onClick={() => useGame.getState().setSearch(true)}>
             <span className="unslant">
@@ -90,22 +91,22 @@ export function HUD() {
         <div className="hud-key">
           <Keycap k="WASD" wide /> MOVE
         </div>
-        <div className="hud-key">
+        <div className="hud-key hud-key--look-run">
           <Keycap k="SHIFT" wide /> RUN
         </div>
-        <div className="hud-key">
+        <div className="hud-key hud-key--look-run">
           <Keycap k="MOUSE" wide /> LOOK
         </div>
         <div className="hud-key">
           <Keycap k="E" /> INTERACT
         </div>
-        <div className="hud-key">
+        <div className="hud-key hud-key--hud-shortcut">
           <Keycap k="F" /> FIND
         </div>
-        <div className="hud-key">
+        <div className="hud-key hud-key--hud-shortcut">
           <Keycap k="M" /> MAP
         </div>
-        <div className="hud-key">
+        <div className="hud-key hud-key--hud-shortcut">
           <Keycap k="T" /> TRAVEL
         </div>
         <div className="hud-key">

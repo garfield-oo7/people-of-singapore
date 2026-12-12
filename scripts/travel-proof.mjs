@@ -86,10 +86,17 @@ const tripOver = (page) => waitFor(page, () => !window.__game.getState().trip, n
 const record = (page) =>
   page.evaluate(() => {
     window.__seen = []
-    const at = () => +(performance.now() / 1000).toFixed(2)
+    const at = () => performance.now() / 1000
     window.__game.subscribe((s, p) => {
-      if (s.trackStage !== p.trackStage || s.travel?.stage !== p.travel?.stage || s.district !== p.district)
-        window.__seen.push({ t: at(), stage: s.trackStage, travel: s.travel?.stage ?? null, district: s.district, via: s.trip?.via ?? null })
+      if (s.trackStage !== p.trackStage || s.travel?.stage !== p.travel?.stage || s.district !== p.district) {
+        // Earlier store subscribers can take a frame before this recorder runs.
+        const t = s.trackStage && s.trackStage !== p.trackStage ? s.trackT0 / 1000 : at()
+        window.__seen.push({ t, stage: s.trackStage, travel: s.travel?.stage ?? null, district: s.district, via: s.trip?.via ?? null })
+      }
+    })
+    window.__travel.route.subscribe((r) => {
+      if (window.__game.getState().trackStage === 'walk' && r.points.length >= 2)
+        window.__seen.push({ t: at(), walkingRoute: r.target?.kind })
     })
     let last = ''
     new MutationObserver(() => {
@@ -179,7 +186,7 @@ try {
       return p && { ...p, stop: window.__travel.approach(p.district, p.x, p.z) }
     }, id)
   const exitB = (await place('hand:raffles-mrt-b')) ?? fail('no hand:raffles-mrt-b in placesOf(raffles)')
-  const tower = (await place('osm:w106193388')) ?? fail('no Chevron House (osm:w106193388) in placesOf(raffles)')
+  const tower = (await place('osm:w106193388')) ?? fail('no BNI Tower (osm:w106193388) in placesOf(raffles)')
 
   /** Walks to a real place and checks the banners, timings, route and where you stopped. */
   async function walkToPlace(p, prefix) {
@@ -193,14 +200,14 @@ try {
     expect(sum.map((r) => r.stage).join() === 'fly,hold,walk,found,', `${p.name} stages ${JSON.stringify(sum)}`)
     expect(stageRow(sum, 'hold').secs >= 1.6 && stageRow(sum, 'found').secs >= 2.2, `${p.name} timings ${JSON.stringify(sum)}`)
     expect(tagOf(sum, 'fly') === 'HEADING TO' && tagOf(sum, 'hold') === 'HEADING TO' && tagOf(sum, 'walk') === 'HEADING TO' && tagOf(sum, 'found') === 'FOUND', `${p.name} banners ${JSON.stringify(sum)}`)
-    expect(rows.walk.stage !== 'walk' || (rows.walk.route.target === 'place' && rows.walk.route.points >= 2), `${p.name} route while walking ${JSON.stringify(rows.walk.route)}`)
+    expect(seen.some((e) => e.walkingRoute === 'place'), `${p.name} never published a walking route`)
     expect(fromStop < 2.6, `${p.name}: ended ${fromStop.toFixed(1)} m from its reachable point`)
     expect(rows.end.route.target === null && rows.end.route.points === 0, 'route cleared after the trip')
   }
 
-  // 1 · real places: the hand-placed MRT Exit B, and Chevron House, an OSM place inside a tower
+  // 1 · real places: the hand-placed MRT Exit B, and BNI Tower, a tower with a mapped lobby
   await walkToPlace(exitB, '1-place')
-  await teleport(18.9, 18.9, -2.3) // across the park from Chevron House
+  await teleport(18.9, 18.9, -2.3) // across the park from BNI Tower
   await page.waitForTimeout(2000)
   await walkToPlace(tower, '1b-tower')
 

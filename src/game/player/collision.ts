@@ -69,6 +69,17 @@ export function resolveCircle(pos: THREE.Vector3, r: number) {
   }
 }
 
+/** Keep walkers on dry paving beneath a footbridge. Slide along the shore or the low soffit. */
+export function constrainUnderpass(pos: THREE.Vector3, beforeX: number, beforeZ: number) {
+  const bridges = active.def.footbridges
+  if (!bridges) return
+  const closed = (x: number, z: number) => bridges.lowerClosed(x, z) && bridges.deckAt(x, z, pos.y) < 0
+  if (!closed(pos.x, pos.z)) return
+  if (!closed(beforeX, pos.z)) pos.x = beforeX
+  else if (!closed(pos.x, beforeZ)) pos.z = beforeZ
+  else pos.set(beforeX, pos.y, beforeZ)
+}
+
 /** Distance along a ray to the first static AABB, for camera collision. */
 export function rayDistance(o: THREE.Vector3, d: THREE.Vector3, max: number) {
   let best = max

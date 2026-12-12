@@ -1,6 +1,6 @@
 'use client'
 
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { useDirectory } from '../people/directory'
 import { signOut, useOnboarding } from '../onboarding'
 import { openYou } from './YouPanel'
@@ -14,6 +14,7 @@ import { activeStatus, useMyStatus } from '../status'
 import { useCanSetStatus } from './StatusEditor'
 import { freePointerLook, isTouch } from '../device'
 import { useMissions } from '../missionsStore'
+import { useNet } from '../net/useNet'
 import { isMapOpen, openMap, useMap } from '../map/state'
 import { fullscreenMode, iphoneBrowser, isFullscreen, toggleFullscreen, type FullscreenMode } from '../fullscreen'
 
@@ -43,6 +44,9 @@ export function Pause() {
   const phase = useGame((s) => s.phase)
   const paused = useGame((s) => s.paused)
   const setPaused = useGame((s) => s.setPaused)
+  const replaced = useNet((s) => s.status === 'replaced')
+  const open = phase === 'play' && paused && !replaced
+  const dialog = useRef<HTMLDialogElement>(null)
   const startCreate = useGame((s) => s.startCreate)
   const showToast = useGame((s) => s.showToast)
   const me = useDirectory((s) => s.me)
@@ -72,6 +76,18 @@ export function Pause() {
     requestLook()
   }
 
+  useLayoutEffect(() => {
+    const el = dialog.current
+    if (!open || !el) return
+    el.showModal()
+    el.querySelector<HTMLButtonElement>('.pause-row--primary')?.focus()
+    return () => el.close()
+  }, [open])
+
+  useEffect(() => {
+    if (replaced && paused) setPaused(false)
+  }, [replaced, paused, setPaused])
+
   useEffect(() => {
     // When a popup (portal menu, finder, profile) closes, the browser may still report
     // the mouse-lock drop or a repeated Esc a moment later. Those belong to the popup
@@ -89,19 +105,24 @@ export function Pause() {
       const g = useGame.getState()
       const cinematic = g.trackStage === 'fly' || g.trackStage === 'hold'
       return (
-        g.phase === 'play' && !g.openId && !g.searchOpen && !g.statusOpen && !g.connectOpen && !g.invitesOpen && !g.profileOpen && !g.paused && !cinematic && !g.portalOpen && !g.travel && !isMapOpen() && performance.now() - overlayClosedAt > 700
+        g.phase === 'play' && useNet.getState().status !== 'replaced' && !g.openId && !g.searchOpen && !g.statusOpen && !g.connectOpen && !g.invitesOpen && !g.profileOpen && !g.paused && !cinematic && !g.portalOpen && !g.travel && !isMapOpen() && performance.now() - overlayClosedAt > 700
       )
     }
 
     // Capture phase: we look at the state *before* the other Esc handlers close their own panels.
     const onKey = (e: KeyboardEvent) => {
-      if (e.code !== 'Escape' || e.repeat) return
+      if (e.code !== 'Escape') return
+      if (e.repeat) {
+        if (useGame.getState().paused) e.preventDefault()
+        return
+      }
       if (freePointerLook && document.pointerLockElement) {
         document.exitPointerLock()
         return
       }
       const g = useGame.getState()
       if (g.paused) {
+        e.preventDefault()
         // some browsers deliver the Esc that released the mouse as well — don't let it close us instantly
         if (performance.now() - g.pausedAt > 350) resume()
         return
@@ -143,7 +164,7 @@ export function Pause() {
     }
   }, [])
 
-  if (phase !== 'play' || !paused) return null
+  if (!open) return null
 
   const profile = () => {
     setPaused(false)
@@ -174,10 +195,20 @@ export function Pause() {
   const status = me ? (me.status === 'approved' ? 'LIVE ON THE MAP' : me.status === 'hidden' ? 'HIDDEN' : 'PENDING APPROVAL') : 'INVISIBLE'
 
   return (
-    <div className="pause" onMouseDown={(e) => e.target === e.currentTarget && resume()}>
+    <dialog
+      ref={dialog}
+      className="pause pp-dialog"
+      aria-labelledby="pause-title"
+      onMouseDown={(e) => { if (e.target === e.currentTarget) resume() }}
+      onCancel={(e) => {
+        e.preventDefault()
+        if (performance.now() - useGame.getState().pausedAt > 350) resume()
+      }}
+      onClose={(e) => { if (e.currentTarget.isConnected && !e.currentTarget.open) resume() }}
+    >
       <div className="pause-card">
         <header className="pause-bar">
-          <span className="pause-title">PAUSED</span>
+          <span className="pause-title" id="pause-title">PAUSED</span>
           <span className="pause-who">
             {me ? (
               <>
@@ -192,7 +223,7 @@ export function Pause() {
         </header>
 
         <div className="pause-body" ref={body}>
-          <button className="pause-row pause-row--primary" onClick={resume} autoFocus>
+          <button className="pause-row pause-row--primary" onClick={resume}>
             <span className="pause-label">RESUME</span>
             <span className="keycap">ESC</span>
           </button>
@@ -322,7 +353,7 @@ export function Pause() {
           </span>
         </footer>
       </div>
-    </div>
+    </dialog>
   )
 }
 
@@ -384,11 +415,11 @@ function SoundSettings() {
       <Slider label="MASTER" k="master" />
       <Slider label="MUSIC" k="music" />
       <Slider label="EFFECTS & CITY" k="sfx" />
-      <button className={`cr-toggle snd-mute${muted ? ' cr-toggle--on' : ''}`} onClick={() => set({ muted: !muted })}>
+      <button className={`cr-toggle snd-mute${muted ? ' cr-toggle--on' : ''}`} aria-pressed={muted} onClick={() => set({ muted: !muted })}>
         <span className="cr-switch" />
         <span>
           <b>MUTE ALL</b>
-          <em>Or press Shift+M any time</em>
+          <em>Or press Shift+M</em>
         </span>
       </button>
     </div>

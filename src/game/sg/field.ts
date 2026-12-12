@@ -1,10 +1,18 @@
 import type { WalkRect } from '../../../shared/net/config'
 import type { OsmRoad, Pt } from './osm'
 
+export function pathBounds(path: readonly Pt[], padding = 0) {
+  const xs = path.map(p => p[0]), zs = path.map(p => p[1])
+  return { minX: Math.min(...xs) - padding, maxX: Math.max(...xs) + padding,
+    minZ: Math.min(...zs) - padding, maxZ: Math.max(...zs) + padding }
+}
+
 // One signed-distance field over the carriageways drives the street: the pavement mesh and its kerb
 // (the zero contour), paint clipping at junctions, ground height and footstep surfaces.
 // d < 0 on a carriageway, d > 0 on the pavement. Carriageways blend with a smooth minimum, so
 // junction corners get real kerb radii and parallel one-way carriageways fuse into one road.
+
+export type FieldWindow = { firstCol: number; lastCol: number; firstRow: number; lastRow: number }
 
 export type Field = {
   x0: number
@@ -84,7 +92,7 @@ export function sample(f: Field, x: number, z: number) {
  * each simplified to `eps` metres. Pavement islands come out as loops with positive area
  * (counter-clockwise in x/z), holes inside them as negative.
  */
-export function contours(f: Field, eps = 0.06): Pt[][] {
+export function contours(f: Field, eps = 0.06, window?: FieldWindow): Pt[][] {
   const { cols, rows, d, cell, x0, z0 } = f
   const at = (i: number, j: number) => d[j * cols + i]
   // a crossing on grid edge h(i,j) = (i,j)-(i+1,j) or v(i,j) = (i,j)-(i,j+1)
@@ -102,8 +110,9 @@ export function contours(f: Field, eps = 0.06): Pt[][] {
   const V = (i: number, j: number) => (j * cols + i) * 2 + 1
   // oriented links (next[from] = to), so pavement islands wind counter-clockwise
   const next = new Map<number, number>()
-  for (let j = 0; j < rows - 1; j++)
-    for (let i = 0; i < cols - 1; i++) {
+  const lastRow = window?.lastRow ?? rows - 1, lastCol = window?.lastCol ?? cols - 1
+  for (let j = window?.firstRow ?? 0; j < lastRow; j++)
+    for (let i = window?.firstCol ?? 0; i < lastCol; i++) {
       const a = at(i, j) > 0 ? 1 : 0 // (i, j)
       const b = at(i + 1, j) > 0 ? 1 : 0 // (i+1, j)
       const c = at(i + 1, j + 1) > 0 ? 1 : 0 // (i+1, j+1)

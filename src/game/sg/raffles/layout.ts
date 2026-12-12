@@ -1,3 +1,5 @@
+import { concourseAt, piers, quaySolids } from '../../../../shared/net/boatQuay'
+import { chuliaPodium, ofcPlaza } from './overrides'
 import { kerbRuns, roadOffset, streetLamps, streetSignals, streetTrees } from './streets'
 import { WALK_RECT } from '../../../../shared/net/config'
 import { portalColliders, type AABB } from '../../layout'
@@ -68,9 +70,13 @@ export const porticoColumns = porticoTower.poly.filter(([x]) => x < 32)
 // Include the shoulder offset and the running camera arm beyond the walking limit.
 const cameraBuffer = 6
 const stripDepth = 0.75
-export const colliders: AABB[] = []
+export const colliders: AABB[] = quaySolids.map((b, i) => ({
+  min: [b.minX, 0, b.minZ],
+  max: [b.maxX, i <= piers.length ? chuliaPodium.height : 1.1, b.maxZ],
+}))
 for (const b of [...buildings, { ...porticoTower, poly: lobbyOutline, minHeight: 0, height: porticoTower.minHeight }]) {
-  if (b.minHeight > 2 || pavilionIds.includes(b.id)) continue
+  // OFC's plaza canopy is overhead: the plaza under it is open ground.
+  if (b.id === chuliaPodium.id || b.id === ofcPlaza.roof || b.minHeight > 2 || pavilionIds.includes(b.id)) continue
   const rings = [b.poly, ...(b.holes ?? [])]
   const zs = b.poly.map((p) => p[1])
   const from = Math.max(minZ - cameraBuffer, Math.min(...zs))
@@ -144,6 +150,7 @@ const carriageways = roads
   )
   .filter((s) => Math.min(s.a, s.a + s.dx) < maxX + s.r && Math.max(s.a, s.a + s.dx) > minX - s.r && Math.min(s.b, s.b + s.dz) < maxZ + s.r && Math.max(s.b, s.b + s.dz) > minZ - s.r)
 export function surface(x: number, z: number) {
+  if (z <= -90 && z >= -151 && concourseAt(x,z) !== null) return 'pavers'
   const u = (x + 2.5) * Math.cos(parkYaw) - z * Math.sin(parkYaw)
   const v = (x + 2.5) * Math.sin(parkYaw) + z * Math.cos(parkYaw)
   if (lawnBeds.some((b) => Math.abs(u - b.u) < b.width / 2 && Math.abs(v - b.v) < b.length / 2)) return 'grass'
@@ -155,6 +162,10 @@ export function surface(x: number, z: number) {
 }
 
 export function ground(x: number, z: number) {
+  if (z <= -90 && z >= -151) {
+    const y = concourseAt(x,z)
+    if (y !== null) return y
+  }
   if (Math.hypot(x - portal.x, z - portal.z) < 3.4) return 0.28
   const offset = kerbRuns.reduce((closest, run) => Math.min(closest, roadOffset(run,x,z)), Infinity)
   if (offset < 0) return 0.07

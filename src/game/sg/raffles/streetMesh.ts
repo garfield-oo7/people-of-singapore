@@ -1,9 +1,10 @@
+import { concourseSections, piers, planters, pierRadius } from '../../../../shared/net/boatQuay'
 import * as THREE from 'three'
 import type { OsmBuilding, Pt } from '../osm'
 import { frontage, kerbPoint, kerbRuns, nearWindow, roadOffset, streetLamps, streetSignals, streetTrees } from './streets'
 import { RAFFLES_OSM } from './osm.generated'
 import { R } from './palette'
-import { chuliaPodium, westPodium } from './overrides'
+import { arcadeEntrance, chuliaPodium, isArcadeFront, ofcPlaza, westPodium } from './overrides'
 
 type Batch = {
   skin: number
@@ -24,6 +25,58 @@ function panel(batch: Batch, a: number[], b: number[], c: number[], d: number[],
 }
 
 export function addFrontage(batch: Batch, b: OsmBuilding, ring: readonly Pt[]) {
+  if (b.street === 'Boat Quay' && ['26', '27', '28'].includes(b.no ?? '')) {
+    const harrys = b.no === '28'
+    // The short river-facing edge is furthest northeast. Party walls extend inland.
+    const edge = ring
+      .map((p, i) => {
+        const q = ring[(i + 1) % ring.length]
+        return { p, q, score: p[0] + q[0] - p[1] - q[1] }
+      })
+      .sort((a, b) => b.score - a.score)[0]
+    const [ax, az] = edge.p,
+      [bx, bz] = edge.q
+    const len = Math.hypot(bx - ax, bz - az),
+      ux = (bx - ax) / len,
+      uz = (bz - az) / len
+    const at = (t: number, y: number, out: number) => [ax + t * ux - uz * out, y, az + t * uz + ux * out]
+    batch.skin = 0
+    const cornice = color(harrys ? R.PAVILION_CORNICE : R.CANOPY_GOLD)
+    const face = (l: number, r: number, low: number, high: number, out: number, c: THREE.Color) =>
+      panel(batch, at(l, low, out), at(r, low, out), at(r, high, out), at(l, high, out), c)
+    const count = Math.max(1, Math.round(len / 3))
+    for (const y of [4.8, 5.15, 9.15]) face(0, len, y, y + 0.16, 0.2, cornice)
+    for (let j = 0; j < count; j++) {
+      const l = (j * len) / count + 0.08,
+        r = ((j + 1) * len) / count - 0.08
+      panel(batch, at(l, 0.12, 0.06), at(r, 0.12, 0.06), at(r, 3.5, 0.06), at(l, 3.5, 0.06), glass)
+      face(l, l + 0.22, 0.16, 4.8, 0.19, cornice)
+      face(r - 0.22, r, 0.16, 4.8, 0.19, cornice)
+      face(l + 0.35, r - 0.35, 0.2, 2.7, 0.1, color(R.BRONZE))
+      face(l + 0.5, r - 0.5, 0.72, 2.46, 0.12, glass)
+      face((l + r) / 2 - 0.04, (l + r) / 2 + 0.04, 0.62, 2.58, 0.14, frame)
+      batch.skin = 10
+      panel(batch, at(l, 0.16, 1.7), at(r, 0.16, 1.7), at(r, 0.16, 0.08), at(l, 0.16, 0.08), color(R.QUAY_ROOF))
+      batch.skin = 0
+      for (let arc = 0; arc < 6; arc++)
+        for (let stripe = 0; stripe < 3; stripe++) {
+          const a = l + ((r - l) * stripe) / 3,
+            b = l + ((r - l) * (stripe + 1)) / 3
+          const hood = (t: number, k: number) =>
+            at(t, 3.25 + 1.25 * Math.cos((k * Math.PI) / 12), 1.45 * Math.sin((k * Math.PI) / 12) + 0.1)
+          panel(batch, hood(a, arc), hood(b, arc), hood(b, arc + 1), hood(a, arc + 1), pavement)
+          panel(
+            batch,
+            hood(a, arc + 1),
+            hood(b, arc + 1),
+            hood(b, arc),
+            hood(a, arc),
+            color(harrys ? (stripe === 1 ? R.PAVILION_IVORY : R.QUAY_BLUE) : R.IRON),
+          )
+        }
+    }
+    return
+  }
   const f = frontage(b)
   if (!f || b.id === 1157548671 || b.id === chuliaPodium.id) return
   // The mall's east elevation and Chevron's round portico are authored separately.
@@ -34,6 +87,7 @@ export function addFrontage(batch: Batch, b: OsmBuilding, ring: readonly Pt[]) {
     const len = Math.hypot(ex - x, ez - z)
     if (len < 3 || !nearWindow((x + ex) / 2, (z + ez) / 2, len / 2 + 28)) continue
     if (b.id === 407705492 && Math.abs(ez - z) > westPodium.minFrontage && x >= westPodium.parkSideX && ex >= westPodium.parkSideX) continue
+    if (b.id === arcadeEntrance.id && isArcadeFront([x, z], [ex, ez])) continue
     const ux = (ex - x) / len,
       uz = (ez - z) / len
     const at = (t: number, y: number, out: number) => [x + ux * t - uz * out, y, z + uz * t + ux * out]
@@ -297,6 +351,156 @@ export function addStreets(batch: Batch) {
 
 // The east frontage opens towards the Market/Malacca turn. In frame
 // 1877793881 the silver fins flare around the sheltered entrance.
+/** A quad wound to face `normal`, so the single-sided city material shows it. */
+function facing(batch: Batch, a: number[], b: number[], c: number[], d: number[], col: THREE.Color, normal: number[], uv?: number[]) {
+  const e1 = [b[0] - a[0], b[1] - a[1], b[2] - a[2]],
+    e2 = [c[0] - a[0], c[1] - a[1], c[2] - a[2]]
+  const n = [e1[1] * e2[2] - e1[2] * e2[1], e1[2] * e2[0] - e1[0] * e2[2], e1[0] * e2[1] - e1[1] * e2[0]]
+  const ok = n[0] * normal[0] + n[1] * normal[1] + n[2] * normal[2] >= 0
+  const [u0, v0, u1, v1] = uv ?? []
+  const uvs = uv ? [[u0, v0], [u1, v0], [u1, v1], [u0, v1]] : null
+  const tri = (i: number, j: number, k: number) => {
+    const p = [a, b, c, d]
+    batch.tri(p[i], p[j], p[k], col, uvs ? [...uvs[i], ...uvs[j], ...uvs[k]] : undefined)
+  }
+  if (ok) (tri(0, 1, 2), tri(0, 2, 3))
+  else (tri(0, 2, 1), tri(0, 3, 2))
+}
+
+/**
+ * The Arcade's park face: pale wall and strip windows above the lintel, one dark recessed bay with two
+ * square piers, and a narrow dark side opening either side. `windows` maps a height to the facade v so
+ * the strip windows line up with the building's other faces.
+ */
+function facingTri(batch: Batch, a: number[], b: number[], c: number[], col: THREE.Color, normal: number[]) {
+  const n = [
+    (b[1] - a[1]) * (c[2] - a[2]) - (b[2] - a[2]) * (c[1] - a[1]),
+    (b[2] - a[2]) * (c[0] - a[0]) - (b[0] - a[0]) * (c[2] - a[2]),
+    (b[0] - a[0]) * (c[1] - a[1]) - (b[1] - a[1]) * (c[0] - a[0]),
+  ]
+  if (n[0] * normal[0] + n[1] * normal[1] + n[2] * normal[2] >= 0) batch.tri(a, b, c, col)
+  else batch.tri(a, c, b, col)
+}
+
+/**
+ * Placement along ring edge i, from its first vertex: `t` metres along, `out` metres away from the part's
+ * centre whichever way the ring runs, and both face normals.
+ */
+function edgeFrame(ring: readonly Pt[], i: number) {
+  const [x, z] = ring[i],
+    [ex, ez] = ring[(i + 1) % ring.length]
+  const len = Math.hypot(ex - x, ez - z),
+    ux = (ex - x) / len,
+    uz = (ez - z) / len
+  // The ring's winding, not its centroid, says which side is outside: concave parts put the centroid outdoors.
+  const area2 = ring.reduce((sum, p, k) => {
+    const q = ring[(k + 1) % ring.length]
+    return sum + p[0] * q[1] - q[0] * p[1]
+  }, 0)
+  const side = area2 > 0 ? -1 : 1
+  const at = (t: number, y: number, out: number) => [x + ux * t - uz * out * side, y, z + uz * t + ux * out * side]
+  return { len, at, outward: [-uz * side, 0, ux * side], along: [ux, 0, uz] }
+}
+
+export function arcadeFront(batch: Batch, ring: readonly Pt[], wallTop: number, stone: THREE.Color, windows: (y: number) => number) {
+  const i = ring.findIndex((p, k) => isArcadeFront(p, ring[(k + 1) % ring.length]))
+  if (i < 0) throw new Error('The Arcade park edge is missing from its part')
+  const { len, at, outward, along } = edgeFrame(ring, i)
+  const face = (l: number, r: number, lo: number, hi: number, out: number, col: THREE.Color, uv?: number[]) =>
+    facing(batch, at(l, lo, out), at(r, lo, out), at(r, hi, out), at(l, hi, out), col, outward, uv)
+  const { width, height, depth, lintelTop, sideOpening } = arcadeEntrance
+  const l0 = len / 2 - width / 2,
+    r0 = len / 2 + width / 2
+  const recess = color(R.ARCADE_RECESS),
+    soffit = stone.clone().multiplyScalar(0.82)
+  batch.skin = 2
+  const bays = Math.max(1, Math.round(len / 3.1))
+  face(0, len, lintelTop, wallTop, 0, stone, [0, windows(lintelTop), bays, windows(wallTop)])
+  batch.skin = 0
+  face(0, l0, 0, lintelTop, 0, stone)
+  face(r0, len, 0, lintelTop, 0, stone)
+  face(l0, r0, height, lintelTop, 0, stone)
+  face(l0, r0, 0, height, -depth, recess)
+  facing(batch, at(l0, 0, 0), at(l0, 0, -depth), at(l0, height, -depth), at(l0, height, 0), stone, along)
+  facing(batch, at(r0, 0, 0), at(r0, 0, -depth), at(r0, height, -depth), at(r0, height, 0), stone, along.map((v) => -v))
+  facing(batch, at(l0, height, 0), at(r0, height, 0), at(r0, height, -depth), at(l0, height, -depth), soffit, [0, -1, 0])
+  for (const t of [1 / 3, 2 / 3]) {
+    const u = l0 + width * t,
+      a = u - 0.3,
+      b = u + 0.3,
+      back = -0.9
+    face(a, b, 0, height, back + 0.6, stone)
+    facing(batch, at(a, 0, back), at(a, 0, back + 0.6), at(a, height, back + 0.6), at(a, height, back), stone, along.map((v) => -v))
+    facing(batch, at(b, 0, back), at(b, 0, back + 0.6), at(b, height, back + 0.6), at(b, height, back), stone, along)
+  }
+  for (const [a, b] of [
+    [l0 - sideOpening.gap - sideOpening.width, l0 - sideOpening.gap],
+    [r0 + sideOpening.gap, r0 + sideOpening.gap + sideOpening.width],
+  ])
+    face(a, b, 0.02, sideOpening.height, 0.03, recess)
+}
+
+const near = (a: Pt, b: readonly number[]) => Math.hypot(a[0] - b[0], a[1] - b[1]) < 0.05
+
+/** OFC's canopy over roof part `poly`: a sloped glass soffit and top with a silver fascia, on round columns at the tower. */
+export function ofcCanopy(batch: Batch, poly: readonly Pt[]) {
+  const [[ax, az], [bx, bz]] = ofcPlaza.towerEdge
+  const len = Math.hypot(bx - ax, bz - az)
+  const fromTower = ([x, z]: Pt) => Math.abs(((x - ax) * (bz - az) - (z - az) * (bx - ax)) / len)
+  const reach = Math.max(...poly.map(fromTower))
+  const y = (p: Pt) => ofcPlaza.low + ((ofcPlaza.high - ofcPlaza.low) * fromTower(p)) / reach
+  const glassColor = color(R.OFC_CANOPY),
+    silver = color(R.PAVILION_CORNICE)
+  const v = (p: Pt, lift: number) => [p[0], y(p) + lift, p[1]]
+  batch.skin = 12
+  for (const [a, b, c] of THREE.ShapeUtils.triangulateShape(poly.map(([x, z]) => new THREE.Vector2(x, z)), [])) {
+    facingTri(batch, v(poly[a], 0), v(poly[b], 0), v(poly[c], 0), glassColor, [0, -1, 0])
+    facingTri(batch, v(poly[a], ofcPlaza.fascia), v(poly[b], ofcPlaza.fascia), v(poly[c], ofcPlaza.fascia), glassColor, [0, 1, 0])
+  }
+  batch.skin = 0
+  // The tower closes only part of its edge, so every edge keeps its fascia.
+  poly.forEach((p, i) => {
+    const q = poly[(i + 1) % poly.length]
+    const { outward } = edgeFrame(poly, i)
+    facing(batch, v(p, 0), v(q, 0), v(q, ofcPlaza.fascia), v(p, ofcPlaza.fascia), silver, outward)
+  })
+  for (const [x, z] of ofcColumns(poly)) post(batch, x, z, 0.45, 0, y([x, z]), silver, 10)
+}
+
+/** Column centres 1.6 m in front of the tower edge, on the canopy's side of it. */
+export function ofcColumns(poly: readonly Pt[]): Pt[] {
+  const [[ax, az], [bx, bz]] = ofcPlaza.towerEdge
+  const len = Math.hypot(bx - ax, bz - az)
+  const cx = poly.reduce((s, p) => s + p[0], 0) / poly.length,
+    cz = poly.reduce((s, p) => s + p[1], 0) / poly.length
+  let nx = (bz - az) / len,
+    nz = -(bx - ax) / len
+  if ((cx - ax) * nx + (cz - az) * nz < 0) (nx = -nx), (nz = -nz)
+  return ofcPlaza.columns.map((t): Pt => [ax + (bx - ax) * t + nx * 1.6, az + (bz - az) * t + nz * 1.6])
+}
+
+/** OFC's planted car-park faces: foliage above a silver ledge, over the shop band. */
+export function ofcGreenWall(batch: Batch, id: number, ring: readonly Pt[], wallTop: number) {
+  const wall = ofcPlaza.greenWalls.find((w) => w.id === id)
+  if (!wall) return
+  const silver = color(R.PAVILION_CORNICE),
+    leaf = color(R.STREET_LEAF)
+  for (const [p, q] of wall.edges) {
+    const i = ring.findIndex((a, k) => {
+      const b = ring[(k + 1) % ring.length]
+      return (near(a, p) && near(b, q)) || (near(a, q) && near(b, p))
+    })
+    if (i < 0) throw new Error(`OFC green wall edge is missing from part ${id}`)
+    const { len, at, outward } = edgeFrame(ring, i)
+    const face = (lo: number, hi: number, out: number, col: THREE.Color) =>
+      facing(batch, at(0, lo, out), at(len, lo, out), at(len, hi, out), at(0, hi, out), col, outward)
+    batch.skin = 13
+    face(wall.from, wallTop, 0.08, leaf)
+    batch.skin = 0
+    face(wall.from - 0.25, wall.from, 0.16, silver)
+  }
+}
+
 export function marketArcadeFins(batch: Batch, ring: readonly Pt[]) {
   // Recessed planting behind the flared screen at the 18 m City Room.
   for (const [x, z] of [
@@ -346,14 +550,90 @@ export function marketArcadeFins(batch: Batch, ring: readonly Pt[]) {
 
 // The southern face above Chulia Street is carried over a shaded passage
 // on stone piers (July 2023 frame 1877791497).
-export function chuliaPiers(batch: Batch, ring: readonly Pt[]) {
-  for (let i = 0; i < ring.length; i++) {
-    const [ax, az] = ring[i],
-      [bx, bz] = ring[(i + 1) % ring.length]
-    if (Math.abs(bx - ax) < 45 || az < -106 || bz < -106) continue
-    for (let j = 0; j < 7; j++) {
-      const t = (j + 0.5) / 7
-      post(batch, ax + (bx - ax) * t, az + (bz - az) * t, 1.05, 0.1, chuliaPodium.height, color(R.UOB_STONE), 4)
+export function addQuayPaving(batch: Batch) {
+  batch.skin = 11
+  for (let i = 1; i < concourseSections.length; i++) {
+    const a = concourseSections[i - 1],
+      b = concourseSections[i]
+    const point = (row: typeof a, k: number) => [row.left + ((row.right - row.left) * k) / 6, row.y, row.z]
+    for (let k = 0; k < 6; k++)
+      panel(batch, point(a, k), point(a, k + 1), point(b, k + 1), point(b, k), k % 3 === 0 ? pavement : color(R.FOOTPATH))
+    for (const k of [0, 6]) {
+      const pa = point(a, k),
+        pb = point(b, k),
+        qa = [pa[0], 0.02, pa[2]],
+        qb = [pb[0], 0.02, pb[2]]
+      if (k === 0) panel(batch, pa, pb, qb, qa, asphaltEdge)
+      else panel(batch, pb, pa, qa, qb, asphaltEdge)
     }
   }
+  batch.skin = 10
+  const paving = color(R.QUAY_PAVERS)
+  const quayWalk: Pt[] = [
+    [-87, -151],
+    [-120, -151],
+    [-124, -157],
+    [-150, -170.6],
+    [-159, -178.7],
+    [-171, -194.5],
+    [-169, -199.8],
+    [-158, -205.67],
+    [-135.95, -181.1],
+    [-100.72, -170.21],
+    [-83, -166],
+  ]
+  batch.cap(quayWalk, 0.095, paving)
+  batch.skin = 0
+  // Use the south bank vertices of the rendered river itself for the retaining wall.
+  const river = RAFFLES_OSM.areas.find((a) => a.id === 9569901)!
+  const bank = river.poly.slice(
+    river.poly.findIndex(([x]) => x === -9.77),
+    river.poly.findIndex(([x]) => x === -191.75) + 1,
+  )
+  for (let i = 1; i < bank.length; i++) {
+    const [x, z] = bank[i - 1],
+      [ex, ez] = bank[i],
+      length = Math.hypot(ex - x, ez - z)
+    const dx = ((ez - z) / length) * 0.65,
+      dz = ((x - ex) / length) * 0.65
+    panel(batch, [x, 0.08, z], [ex, 0.08, ez], [ex, 0.55, ez], [x, 0.55, z], asphaltEdge)
+    panel(batch, [x, 0.55, z], [ex, 0.55, ez], [ex + dx, 0.55, ez + dz], [x + dx, 0.55, z + dz], pavement)
+    panel(batch, [ex + dx, 0.08, ez + dz], [x + dx, 0.08, z + dz], [x + dx, 0.55, z + dz], [ex + dx, 0.55, ez + dz], pavement)
+  }
+}
+
+export function chuliaPiers(batch: Batch) {
+  for (const [x, z] of piers) {
+    const r = pierRadius
+    const corners: Pt[] = [
+      [x - r, z - r],
+      [x - r, z + r],
+      [x + r, z + r],
+      [x + r, z - r],
+    ]
+    corners.forEach(([a, b], i) => {
+      const [c, d] = corners[(i + 1) % 4]
+      panel(batch, [a, 0, b], [c, 0, d], [c, chuliaPodium.height, d], [a, chuliaPodium.height, b], color(R.UOB_STONE))
+    })
+  }
+  for (const [x, z] of planters) {
+    post(batch, x, z, pierRadius, 0, 1.1, pavement, 8)
+    post(batch, x, z, 0.85, 1.1, 1.8, color(R.LAWN), 8)
+  }
+  for (let x = -116; x <= -104; x += 3)
+    for (let z = -141; z <= -103; z += 4) {
+      batch.skin = 8
+      batch.cap(
+        [
+          [x, z],
+          [x + 0.3, z],
+          [x + 0.3, z + 0.3],
+          [x, z + 0.3],
+        ],
+        chuliaPodium.height - 0.04,
+        paint,
+        'down',
+      )
+    }
+  batch.skin = 0
 }

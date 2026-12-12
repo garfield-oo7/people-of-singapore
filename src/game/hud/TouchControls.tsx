@@ -107,7 +107,7 @@ export function TouchControls() {
     }
   }
 
-  const up = (e: React.PointerEvent) => {
+  const end = (e: React.PointerEvent) => {
     if (e.pointerId === joyId.current) {
       joyId.current = null
       stick.x = stick.y = 0
@@ -116,14 +116,14 @@ export function TouchControls() {
     } else if (lookTouch.current && e.pointerId === lookTouch.current.id) {
       const lt = lookTouch.current
       // a quick tap (not a drag) on someone = talk to them
-      if (Math.hypot(e.clientX - lt.sx, e.clientY - lt.sy) < 12 && performance.now() - lt.t < 300) tapPerson(e.clientX, e.clientY)
+      if (e.type === 'pointerup' && Math.hypot(e.clientX - lt.sx, e.clientY - lt.sy) < 12 && performance.now() - lt.t < 300) tapPerson(e.clientX, e.clientY)
       lookTouch.current = null
     }
   }
 
   return (
     <>
-      <div ref={layer} className="touch-layer" onPointerDown={down} onPointerMove={move} onPointerUp={up} onPointerCancel={up} />
+      <div ref={layer} className="touch-layer" onPointerDown={down} onPointerMove={move} onPointerUp={end} onPointerCancel={end} onLostPointerCapture={end} />
       {joy && (
         <div className={`joy${joy.run ? ' joy--run' : ''}`} style={{ left: joy.x, top: joy.y }}>
           <div className="joy-knob" style={{ transform: `translate(${joy.kx * R}px, ${joy.ky * R}px)` }} />

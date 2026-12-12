@@ -1,6 +1,6 @@
 import { after } from 'next/server'
 import { asUser, bearer } from '@/lib/server/connect'
-import { emailApproved, getApplication } from '@/lib/server/applications'
+import { emailApproved, lookupApplication } from '@/lib/server/applications'
 import { siteOrigin } from '@/lib/server/env'
 import { json } from '@/lib/server/supabaseAdmin'
 
@@ -17,10 +17,15 @@ export async function POST(req: Request) {
   const r = data as { ok: boolean; state?: string }
   if (!r.ok) return json(r, r.state === 'not_admin' ? 403 : 409)
 
-  const app = await getApplication(id)
-  if (app) {
-    const origin = siteOrigin(req)
-    after(() => emailApproved(app, origin).catch((e) => console.error('[admin] approve email', e)))
-  }
+  const origin = siteOrigin(req)
+  after(async () => {
+    try {
+      const { data: app, error } = await lookupApplication(id)
+      if (error) throw error
+      if (app) await emailApproved(app, origin)
+    } catch (error) {
+      console.error('[admin] approve email', error)
+    }
+  })
   return json(r)
 }

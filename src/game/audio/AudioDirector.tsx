@@ -137,12 +137,15 @@ export function AudioDirector() {
       else if (el.matches('.cr-back')) sfx.back()
     }
     const key = (e: KeyboardEvent) => {
-      if (isTyping(e)) {
+      const slider = e.target instanceof HTMLInputElement && e.target.type === 'range'
+      if (isTyping(e) && !slider) {
         if (e.key.length === 1 || e.key === 'Backspace') sfx.typing()
         return
       }
       // M opens the map; Shift+M mutes
-      if (e.code === 'KeyM' && e.shiftKey) useAudio.getState().set({ muted: !useAudio.getState().muted })
+      if (e.code === 'KeyM' && e.shiftKey && !e.repeat && !e.ctrlKey && !e.altKey && !e.metaKey) {
+        useAudio.getState().set({ muted: !useAudio.getState().muted })
+      }
     }
     const errorWatch = new MutationObserver((muts) => {
       for (const m of muts) for (const n of m.addedNodes) if ((n as Element).classList?.contains('cr-error')) sfx.error()

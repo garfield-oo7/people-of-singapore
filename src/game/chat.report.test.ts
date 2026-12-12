@@ -7,7 +7,7 @@ const reply: { data: unknown; error: unknown } = { data: null, error: null }
 vi.mock('@/lib/supabase', () => ({ supabase: { rpc: async () => reply } }))
 const ended = vi.fn(async () => {})
 vi.mock('./connect', () => ({ useConnect: { getState: () => ({ ended }) }, viewNow: () => null }))
-vi.mock('./people/directory', () => ({ useDirectory: { getState: () => ({}), subscribe: () => () => {} } }))
+vi.mock('./people/directory', () => ({ directorySessionVersion: () => 0, useDirectory: { getState: () => ({}), subscribe: () => () => {} } }))
 // chat.ts also reaches the game store and device flags (U6); stand-ins as in chat.test.ts
 vi.mock('./store', () => ({ useGame: { getState: () => ({}) } }))
 vi.mock('./device', () => ({ perfHooks: false }))

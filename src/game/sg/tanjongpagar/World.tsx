@@ -1,7 +1,7 @@
 'use client'
 
 import * as THREE from 'three'
-import { useLayoutEffect, useMemo, useRef, type ReactNode } from 'react'
+import { useEffect, useLayoutEffect, useMemo, useRef, type ReactNode } from 'react'
 import { useFrame, useThree } from '@react-three/fiber'
 import { isTouch } from '../../device'
 import { C, UI } from '@/lib/palette'
@@ -13,7 +13,7 @@ import { Portal } from '../../world/Portal'
 import { RainTree } from '../../world/Trees'
 import { StaticMerge } from '../../world/StaticMerge'
 import { intersectsMeshBins, intersectsMeshBox, triangleBinBounds } from '../../world/culling'
-import { insidePoly } from '../field'
+import { insidePoly, pathBounds } from '../field'
 import { Angsana, Beacon, Bollard, GrillTable, LampPools, Linkway, NightLights, ShutterWindow, ShophouseFacade, SignBoard, SignGlow, StoneTable, StreetLamp, StreetName, WaySign, type FacadeSpec, type ShopFront } from '../kit'
 import type { Pt } from '../osm'
 import { facadeTex, grateTex, towerTex, type SgSign } from '../textures'
@@ -28,7 +28,7 @@ import { Mural } from './Mural'
 import { TP_OSM } from './osm.generated'
 import { ARC, TP_SEATS, PARK_TREES, streetRect, GF, HEROES, BANQUETTES, CORNER_GABLE, DINING_DEPTH, BBQ_TABLES, BBQ_CORNER, MRT_SIGN, PALMS, PARKED, TERRACE_CARS, PODIUM_PIERS, STONE_TABLES, STOPS, stopPose, inWindow, TP_PORTAL, UF, VOID_COLUMNS, VOID_CORE, VOID_H, ZEBRAS, curb, kerbsAt, type Frontage } from './layout'
 import { CraigVergeShrubs, HeritageShelter, ModernistFront, ParkedCar, ParkTree, StopPole, StreetPalm } from './Street'
-import { CRAIG_CORNER, MODERNIST, SPAWN_SHOP } from './overrides'
+import { CHAMPION_BOLO_BUN, CRAIG_CORNER, MODERNIST, SPAWN_SHOP } from './overrides'
 import { DebugCam } from '../DebugCam'
 import { SG } from '../palette'
 
@@ -68,7 +68,7 @@ const backdropSpan = Math.max(streetW, streetD) * 6
 const streetCentre: Pt = [streetRect.minX + streetW / 2, streetRect.minZ + streetD / 2]
 
 function useCityMaterials() {
-  return useMemo(() => {
+  const materials = useMemo(() => {
     const painted = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.85 })
     applyGroundGrade(painted)
     const towers = new THREE.MeshStandardMaterial({ vertexColors: true, map: towerTex(false), emissive: SG.EMISSIVE_BASE, emissiveMap: towerTex(true), emissiveIntensity: 0, roughness: 0.8 })
@@ -87,6 +87,13 @@ function useCityMaterials() {
     const trellis = new THREE.MeshStandardMaterial({ map: trellisTexture(), alphaTest: 0.18, side: THREE.DoubleSide, roughness: 0.85 })
     return { trellis, blocks, terraces, grass, painted, towers, pinnacle, fronts, roofs, flats, plain, paint, pavers, asphalt, outer }
   }, [])
+  useEffect(() => () => {
+    const { asphalt, terraces, blocks, trellis } = materials
+    for (const map of [asphalt.map, terraces.map, terraces.emissiveMap, blocks.map, blocks.emissiveMap, trellis.map]) {
+      map?.dispose()
+    }
+  }, [materials])
+  return materials
 }
 
 function TowerNight({ m }: { m: THREE.MeshStandardMaterial }) {
@@ -100,8 +107,10 @@ function TowerNight({ m }: { m: THREE.MeshStandardMaterial }) {
 function lampPoses(loops: Pt[][]) {
   const poses: { x: number; z: number; yaw: number }[] = []
   const stops = STOPS.map(stopPose)
+  const buildings = TP_OSM.buildings.map(({ poly }) => ({ poly, bounds: pathBounds(poly, 1e-9) }))
   const blocked = (x: number, z: number) =>
-    TP_OSM.buildings.some((b) => insidePoly(x, z, b.poly)) ||
+    buildings.some(({ poly, bounds }) => x >= bounds.minX && x <= bounds.maxX &&
+      z >= bounds.minZ && z <= bounds.maxZ && insidePoly(x, z, poly)) ||
     stops.some((s) => Math.hypot(s.x - x, s.z - z) < 6) ||
     ZEBRAS.some(c => Math.hypot(c.x - x, c.z - z) < 6) ||
     Math.hypot(MRT_SIGN.x - x, MRT_SIGN.z - z) < 3
@@ -277,10 +286,22 @@ export function TanjongPagarWorld() {
   const lamps = useMemo(() => lampPoses(city.kerbLoops), [city])
   const pools = useMemo(() => lamps.map((l): Pt => [l.x + Math.sin(l.yaw) * 1.85, l.z + Math.cos(l.yaw) * 1.85]), [lamps])
   const corner = kerbsAt(10)
+  const backdrop = useMemo(() => new THREE.PlaneGeometry(backdropSpan, backdropSpan).rotateX(-Math.PI / 2), [])
+  const asphalt = useMemo(() => new THREE.PlaneGeometry(streetW, streetD).rotateX(-Math.PI / 2), [])
+  useEffect(() => () => {
+    const { arcades, kerbLoops: _, ...geometry } = city
+    backdrop.dispose()
+    asphalt.dispose()
+    for (const mesh of Object.values(geometry)) mesh.dispose()
+    for (const { facade, trim } of arcades) {
+      facade.dispose()
+      trim.dispose()
+    }
+  }, [city, backdrop, asphalt])
   return (
     <>
-      <mesh geometry={useMemo(() => new THREE.PlaneGeometry(backdropSpan, backdropSpan).rotateX(-Math.PI / 2), [])} material={m.outer} position={[streetCentre[0], -0.06, streetCentre[1]]} receiveShadow />
-      <mesh geometry={useMemo(() => new THREE.PlaneGeometry(streetW, streetD).rotateX(-Math.PI / 2), [])} material={m.asphalt} position={[streetCentre[0], 0, streetCentre[1]]} receiveShadow />
+      <mesh geometry={backdrop} material={m.outer} position={[streetCentre[0], -0.06, streetCentre[1]]} receiveShadow />
+      <mesh geometry={asphalt} material={m.asphalt} position={[streetCentre[0], 0, streetCentre[1]]} receiveShadow />
       <mesh geometry={city.farRoads} material={m.plain} receiveShadow />
       <mesh geometry={city.pavement} material={m.pavers} receiveShadow />
       <mesh geometry={city.parks} material={m.grass} receiveShadow />
@@ -333,9 +354,10 @@ export function TanjongPagarWorld() {
           {HEROES.map(f => {
             const sign = tenantSign(occupants.get(String(f.b.id)))
             if (!sign || f.width < 2) return null
+            const aboveTiles = f.b.id === CHAMPION_BOLO_BUN
             return <group key={f.b.id} position={[f.o[0],0,f.o[1]]} rotation={[0,f.yaw,0]}>
-              <SignBoard spec={sign} w={Math.min(f.width - 0.9, 5.6)} h={0.62}
-                p={[f.width / 2, GF - 0.92, 0.08]} frame={null} depth={0.02} />
+              <SignBoard spec={sign} w={Math.min(f.width - 0.9, 5.6)} h={aboveTiles ? 0.42 : 0.62}
+                p={[f.width / 2, aboveTiles ? GF + 0.47 : GF - 0.92, 0.08]} frame={null} depth={0.02} />
             </group>
           })}
         </LiteKit.Provider>

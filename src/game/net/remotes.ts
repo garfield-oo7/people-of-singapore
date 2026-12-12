@@ -5,10 +5,10 @@ import { ANIMS, type Anim, type Entry } from '@shared/net/protocol'
 // arrived and drawn INTERP_MS in the past, so there are almost always two to blend between. Read every frame
 // by <Person/>; React never sees these.
 
-type Sample = { t: number; x: number; z: number; yaw: number; anim: Anim; sit: boolean }
+type Sample = { t: number; x: number; z: number; yaw: number; anim: Anim; underpass?: boolean; sit: boolean }
 export type Remote = { samples: Sample[]; parked: boolean }
 /** `sit`: seated at the place on a seat at (x, z). */
-export type LivePose = { x: number; z: number; yaw: number; mode: (typeof ANIMS)[number]; sit: boolean; parked: boolean }
+export type LivePose = { x: number; z: number; yaw: number; mode: (typeof ANIMS)[number]; underpass?: boolean; sit: boolean; parked: boolean }
 
 const MAX_SAMPLES = 8
 
@@ -18,7 +18,7 @@ export function addRemote(id: string) {
   if (!remotes.has(id)) remotes.set(id, { samples: [], parked: false })
 }
 
-export function pushSample(id: string, { x, z, yaw, anim, sit, gone }: Omit<Entry, 'slot'>) {
+export function pushSample(id: string, { x, z, yaw, anim, sit, gone, underpass }: Omit<Entry, 'slot'>) {
   const r = remotes.get(id)
   if (!r) return
   if (gone) {
@@ -26,7 +26,7 @@ export function pushSample(id: string, { x, z, yaw, anim, sit, gone }: Omit<Entr
     return
   }
   r.parked = false
-  r.samples.push({ t: performance.now(), x, z, yaw, anim, sit })
+  r.samples.push({ t: performance.now(), x, z, yaw, anim, sit, underpass })
   if (r.samples.length > MAX_SAMPLES) r.samples.shift()
 }
 
@@ -63,7 +63,7 @@ export function poseOf(id: string, now = performance.now()): LivePose | null {
     z = a.z + (b.z - a.z) * k
     yaw = lerpAngle(a.yaw, b.yaw, k)
   }
-  return { x, z, yaw, mode: ANIMS[b.anim], sit: b.sit, parked: r.parked }
+  return { x, z, yaw, mode: ANIMS[b.anim], sit: b.sit, underpass: b.underpass, parked: r.parked }
 }
 
 export function clearRemotes() {

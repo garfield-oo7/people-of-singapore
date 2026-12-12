@@ -134,15 +134,19 @@ it('connects the complete Raffles walkable floor to spawn and reaches each stree
   const start = Math.floor((d.spawn.z - r.minZ) / NAV_CELL) * g.cols + Math.floor((d.spawn.x - r.minX) / NAV_CELL)
   expect(g.cells[start]).toBe(0)
   // Raffles has no closed pockets. Include isolated open floor in the expected flood count.
-  const floor = g.cells.reduce((n, occupied) => n + Number(occupied !== 1), 0)
+  const floor = g.cells.reduce((n, occupied, i) => {
+    const x = Math.min(r.maxX, r.minX + (i % g.cols + .5) * NAV_CELL)
+    const z = Math.min(r.maxZ, r.minZ + (Math.floor(i/g.cols) + .5) * NAV_CELL)
+    return n + Number(!d.closedToTravel?.(x,z) && occupied !== 1)
+  }, 0)
   const queue = [start]
   g.cells[start] = 2
   const edges = new Set<string>()
   for (let k = 0; k < queue.length; k++) {
     const x = queue[k] % g.cols
     const z = Math.floor(queue[k] / g.cols)
-    if (x === 0) edges.add('west')
-    if (z === 0) edges.add('north')
+    if (Math.abs(r.minX + (x+.5)*NAV_CELL + 130)<.75) edges.add('west')
+    if (Math.abs(r.minZ + (z+.5)*NAV_CELL + 90)<.75) edges.add('north')
     if (x === g.cols - 1) edges.add('east')
     if (z === g.rows - 1) edges.add('south')
     for (const [i, j] of [
@@ -161,4 +165,21 @@ it('connects the complete Raffles walkable floor to spawn and reaches each stree
   expect(queue.length).toBe(floor)
   expect(edges.size).toBe(4)
   expect(Object.keys(d.spots)).toHaveLength(12)
+})
+
+// The Arcade, OFC and Sands detail is visual. Any change to these grids means a building edit moved walkable ground.
+// Raffles changed once on purpose: OFC's plaza canopy is overhead, which opened 9 cells of covered plaza at the walk edge.
+it.each([
+  ['raffles', 'abd305103eae91baa7d4835893e75dc70aaa64e119b6c19b29fd69414bbc8676'],
+  ['tanjongpagar', '7a2aecf0c1193345016d2f4502129d60eaf94fc2329c25ec0022f2fb279cf3f4'],
+] as const)('keeps the %s walking grid', async (id, hash) => {
+  const { createHash } = await import('node:crypto')
+  expect(createHash('sha256').update(buildWalkGrid(getDistrict(id)).cells).digest('hex')).toBe(hash)
+})
+
+it("walks from spawn into OFC's covered plaza at the Raffles walk edge", () => {
+  const d = getDistrict('raffles')
+  active.def = d
+  const end = findPath(d.spawn.x, d.spawn.z, 15.1, 78.4)?.at(-1)
+  expect(end && Math.hypot(end[0] - 15.1, end[1] - 78.4)).toBeLessThan(0.6)
 })

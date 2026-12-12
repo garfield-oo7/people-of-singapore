@@ -254,8 +254,8 @@ export function Thread({ c, onBack }: { c: Conn; onBack: () => void }) {
     setWorking(true)
     const name = first.toUpperCase()
     if (kind === 'unmatch') {
-      await useConnect.getState().remove(c.id)
-      useGame.getState().showToast(`UNMATCHED · THE CHAT WITH ${name} IS GONE`, 'info')
+      const ok = await useConnect.getState().remove(c.id)
+      useGame.getState().showToast(ok ? `UNMATCHED · THE CHAT WITH ${name} IS GONE` : 'COULDN’T UNMATCH · TRY AGAIN', ok ? 'info' : 'bad')
     } else if (kind === 'block') {
       const ok = await blockMember(c.other.id)
       useGame

@@ -342,6 +342,11 @@ async function phone(browser, d) {
   await shot('02b-pinched')
   await page.locator('.map-tool[aria-label="The whole district"]').tap(NOW)
   await page.waitForTimeout(1500)
+  if (d === 'marinabay') {
+    const museum = page.getByRole('button', { name: 'ArtScience Museum', exact: true })
+    await museum.locator('span').tap({ timeout: TIMEOUT })
+    await page.waitForFunction(() => document.querySelector('.map-sel-name')?.textContent === 'ArtScience Museum')
+  }
   await page.locator('.map-place--portal').tap(NOW)
   await page.waitForSelector('.map-sel .map-go', { timeout: TIMEOUT })
   await page.waitForTimeout(ANIM_MS)

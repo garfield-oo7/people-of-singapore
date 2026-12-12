@@ -12,7 +12,7 @@ const RAFFLES: Row[] = [
   ['Raffles Place MRT Exit B', 'transit', 3.8, -34, 9],
   ['Raffles Place Park', 'park', -2, 8, 8],
   ['Singapore Land Tower', 'office', 57, -48, 7],
-  ['Chevron House', 'office', 44, 11, 6],
+  ['BNI Tower', 'office', 28.2, -1.35, 6],
   ['UOB Plaza', 'office', -70, -120, 6],
   ['Change Alley', 'landmark', 20, -11, 5],
   ['Raffles Place MRT Exit C', 'transit', 17.6, 62.2, 5],

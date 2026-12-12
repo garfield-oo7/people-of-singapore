@@ -12,6 +12,7 @@ export const MAP = {
   GRASS_OFF: '#2A4231',
   /** the walkable window: paving and road you can walk on */
   WALK: '#EFE3C8',
+  SAND: '#D8B77A',
   WALK_ROAD: '#DDCFB0',
   GRASS: C.LEAF_MID,
   WATER: '#3D6F98',

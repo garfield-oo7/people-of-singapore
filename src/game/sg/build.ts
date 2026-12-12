@@ -19,11 +19,11 @@ export class Geo {
   }
 
   /** A triangle facing `want` (flipped if its winding faces away). */
-  tri(a: V3, b: V3, c: V3, want: V3, ua: [number, number] = [0, 0], ub: [number, number] = [0, 0], uc: [number, number] = [0, 0]) {
+  tri(a: V3, b: V3, c: V3, want?: V3, ua: [number, number] = [0, 0], ub: [number, number] = [0, 0], uc: [number, number] = [0, 0]) {
     const e1 = [b[0] - a[0], b[1] - a[1], b[2] - a[2]]
     const e2 = [c[0] - a[0], c[1] - a[1], c[2] - a[2]]
     const n: V3 = [e1[1] * e2[2] - e1[2] * e2[1], e1[2] * e2[0] - e1[0] * e2[2], e1[0] * e2[1] - e1[1] * e2[0]]
-    const flip = n[0] * want[0] + n[1] * want[1] + n[2] * want[2] < 0
+    const flip = want && n[0] * want[0] + n[1] * want[1] + n[2] * want[2] < 0
     const l = Math.hypot(...n) || 1
     const nn: V3 = flip ? [-n[0] / l, -n[1] / l, -n[2] / l] : [n[0] / l, n[1] / l, n[2] / l]
     const verts: [V3, [number, number]][] = flip ? [[a, ua], [c, uc], [b, ub]] : [[a, ua], [b, ub], [c, uc]]
@@ -35,8 +35,8 @@ export class Geo {
     }
   }
 
-  /** A quad a-b-c-d (in order around its edge) facing `want`. */
-  quad(a: V3, b: V3, c: V3, d: V3, want: V3, uv?: [number, number][]) {
+  /** A quad a-b-c-d in winding order. Supplying `want` orients its triangles toward that vector. */
+  quad(a: V3, b: V3, c: V3, d: V3, want?: V3, uv?: [number, number][]) {
     const u = uv ?? [[0, 0], [1, 0], [1, 1], [0, 1]]
     this.tri(a, b, c, want, u[0], u[1], u[2])
     this.tri(a, c, d, want, u[0], u[2], u[3])

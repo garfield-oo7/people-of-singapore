@@ -15,6 +15,8 @@
 // Migrations present at the base must be unchanged. Supabase tracks a migration by its 14-digit version, so no two
 // files may share one, and every new version must be later than the newest version at the base.
 //
+// Hosted target: production and rehearsal both run PostgreSQL 17.12 (checked 2026-11-25, before the launch push).
+//
 // Usage: node scripts/check-migrations.mjs [--base <ref>] [--schema]
 
 import { PGlite } from '@electric-sql/pglite';

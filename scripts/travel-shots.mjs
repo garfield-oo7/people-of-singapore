@@ -9,7 +9,7 @@
 //
 //   node scripts/travel-shots.mjs <dev-base-url> <out-dir> [--chrome PATH]
 //
-// Shoots Raffles Place's hand-placed MRT Exit B and Chevron House (an OSM place inside a tower) at fly,
+// Shoots Raffles Place's hand-placed MRT Exit B and BNI Tower (a tower with a mapped lobby) at fly,
 // hold and found, a person (hold, found), a phone-width hold with the long Exit B name, and checks that
 // a seated player picking a place stands up and walks (sitting, parity/sit).
 import { existsSync, mkdirSync, readdirSync } from 'node:fs'
@@ -103,7 +103,7 @@ try {
   const page = await open(browser, { viewport: { width: 1280, height: 800 }, deviceScaleFactor: 1 })
   const teleport = (x, z, yaw) => page.evaluate(([x, z, yaw]) => window.__dob.teleport(x, z, yaw), [x, z, yaw])
   const exitB = (await place(page, 'hand:raffles-mrt-b')) ?? fail('no hand:raffles-mrt-b')
-  const tower = (await place(page, 'osm:w106193388')) ?? fail('no Chevron House')
+  const tower = (await place(page, 'osm:w106193388')) ?? fail('no BNI Tower')
 
   await teleport(-2, -12, 0)
   await page.waitForTimeout(2000)

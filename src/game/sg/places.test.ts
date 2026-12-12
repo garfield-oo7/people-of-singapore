@@ -9,6 +9,8 @@ import { inWalk } from '../../../shared/net/config'
 import { getDistrict } from '../districts/active'
 import '../districts'
 import { approach } from '../nav'
+import { geomOf } from '../map/data'
+import { allBox, clampView, fitView, layoutPins, limitsFor, pinsOf, regionBox, toScreen } from '../map/model'
 import type { OsmDistrict } from './osm'
 import { classify, placesOf } from './places'
 import { pavilions } from './raffles/layout'
@@ -25,6 +27,27 @@ const OSM_PLACES = { marinabay: MB_PLACES, raffles: RAFFLES_PLACES, tanjongpagar
 // names in the district's mapped extent, plus the places the district builds by hand.
 
 const PLACE_TAGS = new Set(['name', 'name:zh', 'amenity', 'shop', 'office', 'tourism', 'leisure', 'historic', 'railway', 'public_transport', 'highway', 'ref', 'building', 'building:levels', 'height', 'heritage', 'wikidata'])
+
+describe('whole district on portrait maps', () => {
+  it.each([
+    ['marinabay', 362, 698, 'ArtScience Museum'],
+    ['eastcoastpark', 332, 698, 'Siglap Park Connector'],
+    ['eastcoastpark', 292, 410, 'Siglap Park Connector'],
+  ] as const)('shows PORTAL and the landmark in %s at %i × %i', (district, w, h, landmark) => {
+    const { walk, portal, reach } = geomOf(district)
+    const pins = pinsOf(placesOf(district), portal, walk, () => false, reach)
+    const size = { w, h }
+    const limits = limitsFor(regionBox(walk, pins), size)
+    const view = clampView(fitView(allBox(walk, pins), size), limits)
+    const { x, z } = getDistrict(district).spawn
+    const [mx, my] = toScreen(view, size, x, z)
+    const layout = layoutPins(pins, view, size, limits, [
+      [w - 66, 8, w, 196], [w - 220, h - 28, w, h], [mx - 13, my - 13, mx + 13, my + 13],
+    ])
+    const names = layout.filter(item => item.side).map(item => item.pin.label)
+    expect(names).toEqual(expect.arrayContaining(['PORTAL', landmark]))
+  })
+})
 
 describe('classify', () => {
   const rank = (cls: string, name = 'X', notable = false) => classify(cls, name, notable).rank
@@ -134,6 +157,14 @@ describe.each(districts)('%s places', (id, osm) => {
       if (p.id.startsWith('hand:')) expect(Math.hypot(p.x - portal.x, p.z - portal.z), p.name).toBeGreaterThan(3)
     }
   })
+})
+
+it('offers a walk to the BNI Tower lobby under its existing map ID', () => {
+  const tower = placesOf('raffles').find(p => p.id === 'osm:w106193388')
+  expect(tower?.name).toBe('BNI Tower')
+  const stop = approach('raffles', tower!.x, tower!.z)
+  expect(stop).not.toBeNull()
+  expect(Math.hypot(stop![0] - 27.3, stop![1] + 3.15)).toBeLessThan(4)
 })
 
 describe('hand-placed places', () => {

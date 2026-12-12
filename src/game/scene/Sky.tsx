@@ -90,7 +90,8 @@ const CLOUDS: [number, number, number, number, number][] = [
 
 /** Big soft stylized cumulus, drifting slowly. */
 export function Clouds() {
-  const bay = useGame(s => s.district === "marinabay")
+  // Keep the cloud belt above the downtown towers, including the Pinnacle skybridges.
+  const urbanSkyline = useGame(s => s.district !== 'eastcoastpark')
   const group = useRef<THREE.Group>(null!)
   const seen = useRef(-1)
   const material = useMemo(() => new THREE.MeshBasicMaterial({ vertexColors: true, fog: false }), [])
@@ -119,7 +120,7 @@ export function Clouds() {
   return (
     <group ref={group}>
       {CLOUDS.map(([x, y, z, s], i) => (
-        <mesh key={i} geometry={geos[i]} material={material} position={bay ? [x * 2.8, y + 240, z * 2.8] : [x, y, z]} scale={[s, s * 0.8, s]} rotation={[0, Math.atan2(x, z), 0]} />
+        <mesh key={i} geometry={geos[i]} material={material} position={urbanSkyline ? [x * 2.8, y + 240, z * 2.8] : [x, y, z]} scale={[s, s * 0.8, s]} rotation={[0, Math.atan2(x, z), 0]} />
       ))}
     </group>
   )

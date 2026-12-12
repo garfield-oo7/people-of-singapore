@@ -1,9 +1,20 @@
 import { C } from '@/lib/palette'
 import { SG } from '../palette'
 
+export const TANJONG_PAGAR_90 = 172814594
+export const TANJONG_PAGAR_94 = 172814596
+// The blue-tiled cafe at 92 Tanjong Pagar Road, Google Street View, June 2024.
+export const CHAMPION_BOLO_BUN = 172814595
+
 // KartaView 1887779193 (21 July 2023), counted from the four-storey facade at 120.
 // Craig corner uses KartaView 1880927993 (20 July 2023).
 export const westFinishes = new Map<number, readonly [string, string]>([
+  // Contiguous frontages in both June 2024 panoramas, from Don-Don toward No. 96.
+  [TANJONG_PAGAR_90, [C.WALL_WHITE, SG.SIGN_HERBAL_GREEN]],
+  [CHAMPION_BOLO_BUN, [C.WALL_WHITE, SG.SIGN_HERBAL_GREEN]],
+  // Eatbook, 21 October 2025: cream paint and timber shutters at No. 94.
+  [TANJONG_PAGAR_94, [C.WALL_WHITE, C.WOOD]],
+  [172814597, [C.BMTC_BLUE, SG.OXBLOOD]], // Blue wall observed at 96. Keep its baseline shutter colour.
   [172814085, [C.WALL_BUTTER, C.BMTC_BLUE]],
   [172814090, [C.FLAME, SG.PERANAKAN_TEAL]],
   [172814091, [C.WALL_WHITE, C.CONCRETE_AGED]],
@@ -18,7 +29,7 @@ export const westFinishes = new Map<number, readonly [string, string]>([
 export const eastShutters = new Map<number, string>([
   [81, SG.OXBLOOD],
   [83, SG.SIGN_NAVY],
-  [85, C.WOOD],
+  [85, C.STEEL], // pale grey in the June 2024 view of Cang-Ai
   [87, C.WALL_POWDER],
   [89, SG.SIGN_NAVY],
   [91, C.GLASS],

@@ -8,7 +8,7 @@ import { Lighting } from './scene/Lighting'
 import { daylight } from './scene/time'
 import { Clouds, SkyDome } from './scene/Sky'
 import { Effects } from './scene/Effects'
-import { DistrictWorld, loadDistrictScene } from './world/DistrictWorld'
+import { DistrictWorld, loadedDistrictScene, loadDistrictScene } from './world/DistrictWorld'
 import { PortalController } from './world/PortalController'
 import { PortalPicker } from './hud/PortalPicker'
 import { Travel } from './hud/Travel'
@@ -43,17 +43,21 @@ import { GAME_GL } from './hud/BootCheck'
 
 export default function Game() {
   const [initialDpr] = useState(() => profile(useQuality.getState().level).dpr)
-  const [scene, setScene] = useState<'loading' | 'ready' | 'error'>('loading')
+  const district = useGame(s => s.district)
+  const [resolved, setResolved] = useState<{ district: typeof district; scene: Awaited<ReturnType<typeof loadDistrictScene>> }>()
+  const [failed, setFailed] = useState(false)
+  const loaded = loadedDistrictScene(district) ?? (resolved?.district === district ? resolved.scene : undefined)
   const [attempt, setAttempt] = useState(0)
   useEffect(startAvatarPreloads, [])
   useEffect(() => {
+    setFailed(false)
     let cancelled = false
-    void loadDistrictScene(useGame.getState().district).then(
-      () => { if (!cancelled) setScene('ready') },
-      () => { if (!cancelled) setScene('error') },
+    void loadDistrictScene(district).then(
+      scene => { if (!cancelled) setResolved({ district, scene }) },
+      () => { if (!cancelled) setFailed(true) },
     )
     return () => { cancelled = true }
-  }, [attempt])
+  }, [district, attempt, loadDistrictScene])
   return (
     <div
       className="game-root"
@@ -69,7 +73,7 @@ export default function Game() {
         }
       }}
     >
-      {scene === 'ready' && <Canvas
+      {loaded && <Canvas
         id="game-world"
         frameloop="never"
         shadows={{ type: THREE.PCFShadowMap }}
@@ -86,7 +90,7 @@ export default function Game() {
           <SkyDome />
           <Clouds />
           <Lighting />
-          <DistrictWorld />
+          <DistrictWorld scene={loaded} />
           <PortalController />
           <Player />
           <People />
@@ -118,7 +122,7 @@ export default function Game() {
       <Toast />
       <Session />
       <Net />
-      <Intro retryScene={scene === 'error' ? () => { setScene('loading'); setAttempt(n => n + 1) } : undefined} />
+      <Intro retryScene={!loaded && failed ? () => { setFailed(false); setAttempt(n => n + 1) } : undefined} />
     </div>
   )
 }

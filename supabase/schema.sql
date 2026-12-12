@@ -3049,3 +3049,28 @@ grant execute on function public.redeem_invite(text, jsonb) to authenticated;
 
 revoke execute on function public.approve_application(uuid, text) from public, anon;
 grant execute on function public.approve_application(uuid, text) to authenticated;
+
+-- ==== supabase/migrations/20261201143000_withdraw_declined_connection.sql
+-- Declined requests remain pending in the sender’s view. Let that sender clear the entry
+-- without advancing the cooldown start when the recipient already declined.
+create or replace function public.withdraw_connect(p_id uuid) returns jsonb
+language plpgsql security definer set search_path = public as $$
+begin
+  update connections
+     set status = 'withdrawn',
+         decided_at = case when status = 'pending' then now() else decided_at end
+   where id = p_id and from_id = auth.uid() and status in ('pending', 'declined');
+  return jsonb_build_object('ok', found);
+end $$;
+
+-- ==== supabase/migrations/20261201143500_confirm_empty_chat_unmatch.sql
+-- Report whether the match was removed. An empty chat has no message rows to delete.
+create or replace function public.remove_connect(p_id uuid) returns jsonb
+language plpgsql security definer set search_path = public as $$
+begin
+  update connections set status = 'removed', decided_at = now()
+   where id = p_id and auth.uid() in (from_id, to_id) and status = 'accepted';
+  if not found then return jsonb_build_object('ok', false); end if;
+  delete from messages where connection_id = p_id;
+  return jsonb_build_object('ok', true);
+end $$;

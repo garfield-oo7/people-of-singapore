@@ -1,4 +1,5 @@
 import { create } from 'zustand'
+import { directorySessionVersion } from './people/directory'
 import { supabase } from '@/lib/supabase'
 import { GATE_MOCK } from './access'
 
@@ -67,7 +68,9 @@ export const useInvites = create<Invites>((set, get) => ({
       return
     }
     if (!supabase) return set({ error: true })
+    const owner = directorySessionVersion()
     const { data, error } = await supabase.rpc('my_invites')
+    if (owner !== directorySessionVersion()) return
     if (error) return set({ error: true })
     const slots = (data as Slot[]) ?? []
     const prev = get()
@@ -88,8 +91,9 @@ export const useInvites = create<Invites>((set, get) => ({
       }))
     if (GATE_MOCK) return mark()
     if (!supabase) return
+    const owner = directorySessionVersion()
     const { data, error } = await supabase.rpc('create_invite_link', { p_code: code, p_note: '' })
-    if (!error && (data as { ok?: boolean } | null)?.ok) mark()
+    if (owner === directorySessionVersion() && !error && (data as { ok?: boolean } | null)?.ok) mark()
   },
 
   reset: () => set({ slots: [], loaded: false, error: false, news: null }),

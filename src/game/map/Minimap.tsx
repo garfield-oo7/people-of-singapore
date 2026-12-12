@@ -30,6 +30,26 @@ const MAX_BITMAP_PIXELS = 6_000_000
 type Bitmap = { c: HTMLCanvasElement; x0: number; z0: number; w: number; h: number; dpr: number }
 const bitmaps = new WeakMap<MapGeom, Bitmap>()
 
+type Shading = { width: number; height: number; dpr: number; cone: CanvasGradient; vignette: CanvasGradient }
+const shading = new WeakMap<CanvasRenderingContext2D, Shading>()
+
+function shadingOf(ctx: CanvasRenderingContext2D, dpr: number): Shading {
+  const { width, height } = ctx.canvas
+  const cached = shading.get(ctx)
+  if (cached?.width === width && cached.height === height && cached.dpr === dpr) return cached
+
+  ctx.setTransform(dpr, 0, 0, dpr, 0, 0)
+  const cone = ctx.createRadialGradient(CX, CY, 4, CX, CY, 74)
+  cone.addColorStop(0, MAP.CONE)
+  cone.addColorStop(1, MAP.CONE_END)
+  const vignette = ctx.createRadialGradient(SIZE / 2, SIZE / 2, SIZE * 0.32, SIZE / 2, SIZE / 2, SIZE * 0.74)
+  vignette.addColorStop(0, MAP.VIGNETTE_END)
+  vignette.addColorStop(1, MAP.VIGNETTE)
+  const gradients = { width, height, dpr, cone, vignette }
+  shading.set(ctx, gradients)
+  return gradients
+}
+
 /** The district at minimap scale, painted once per district and pixel ratio: each frame only turns and places it. */
 function bitmapOf(g: MapGeom, dpr: number): Bitmap {
   const hit = bitmaps.get(g)
@@ -41,8 +61,10 @@ function bitmapOf(g: MapGeom, dpr: number): Bitmap {
   const h = maxZ - minZ + 2 * MARGIN
   const k = Math.min(SCALE * dpr, Math.sqrt(MAX_BITMAP_PIXELS / (w * h)))
   const c = document.createElement('canvas')
-  c.width = Math.ceil(w * k)
-  c.height = Math.ceil(h * k)
+  // Round down when rounding up would pass the cap; the edge pixel lost is inside MARGIN.
+  const size = Math.ceil(w * k) * Math.ceil(h * k) > MAX_BITMAP_PIXELS ? Math.floor : Math.ceil
+  c.width = size(w * k)
+  c.height = size(h * k)
   const ctx = c.getContext('2d')!
   ctx.fillStyle = MAP.VOID
   ctx.fillRect(0, 0, c.width, c.height)
@@ -64,6 +86,7 @@ export function Minimap({ hidden }: { hidden: boolean }) {
     if (!c || off) return
     const dpr = sizeCanvas(c, SIZE, SIZE)
     const ctx = c.getContext('2d')!
+    const { cone, vignette } = shadingOf(ctx, dpr)
     const g = geomOf(district)
     const bmp = bitmapOf(g, dpr)
     const reduced = window.matchMedia('(prefers-reduced-motion: reduce)').matches
@@ -114,19 +137,13 @@ export function Minimap({ hidden }: { hidden: boolean }) {
       ctx.restore()
 
       // what you're looking at
-      const cone = ctx.createRadialGradient(CX, CY, 4, CX, CY, 74)
-      cone.addColorStop(0, MAP.CONE)
-      cone.addColorStop(1, MAP.CONE_END)
       ctx.fillStyle = cone
       ctx.beginPath()
       ctx.moveTo(CX, CY)
       ctx.arc(CX, CY, 74, -Math.PI / 2 - 0.5, -Math.PI / 2 + 0.5)
       ctx.closePath()
       ctx.fill()
-      const vig = ctx.createRadialGradient(SIZE / 2, SIZE / 2, SIZE * 0.32, SIZE / 2, SIZE / 2, SIZE * 0.74)
-      vig.addColorStop(0, MAP.VIGNETTE_END)
-      vig.addColorStop(1, MAP.VIGNETTE)
-      ctx.fillStyle = vig
+      ctx.fillStyle = vignette
       ctx.fillRect(0, 0, SIZE, SIZE)
 
       // the trip's target: a pulsing dot, or an arrow on the edge pointing at it

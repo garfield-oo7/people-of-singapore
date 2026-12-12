@@ -1,6 +1,7 @@
 'use client'
 
 import { MB } from './palette'
+import { fullertonBank } from './mappedAreas'
 import * as T from 'three'
 import { useEffect, useMemo, useRef } from 'react'
 import { useFrame } from '@react-three/fiber'
@@ -10,11 +11,11 @@ import { Box, Cyl } from '../../world/kit'
 import { RainTree } from '../../world/Trees'
 import { StaticMerge } from '../../world/StaticMerge'
 import { NightLights, SignBoard, SignGlow } from '../kit'
-import { contours, islands } from '../field'
+import { contours, islands, type FieldWindow } from '../field'
 import { shoreField } from './shore'
 import { cap, Geo, pathEdges, walls } from '../build'
-import { benches, FOUNTAIN, kiosk, nearHalf, driveWalks, approachHeight, jubilee, jubileeHeight, jubileeHalfWidth, nearShore, stepSeats, plazaHeight, stepZone, STEP_H, STEP_N, STEP_W, parkSign, railSegments, trees, WATER, waterY } from './layout'
-import { Sculpture } from './sculpt'
+import { benches, FOUNTAIN, kiosk, nearHalf, driveWalks, approachHeight, jubilee, jubileeHeight, jubileeHalfWidth, NEAR_SHORE_REACH, nearShore, STEP_RADIUS, stepSeats, plazaHeight, stepZone, STEP_H, STEP_N, STEP_W, parkLamps, parkSign, planterRim, railSegments, trees, WATER, waterY } from './layout'
+import { Sculpture, type V } from './sculpt'
 import type { Pt } from '../osm'
 
 function paving() {
@@ -54,7 +55,62 @@ function bridgeLightFalloff() {
   return new T.CanvasTexture(canvas)
 }
 
-function groundGeometry() {
+// Distances start 15 m along the original quay, where the corrected straight rail begins.
+function fullertonWalk(a: Pt, b: Pt, pave: Geo, rails: Sculpture) {
+  const length = Math.hypot(b[0] - a[0], b[1] - a[1])
+  const dx = (b[0] - a[0]) / length, dz = (b[1] - a[1]) / length
+  const at = (along: number, waterward: number, height: number): V => [
+    a[0] + dx * along + dz * waterward, height, a[1] + dz * along - dx * waterward,
+  ]
+  const strip = (start: number, end: number, tint: string) => {
+    const points = [at(start, -0.8, 0.014), at(end, -0.8, 0.014), at(end, -4.5, 0.014), at(start, -4.5, 0.014)] as const
+    const uv: [number, number][] = [[0, start / 4], [0, end / 4], [3.7 / 4, end / 4], [3.7 / 4, start / 4]]
+    pave.color(tint).quad(...points, [0, 1, 0], uv)
+  }
+  for (let along = 61; along < 141; along += 8) {
+    strip(along, along + 1, MB.quayCharcoal)
+    strip(along + 1, along + 1.35, MB.quayRedStone)
+    strip(along + 1.35, along + 8, MB.quaySlab)
+  }
+
+  // Troughs hang outside the rail. Small gaps separate the troughs.
+  const trough = new T.BoxGeometry(1, 1, 1)
+  const spray = new T.IcosahedronGeometry(1)
+  const yaw = Math.atan2(dx, dz)
+  for (let bay = 0; bay < 17; bay++) {
+    const start = 101 + bay * 2.5
+    rails.add(trough, MB.quayTrough, at(start + 1.2, 0.29, 0.44), [0.38, 0.32, 2.36], [0, yaw, 0])
+    for (let clump = 0; clump < 7; clump++) {
+      const n = bay * 7 + clump
+      const along = start + 0.18 + clump * 0.33
+      const height = 0.73 + 0.075 * Math.sin(n * 2.8) + 0.08 * Math.sin(bay)
+      const offset = 0.3 + 0.055 * Math.cos(n * 1.7)
+      rails.add(spray, n % 3 ? MB.bougainvilleaLeaf : MB.bougainvilleaLeafLight, at(along, offset, height), [0.25, 0.23, 0.33], [0, yaw + n, 0])
+      for (let bud = 0; bud < 4; bud++) {
+        const phase = n + bud * 1.57
+        rails.add(spray, bud % 3 ? MB.bougainvilleaBract : MB.bougainvilleaBractLight,
+          at(along + 0.17 * Math.sin(phase), offset + 0.16 * Math.cos(phase), height + 0.12 + 0.06 * Math.cos(phase)),
+          [0.065, 0.075, 0.085], [0, phase, 0])
+      }
+    }
+  }
+  trough.dispose()
+  spray.dispose()
+}
+
+function fountainWindow(radius: number): FieldWindow {
+  const { x0, z0, cell, rows, cols } = nearShore
+  const [x, z] = FOUNTAIN
+  // Marching squares also samples the neighbouring node of each crossing cell.
+  return {
+    firstCol: Math.max(0, Math.floor((x - radius - x0) / cell) - 1),
+    lastCol: Math.min(cols - 1, Math.ceil((x + radius - x0) / cell) + 1),
+    firstRow: Math.max(0, Math.floor((z - radius - z0) / cell) - 1),
+    lastRow: Math.min(rows - 1, Math.ceil((z + radius - z0) / cell) + 1),
+  }
+}
+
+export function groundGeometry() {
   const pave = new Geo(),
     base = new Geo(),
     edge = new Geo(),
@@ -63,19 +119,28 @@ function groundGeometry() {
   base.color(MB.land)
   const farShore = shoreField(WATER, 1500, 5, { hole: nearHalf - 6, reach: 15 })
   for (const land of islands(contours(farShore, 1.5))) cap(base, land.outer, -0.12, true, undefined, land.holes)
-  const derive = (fn: (d: number, z: number) => number): typeof nearShore => {
-    const d = new Float32Array(nearShore.d.length)
-    const n = nearShore.cols
-    for (let j = 0; j < n; j++) for (let i = 0; i < n; i++) d[j * n + i] = fn(nearShore.d[j * n + i], stepZone(nearShore.x0 + i * nearShore.cell, nearShore.z0 + j * nearShore.cell))
-    return { ...nearShore, d }
+  const field = { ...nearShore, d: nearShore.d.slice() }
+  const derive = (window: FieldWindow, fn: (distance: number, zone: number) => number) => {
+    for (let row = window.firstRow; row <= window.lastRow; row++) {
+      const z = nearShore.z0 + row * nearShore.cell
+      for (let col = window.firstCol; col <= window.lastCol; col++) {
+        const x = nearShore.x0 + col * nearShore.cell
+        const index = row * nearShore.cols + col
+        field.d[index] = fn(nearShore.d[index], stepZone(x, z))
+      }
+    }
   }
   const top = STEP_N * STEP_W
-  const near = contours(derive((d, z) => Math.min(d, Math.max(d - top, -z))), 0.08)
+  // Beyond this window, -zone is at least the greatest possible shore distance.
+  derive(fountainWindow(STEP_RADIUS + NEAR_SHORE_REACH), (d, z) => Math.min(d, Math.max(d - top, -z)))
+  const near = contours(field, 0.08)
   for (const isl of islands(near)) cap(pave, isl.outer, 0, true, (p) => [p[0] / 1.6, p[1] / 1.6], isl.holes)
   const steps = edge
+  const window = fountainWindow(STEP_RADIUS)
   for (let k = 0; k < STEP_N; k++) {
     const y = 0 - (STEP_N - k) * STEP_H
-    const loops = contours(derive((d, z) => Math.min(d - k * STEP_W, z)), 0.08)
+    derive(window, (d, z) => Math.min(d - k * STEP_W, z))
+    const loops = contours(field, 0.08, window)
     steps.color(k % 2 ? MB.treadLight : MB.treadDark)
     for (const isl of islands(loops)) cap(steps, isl.outer, y, true, undefined, isl.holes)
     steps.color(MB.riser)
@@ -88,6 +153,10 @@ function groundGeometry() {
   const bridgeLenses = new Sculpture()
   const lightHousing = new T.BoxGeometry(0.16, 0.24, 0.19)
   const lightLens = new T.BoxGeometry(0.025, 0.09, 0.15)
+  const bridgeUpright = new T.BoxGeometry(0.20, 1.18, 0.035)
+  bridgeUpright.translate(0, 0.59, 0)
+  bridgeUpright.applyMatrix4(new T.Matrix4().makeShear(0, 0, 0.075, 0, 0, 0))
+  const bridgeCable = new T.CylinderGeometry(0.012, 0.012, 1, 3, 1, true)
   const bridgePosts = { 1: 0, '-1': 0 }
   function balustrade(a: Pt, b: Pt, start = 0, end = start, lightSide?: 1 | -1) {
     const dx = b[0] - a[0],
@@ -98,8 +167,13 @@ function groundGeometry() {
       const h = start + (end - start) * i / count
       const x = a[0] + (dx * i) / count,
         z = a[1] + (dz * i) / count
-      rails.rod([x, h, z], [x, h + 1.06, z], 0.086, MB.post, 0.073)
-      rails.rod([x, h + 0.02, z], [x, h + 0.095, z], 0.14, MB.postBase)
+      if (lightSide) {
+        const yaw = Math.atan2(lightSide * dx, lightSide * dz)
+        rails.add(bridgeUpright, MB.handrail, [x, h, z], undefined, [0, yaw, 0])
+      } else {
+        rails.rod([x, h, z], [x, h + 1.06, z], 0.086, MB.post, 0.073)
+        rails.rod([x, h + 0.02, z], [x, h + 0.095, z], 0.14, MB.postBase)
+      }
       const post = lightSide === undefined ? 0 : bridgePosts[lightSide]++
       // The first post sits on the landing seam, where the deck and quay heights diverge.
       if (lightSide && post > 0 && post % 2 === 0) {
@@ -114,6 +188,18 @@ function groundGeometry() {
         }
         bridgePools.quad(floor(0.06, -0.62), floor(1.3, -0.62), floor(1.3, 0.62), floor(0.06, 0.62), [0, 1, 0])
       }
+    }
+    if (lightSide) {
+      const midX = (a[0] + b[0]) / 2, midZ = (a[1] + b[1]) / 2
+      const rise = end - start
+      const rotation: [number, number, number] = [0, -Math.atan2(dz, dx), Math.atan2(rise, len) - Math.PI / 2]
+      const length = Math.hypot(len, rise)
+      for (let strand = 1; strand <= 10; strand++) {
+        if (strand === 8) continue // Handrail at this height, below the top two cables.
+        rails.add(bridgeCable, MB.crossrail, [midX, (start + end) / 2 + strand * 0.112, midZ], [1, length, 1], rotation)
+      }
+      rails.rod([a[0], start + 0.896, a[1]], [b[0], end + 0.896, b[1]], 0.033, MB.handrail)
+      return
     }
     for (const [y, r, color] of [
       [1.08, 0.075, MB.handrail],
@@ -133,6 +219,7 @@ function groundGeometry() {
   const railRuns: Pt[][] = []
   for (const [a, b] of railSegments) {
     balustrade(a, b, plazaHeight(...a), plazaHeight(...b))
+    if (a === fullertonBank[0] && b === fullertonBank[1]) fullertonWalk(a, b, pave, rails)
     const last = railRuns.at(-1)
     const end = last?.at(-1)
     if (end && end[0] === a[0] && end[1] === a[1]) last?.push(b)
@@ -161,6 +248,8 @@ function groundGeometry() {
     }
   }
   deck(jubilee, jubileeHalfWidth, jubileeHeight, 0.48, true)
+  bridgeUpright.dispose()
+  bridgeCable.dispose()
   lightHousing.dispose()
   lightLens.dispose()
   for (const path of driveWalks) deck(path, 2.15, (z) => approachHeight(z) + 0.025, 0.16)
@@ -193,7 +282,7 @@ function groundGeometry() {
     paveStripe(arc, r === 5.2 ? 0.16 : 0.08, 0.008)
   }
   return {
-    base: base.build(), pave: pave.build(false), edge: edge.build(), inlay: inlay.build(),
+    base: base.build(), pave: pave.build(), edge: edge.build(), inlay: inlay.build(),
     rails: rails.finish(), bridgeLenses: bridgeLenses.finish(), bridgePools: bridgePools.build(false),
   }
 }
@@ -250,9 +339,9 @@ export function Promenade() {
   const falloff = useMemo(bridgeLightFalloff, [])
   useEffect(() => () => {
     falloff.dispose()
-    g.bridgeLenses.dispose()
-    g.bridgePools.dispose()
-  }, [falloff, g])
+    for (const geometry of Object.values(g)) geometry.dispose()
+    tex.dispose()
+  }, [falloff, g, tex])
   useFrame(() => {
     if (bridgeLamps.current) bridgeLamps.current.emissiveIntensity = lights.value * 4
     if (bridgePools.current) bridgePools.current.opacity = lights.value * 0.55
@@ -263,7 +352,7 @@ export function Promenade() {
         <meshStandardMaterial vertexColors />
       </mesh>
       <mesh geometry={g.pave} receiveShadow>
-        <meshStandardMaterial map={tex} roughness={0.87} />
+        <meshStandardMaterial map={tex} vertexColors roughness={0.87} />
       </mesh>
       <mesh geometry={g.edge} receiveShadow>
         <meshStandardMaterial vertexColors />
@@ -288,19 +377,12 @@ export function Promenade() {
         ))}
         {trees.map(([x, z], i) => (
           <group key={i}>
-            <Cyl rt={1.85} rb={1.71} h={0.43} p={[x, 0.22, z]} c={C.CONCRETE_WARM} />
+            <Cyl rt={planterRim.radius} rb={1.71} h={planterRim.height} seg={planterRim.segments} p={[x, 0.22, z]} c={C.CONCRETE_WARM} />
             <Cyl rt={1.62} h={0.085} p={[x, 0.44, z]} c={MB.planter} />
             <RainTree p={[x, 0.4, z]} seed={361 + i} detail={3} s={0.92 + (i % 2) * 0.17} />
           </group>
         ))}
-        {[
-          [-16, -12],
-          [5, -14],
-          [27, -23],
-          [15, 21],
-          [-5, 38],
-          [-29, 23],
-        ].map(([x, z]) => (
+        {parkLamps.map(([x, z]) => (
           <group key={x} position={[x, 0, z]}>
             <Cyl rt={0.14} rb={0.22} h={0.5} p={[0, 0.25, 0]} c={MB.lampBase} />
             <Cyl rt={0.074} rb={0.12} h={3.65} p={[0, 2.1, 0]} c={MB.lampShaft} />

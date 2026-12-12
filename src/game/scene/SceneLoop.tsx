@@ -1,8 +1,8 @@
 'use client'
 
 import { useLayoutEffect, useRef } from 'react'
-import { Quaternion, Vector3 } from 'three'
-import { useThree } from '@react-three/fiber'
+import { Quaternion, Scene, Vector3 } from 'three'
+import { useFrame, useThree } from '@react-three/fiber'
 import { frameBudget } from '../hud/FrameGraph'
 import { flag, profile, qualityPinned, useQuality } from '../device'
 import { hasHeldInput, listenForInput } from '../player/input'
@@ -18,8 +18,21 @@ export function SceneLoop() {
   const flips = useRef(0)
   const epoch = useRef(performance.now())
 
+  // Lighting's frame callback has now run. Set the city's light counts before the
+  // first shadow pass asks Three for its depth programs.
+  const primed = useRef(false)
+  useFrame(({ gl, scene, camera }) => {
+    if (primed.current) return
+    gl.compile(new Scene(), camera, scene)
+    primed.current = true
+  })
+
   useLayoutEffect(() => {
     const { camera, advance, clock, setDpr } = get()
+    const canvas = get().gl.domElement
+    const invalidateLights = () => { primed.current = false }
+    invalidateLights()
+    canvas.addEventListener('webglcontextrestored', invalidateLights)
     const clockStart = epoch.current
     const sampleQuality = createQualitySampler()
     const pos = new Vector3()
@@ -28,18 +41,20 @@ export function SceneLoop() {
     const start = performance.now()
     let lastActive = start
     let nextIdleFrame = start
-    let lastFrame = start
+    let resetClock = true
     let size = get().size
     let level = useQuality.getState().level
     let dpr = profile(level).dpr
     let raf = 0
     const wake = () => { lastActive = performance.now() }
     const unlisten = listenForInput(wake)
+    const visibilityChanged = () => { resetClock = true }
+    document.addEventListener('visibilitychange', visibilityChanged)
 
     function frame(now: number) {
       raf = requestAnimationFrame(frame)
       const game = useGame.getState()
-      if (game.district !== district) return
+      if (game.district !== district || document.hidden) return
       const playing = game.phase === 'play' && !game.travel
       if (game.phase === 'intro' || game.travel || hasHeldInput() || game.trackStage === 'fly' || game.trackStage === 'hold' || game.trackStage === 'walk') lastActive = now
       const idle = now - lastActive >= SETTLE_MS && flag('budget') !== 'off'
@@ -52,16 +67,21 @@ export function SceneLoop() {
       const state = get()
       const nextLevel = useQuality.getState().level
       if (size !== state.size || level !== nextLevel) {
+        if (level !== nextLevel) invalidateLights()
         size = state.size
         level = nextLevel
         dpr = profile(level).dpr
       }
       // A DPR change clears the canvas. Resize only when this callback will draw into it.
       if (state.viewport.dpr !== dpr) setDpr(dpr)
-      // R3F's manual clock takes seconds. Bring its clock up to date after a hidden tab or a compile.
-      if (now - lastFrame > 100 || lastFrame === start) clock.elapsedTime = (now - clockStart - 16) / 1000
-      lastFrame = now
-      advance((now - clockStart) / 1000, false)
+      // R3F's manual clock takes seconds. Skip time spent in another tab;
+      // visible frames retain their elapsed time up to each simulation's own step limit.
+      const timestamp = (now - clockStart) / 1000
+      if (resetClock) {
+        clock.elapsedTime = timestamp - 0.016
+        resetClock = false
+      }
+      advance(timestamp, false)
       if (watch && !useQuality.getState().locked) {
         const sample = sampleQuality(now)
         if (sample) {
@@ -95,6 +115,8 @@ export function SceneLoop() {
     return () => {
       frameBudget.fps = 1000
       cancelAnimationFrame(raf)
+      canvas.removeEventListener('webglcontextrestored', invalidateLights)
+      document.removeEventListener('visibilitychange', visibilityChanged)
       unlisten()
     }
   }, [district, get])

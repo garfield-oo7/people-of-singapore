@@ -97,6 +97,23 @@ async function until(page, fn, n = 30) {
   }
   return fn(page)
 }
+// The game advances a capped simulation delta per frame. Under load, STAND UP
+// appears while the avatar is still easing onto the seat.
+function waitOnSeat(page) {
+  return page.waitForFunction(() => {
+    const [x, , z] = window.__dob.pos()
+    return window.__sit.places().some((p) => Math.hypot(p.x - x, p.z - z) < 0.05)
+  }, null, { timeout: 120_000, polling: 200 })
+}
+
+function waitInFront(page, seat) {
+  return page.waitForFunction(({ x, z, yaw }) => {
+    const [px, , pz] = window.__dob.pos()
+    return document.querySelector('.prompt')?.textContent?.trim().endsWith('SIT')
+      && (px - x) * Math.sin(yaw) + (pz - z) * Math.cos(yaw) > 0.6
+  }, seat, { timeout: 120_000, polling: 200 })
+}
+
 /** Hold a key down for n drawn frames. */
 async function hold(page, key, n) {
   await page.keyboard.down(key)
@@ -139,7 +156,7 @@ try {
 
   await page.keyboard.press('KeyE')
   await until(page, async (p) => (await prompt(p))?.endsWith('STAND UP'))
-  await frames(page, 14)
+  await waitOnSeat(page)
   const [sx, sy, sz] = await pos(page)
   // the nearest place to where you stood: this one or its neighbour on the same wall
   const onSeat = await page.evaluate(([x, z]) => window.__sit.places().some((p) => Math.hypot(p.x - x, p.z - z) < 0.05), [sx, sz])
@@ -151,16 +168,16 @@ try {
   await page.screenshot({ path: join(out, '3-raffles-seated.png') })
 
   await hold(page, 'KeyW', 1)
-  await frames(page, 12)
+  await waitInFront(page, seat)
   const [ux, , uz] = await pos(page)
   check('a move key stands you up, in front of the seat', ahead(seat, ux, uz) > 0.6, `${ahead(seat, ux, uz).toFixed(2)} m in front`)
   await page.screenshot({ path: join(out, '4-raffles-stood.png') })
 
   await page.keyboard.press('KeyE')
-  await until(page, async (p) => (await prompt(p))?.endsWith('STAND UP'))
-  await frames(page, 12)
+  await page.waitForFunction(() => document.querySelector('.prompt')?.textContent?.trim().endsWith('STAND UP'))
+  await waitOnSeat(page)
   await page.keyboard.press('KeyE')
-  await frames(page, 12)
+  await waitInFront(page, seat)
   const [ex, , ez] = await pos(page)
   check('E stands you up too', ahead(seat, ex, ez) > 0.6, `${ahead(seat, ex, ez).toFixed(2)} m in front`)
 
@@ -182,7 +199,7 @@ try {
     await until(page, async (p) => (await prompt(p))?.endsWith('SIT'))
     await page.keyboard.press('KeyE')
     await until(page, async (p) => (await prompt(p))?.endsWith('STAND UP'))
-    await frames(page, 14)
+    await waitOnSeat(page)
     const [kx, , kz] = await pos(page)
     check('E sits you on the stool', Math.hypot(kx - stool.x, kz - stool.z) < 0.05, `at (${kx}, ${kz})`)
     await view(page, stool.yaw + 0.9, 0.25)
@@ -208,12 +225,12 @@ try {
   )
   await phone.tap('.prompt')
   await until(phone, async (p) => (await prompt(p))?.endsWith('STAND UP'))
-  await frames(phone, 14)
+  await waitOnSeat(phone)
   const [tx, , tz] = await pos(phone)
   check('tapping SIT sits you on the seat', Math.abs(ahead(seat, tx, tz)) < 0.05, `${ahead(seat, tx, tz).toFixed(2)} m in front`)
   await phone.screenshot({ path: join(out, '7-phone-seated.png') })
   await phone.tap('.prompt')
-  await frames(phone, 12)
+  await waitInFront(phone, seat)
   const [qx, , qz] = await pos(phone)
   check('tapping STAND UP stands you up', ahead(seat, qx, qz) > 0.6, `${ahead(seat, qx, qz).toFixed(2)} m in front`)
 } finally {

@@ -16,16 +16,20 @@ export async function POST(req: Request) {
   if (error) return json({ ok: false, state: 'error' }, 500)
   const r = data as ConnectResult
 
-  const { data: auth } = await sb.auth.getUser(token)
-  const me = auth.user?.id
-  const origin = siteOrigin(req)
-  if (me && r.ok && r.other && r.intent) {
+  if (r.ok && r.other && r.intent) {
     const { other, intent, state } = r
-    after(() =>
-      (state === 'sent' ? emailRequest(me, other, intent, r.note ?? null, origin) : emailMatch(me, other, intent, origin)).catch((e) =>
-        console.error('[connect] email', e),
-      ),
-    )
+    const origin = siteOrigin(req)
+    after(async () => {
+      try {
+        const { data: auth, error } = await sb.auth.getUser(token)
+        if (error) throw error
+        const me = auth.user?.id
+        if (!me) return
+        await (state === 'sent' ? emailRequest(me, other, intent, r.note ?? null, origin) : emailMatch(me, other, intent, origin))
+      } catch (error) {
+        console.error('[connect] email', error)
+      }
+    })
   }
   return json(r)
 }

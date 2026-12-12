@@ -10,7 +10,7 @@ import {
   withGender,
   type Gender,
 } from "../characters/roster";
-import { useDirectory } from "../people/directory";
+import { directorySessionVersion, useDirectory } from "../people/directory";
 import { CITY_MARK, DISTRICTS, defaultDistrict, districtOfLocation, placeKind, placeLabel, placeName, type PlaceKind } from "../districts/registry";
 import {
   ANSWER_MAX,
@@ -782,14 +782,19 @@ export function Create() {
   // a member is done — back to the street, no profile steps; an applicant sees where their application stands
   const userId = useDirectory((s) => s.userId);
   const loaded = useDirectory((s) => s.loaded);
+  const directoryError = useDirectory((s) => s.error);
   useEffect(() => {
-    if (phase !== "create" || !userId || !loaded || useAccess.getState().stage !== "signin") return;
+    if (phase !== "create" || !userId || !loaded || directoryError || useAccess.getState().stage !== "signin") return;
+    let active = true;
+    const owner = directorySessionVersion();
     void useAccess.getState().loadApplication().then(() => {
+      if (!active || owner !== directorySessionVersion() || useGame.getState().phase !== "create" || useAccess.getState().stage !== "signin") return;
       if (isMember(useDirectory.getState().me, useAccess.getState().status)) return exit();
       useAccess.getState().open(false);
     });
+    return () => { active = false; };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [phase, userId, loaded]);
+  }, [phase, userId, loaded, directoryError]);
 
   useEffect(() => {
     if (phase !== "create") return;

@@ -2,7 +2,6 @@
 
 import { Bloom, EffectComposer, SMAA, ToneMapping, Vignette } from '@react-three/postprocessing'
 import { ToneMappingMode } from 'postprocessing'
-import { C } from '@/lib/palette'
 import { useEffect, useMemo, useState } from 'react'
 import { flag, isTouch, profile, showQualityDebug, useDebugToggles, useQuality } from '../device'
 import { Grade } from './grade'
@@ -48,7 +47,7 @@ export function Effects() {
   return (
     <EffectComposer multisampling={0} enableNormalPass={false}>
       {/* AO grounds the whole look; only the lowest adaptive step drops it */}
-      {ao && DesktopAO ? <DesktopAO aoRadius={2.2} intensity={2.4} distanceFalloff={1.2} color={C.SHADOW_TINT} quality={ao} halfRes /> : <></>}
+      {ao && DesktopAO ? <DesktopAO quality={ao} /> : <></>}
       {post === 'nobloom' || (dbg && !t.bloom) ? <></> : <Bloom luminanceThreshold={2.6} luminanceSmoothing={0.2} intensity={0.45} mipmapBlur />}
       <ToneMapping mode={ToneMappingMode.ACES_FILMIC} />
       <primitive object={grade} />

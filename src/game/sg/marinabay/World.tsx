@@ -2,7 +2,7 @@
 
 import { MB } from './palette'
 import * as T from 'three'
-import { Suspense, useLayoutEffect, useMemo, useRef } from 'react'
+import { Suspense, useEffect, useLayoutEffect, useMemo, useRef } from 'react'
 import { useFrame, useThree } from '@react-three/fiber'
 import { lights } from '../../materials'
 import { Portal } from '../../world/Portal'
@@ -26,6 +26,11 @@ export function MarinaBayWorld() {
   const petals = useRef<T.MeshStandardMaterial>(null!)
   const deck = useRef<T.MeshStandardMaterial>(null!)
   const [map, mask] = useMemo(() => [facade(false), facade(true)], [])
+  useEffect(() => () => {
+    for (const geometry of Object.values(g)) geometry.dispose()
+    map.dispose()
+    mask.dispose()
+  }, [g, map, mask])
   const scene = useThree((s) => s.scene)
   useLayoutEffect(() => {
     const fog = scene.fog

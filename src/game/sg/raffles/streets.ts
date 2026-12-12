@@ -1,9 +1,9 @@
 import type { OsmBuilding, Pt } from '../osm'
 import { R } from './palette'
 import { RAFFLES_OSM } from './osm.generated'
-import { WALK_RECT } from '../../../../shared/net/config'
+import { rafflesCore } from '../../../../shared/net/boatQuay'
 
-const rect = WALK_RECT.raffles
+const rect = rafflesCore
 export const nearWindow = (x: number, z: number, pad = 0) =>
   x >= rect.minX - pad && x <= rect.maxX + pad && z >= rect.minZ - pad && z <= rect.maxZ + pad
 
@@ -11,7 +11,7 @@ export const nearWindow = (x: number, z: number, pad = 0) =>
 // Battery & Chulia: 1880689961 and 1877791497. Material families are observed;
 // individual mullion spacing and doorway locations are approximate.
 const stoneLobbies = new Set([939684168, 743564832, 47345002, 739513983, 106193385])
-const retailPodiums = new Set([171999297, 171999314, 1566589604, 1566589605, 1566589607])
+const retailPodiums = new Set([171999297, 171999314, 1566589604, 1566589605])
 const marketTowers = new Set([171999341, 182819162, 407705505, 407705559, 852006883])
 export function frontage(b: OsmBuilding) {
   if (b.minHeight > 0 || !b.poly.some(([x, z]) => nearWindow(x, z, 28))) return

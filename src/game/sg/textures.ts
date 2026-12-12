@@ -177,10 +177,11 @@ export type SgSign = {
   /** the same line in another script (Korean, Tamil), in place of the Chinese */
   native?: string
   sub?: string
+  aspect?: number
   bg: string
   fg: string
   /** 'board' painted shop fascia · 'plate' street-name plate · 'light' lightbox */
-  style?: 'board' | 'plate' | 'light'
+  style?: 'board' | 'plate' | 'light' | 'decal' | 'serif' | 'fascia'
 }
 
 const COLS = 8
@@ -218,19 +219,25 @@ function drawSign(g: CanvasRenderingContext2D, s: SgSign, x: number, y: number) 
   const body = `${fontVar('--font-body')}, ${script}`
   g.save()
   g.translate(x, y)
-  g.fillStyle = s.bg
-  g.fillRect(0, 0, CW, CH)
-  const grad = g.createLinearGradient(0, 0, 0, CH)
-  grad.addColorStop(0, 'rgba(255,255,255,0.12)')
-  grad.addColorStop(1, 'rgba(0,0,0,0.14)')
-  g.fillStyle = grad
-  g.fillRect(0, 0, CW, CH)
-  if (s.style !== 'light') {
-    g.strokeStyle = s.fg
-    g.globalAlpha = 0.8
-    g.lineWidth = 5
-    g.strokeRect(9, 9, CW - 18, CH - 18)
-    g.globalAlpha = 1
+  const flat = s.style === 'serif' || s.style === 'fascia'
+  if (flat) {
+    g.fillStyle = s.bg
+    g.fillRect(0, 0, CW, CH)
+  } else if (s.style !== 'decal') {
+    g.fillStyle = s.bg
+    g.fillRect(0, 0, CW, CH)
+    const grad = g.createLinearGradient(0, 0, 0, CH)
+    grad.addColorStop(0, 'rgba(255,255,255,0.12)')
+    grad.addColorStop(1, 'rgba(0,0,0,0.14)')
+    g.fillStyle = grad
+    g.fillRect(0, 0, CW, CH)
+    if (s.style !== 'light') {
+      g.strokeStyle = s.fg
+      g.globalAlpha = 0.8
+      g.lineWidth = 5
+      g.strokeRect(9, 9, CW - 18, CH - 18)
+      g.globalAlpha = 1
+    }
   }
   g.textAlign = 'center'
   g.textBaseline = 'middle'
@@ -238,14 +245,15 @@ function drawSign(g: CanvasRenderingContext2D, s: SgSign, x: number, y: number) 
   const second = s.zh ?? s.native
   if (second) lines.push({ text: second, font: (n) => `700 ${n}px ${script}`, size: s.style === 'plate' ? 0.3 : 0.4 })
   lines.push({
-    text: s.en,
-    font: (n) => (s.style === 'plate' ? `600 ${n}px ${body}` : `italic 800 ${n}px ${display}`),
-    size: second || s.sub ? 0.32 : 0.52,
+    text: flat ? s.en.toUpperCase() : s.en,
+    font: (n) => s.style === 'serif' ? `400 ${n}px Georgia, serif` : (s.style === 'plate' || s.style === 'fascia' ? `600 ${n}px ${body}` : `italic 800 ${n}px ${display}`),
+    size: flat ? (second || s.sub ? 0.56 : 0.78) : (second || s.sub ? 0.32 : 0.52),
   })
   // Wrap a long tenant name at the word boundary nearest its centre before fitting the type.
   const name = lines[lines.length - 1]
   g.font = name.font(name.size * CH)
-  if (!s.sub && g.measureText(name.text).width > CW * 1.55) {
+  const textWidth = s.aspect ? CH * s.aspect : CW
+  if (!s.sub && g.measureText(name.text).width > textWidth * 1.55) {
     const breaks = Array.from(name.text.matchAll(/\s+/g))
     const split = breaks.sort((a, b) => Math.abs(a.index - name.text.length / 2) - Math.abs(b.index - name.text.length / 2))[0]
     if (split) {
@@ -257,13 +265,18 @@ function drawSign(g: CanvasRenderingContext2D, s: SgSign, x: number, y: number) 
   if (s.sub) lines.push({ text: s.sub, font: (n) => `600 ${n}px ${body}`, size: 0.15 })
   const gap = 0.04
   const total = lines.reduce((a, l) => a + l.size, 0) + gap * (lines.length - 1)
+  if (s.aspect) {
+    const scaleX = (CW / CH) / s.aspect
+    g.translate(CW * (1 - scaleX) / 2, 0)
+    g.scale(scaleX, 1)
+  }
   let cy = ((1 - total) / 2) * CH
   for (const l of lines) {
     let size = l.size * CH
     g.font = l.font(size)
     const w = g.measureText(l.text).width
-    if (w > CW * 0.88) {
-      size *= (CW * 0.88) / w
+    if (w > textWidth * 0.88) {
+      size *= (textWidth * 0.88) / w
       g.font = l.font(size)
     }
     const mid = cy + (l.size * CH) / 2

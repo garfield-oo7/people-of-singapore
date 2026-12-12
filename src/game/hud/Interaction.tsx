@@ -1,18 +1,17 @@
 'use client'
 
-import { useEffect, useState } from 'react'
+import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { getCharacter } from '../characters/roster'
 import type { Profile } from '../people/profiles'
-import { getPeople } from '../people/directory'
+import { usePeople } from '../people/directory'
 import { useGame } from '../store'
 import { activeStatus } from '../status'
 import { isTyping } from '../player/input'
 import { ConnectBlock, ConnectFlow } from './Connections'
+import { Toast } from './YouCard'
 import { useNet } from '../net/useNet'
 import { districtInfo, placeLabel, type DistrictId } from '../districts/registry'
 import { pressSit, useSit } from '../sit/me'
-
-const byId = (id: string | null) => (id ? getPeople().find((p) => p.id === id) : undefined)
 
 /**
  * Approach prompt: just the action. Who they are (name, role, open to work, status) is
@@ -20,7 +19,7 @@ const byId = (id: string | null) => (id ? getPeople().find((p) => p.id === id) :
  */
 function Prompt({ p, onOpen }: { p: Profile; onOpen: () => void }) {
   return (
-    <button className="prompt prompt--person slant" key={p.id} onClick={onOpen} aria-label={`View ${p.name}'s profile`}>
+    <button className="prompt prompt--person prompt--profile slant" key={p.id} onClick={onOpen} aria-label={`View ${p.name}'s profile`}>
       <span className="unslant prompt-body">
         <span className="prompt-action">
           <span className="keycap">E</span> VIEW PROFILE
@@ -116,20 +115,31 @@ function Panel({ p, onClose }: { p: Profile; onClose: () => void }) {
   const style = getCharacter(p.character)
   // CONNECT takes over the whole panel as a stepper; the profile comes back after
   const [connecting, setConnecting] = useState(false)
-  if (connecting)
-    return (
-      <aside className="pp" style={{ ['--accent' as string]: style.accent }}>
-        <ConnectFlow p={p} onExit={() => setConnecting(false)} />
-      </aside>
-    )
-  return (
-    <aside className="pp" style={{ ['--accent' as string]: style.accent }}>
+  const dialog = useRef<HTMLDialogElement>(null)
+  const closeButton = useRef<HTMLButtonElement>(null)
+  useLayoutEffect(() => {
+    const el = dialog.current
+    el?.showModal()
+    const onKey = (e: KeyboardEvent) => {
+      if (e.code === 'KeyE' && !e.repeat && !isTyping(e)) el?.close()
+    }
+    window.addEventListener('keydown', onKey)
+    return () => {
+      window.removeEventListener('keydown', onKey)
+      el?.close()
+    }
+  }, [])
+  useLayoutEffect(() => {
+    if (!connecting) closeButton.current?.focus()
+  }, [connecting])
+
+  const contents = connecting ? <ConnectFlow p={p} onExit={() => setConnecting(false)} /> : (
       <div className="pp-inner">
         <div className="pp-top">
           <span className="pp-tag">PROFILE</span>
           {p.sample && <BotTag />}
           <Presence p={p} />
-          <button className="pp-close" onClick={onClose} aria-label="Close profile">
+          <button ref={closeButton} className="pp-close" onClick={() => dialog.current?.close()} aria-label="Close profile">
             <span className="keycap">ESC</span>
           </button>
         </div>
@@ -196,7 +206,20 @@ function Panel({ p, onClose }: { p: Profile; onClose: () => void }) {
           )}
         </div>
       </div>
-    </aside>
+  )
+
+  return (
+    <dialog
+      ref={dialog}
+      className="pp-dialog"
+      aria-label={`${p.name}'s profile`}
+      onClose={(e) => { if (!e.currentTarget.open) onClose() }}
+    >
+      <aside className="pp" style={{ ['--accent' as string]: style.accent }}>
+        {contents}
+      </aside>
+      <Toast inDialog />
+    </dialog>
   )
 }
 
@@ -206,6 +229,10 @@ export function Interaction() {
   const openId = useGame((s) => s.openId)
   const openProfile = useGame((s) => s.openProfile)
   const closeProfile = useGame((s) => s.closeProfile)
+  const replaced = useNet((s) => s.status === 'replaced')
+  const people = usePeople()
+  const open = openId ? people.find((p) => p.id === openId) : undefined
+  const focus = focusId ? people.find((p) => p.id === focusId) : undefined
   const sitOffer = useSit((s) => !!s.near)
   const seated = useSit((s) => s.seated)
   // a trip stands you up as it sets off and offers no seat on the way (the Player), so no SIT / STAND UP until FOUND
@@ -218,26 +245,26 @@ export function Interaction() {
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       const g = useGame.getState()
-      if (g.phase !== 'play' || isTyping(e) || g.searchOpen || g.statusOpen || g.connectOpen || g.invitesOpen || g.profileOpen || g.paused || g.portalOpen || g.travel) return
+      if (g.phase !== 'play' || isTyping(e) || g.openId || g.searchOpen || g.statusOpen || g.connectOpen || g.invitesOpen || g.profileOpen || g.paused || g.portalOpen || g.travel || useNet.getState().status === 'replaced') return
       if (e.code === 'KeyE' && !e.repeat) {
         const sit = useSit.getState()
-        if (g.openId) g.closeProfile()
-        else if (sit.seated || sit.near) pressSit()
+        if (sit.seated || sit.near) pressSit()
         else if (g.focusId) g.openProfile(g.focusId)
         else if (g.nearPortal && g.trackStage !== 'fly' && g.trackStage !== 'hold') g.setPortalOpen(true)
       }
-      if (e.code === 'Escape' && g.openId) g.closeProfile()
     }
     window.addEventListener('keydown', onKey)
     return () => window.removeEventListener('keydown', onKey)
   }, [])
 
-  if (phase !== 'play') return null
-  const open = byId(openId)
-  const focus = byId(focusId)
+  useEffect(() => {
+    if (openId && (replaced || !open)) closeProfile()
+  }, [closeProfile, open, openId, replaced])
+
+  if (phase !== 'play' || replaced) return null
   return (
     <>
-      {focus && !open && <Prompt p={focus} onOpen={() => openProfile(focus.id)} />}
+      {focus && <Prompt p={focus} onOpen={() => openProfile(focus.id)} />}
       {(sitOffer || seated) && !focus && !open && !busy && !onTrip && <SitPrompt seated={seated} />}
       {portalPrompt && <PortalPrompt onOpen={() => useGame.getState().setPortalOpen(true)} />}
       {open && <Panel key={open.id} p={open} onClose={closeProfile} />}

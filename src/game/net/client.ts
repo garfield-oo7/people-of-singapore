@@ -1,8 +1,10 @@
+import { shallow } from 'zustand/shallow'
 import { supabase } from '@/lib/supabase'
 import { CLOSE, ROOM_DISTRICTS, SEND_HZ } from '@shared/net/config'
 import { Op, decodeServer, encodeHello, encodePos, qPos, qYaw, type Anim } from '@shared/net/protocol'
+import { active } from '../districts/active'
 import { player } from '../people/bodies'
-import { useDirectory } from '../people/directory'
+import { directorySessionVersion, useDirectory } from '../people/directory'
 import { useGame } from '../store'
 import { addRemote, clearRemotes, pushSample, remotes } from './remotes'
 import { useNet } from './useNet'
@@ -32,7 +34,7 @@ let lastCorrect = 0
 let awayAt: { x: number; z: number } | null = null
 let awayWatch: ReturnType<typeof setInterval> | null = null
 const slots = new Map<number, string>()
-let sent = { qx: NaN, qz: NaN, qyaw: NaN, anim: -1, sit: false }
+let sent = { qx: NaN, qz: NaN, qyaw: NaN, anim: -1, sit: false, underpass: false }
 
 const ANIM_ID: Record<string, Anim> = { idle: 0, walk: 1, run: 2 }
 
@@ -115,9 +117,14 @@ function sendPos() {
   const qyaw = qYaw(player.facing)
   const anim = ANIM_ID[player.anim] ?? 0
   const sit = player.sit
-  if (Math.abs(qx - sent.qx) < 2 && Math.abs(qz - sent.qz) < 2 && qyaw === sent.qyaw && anim === sent.anim && sit === sent.sit) return
-  sent = { qx, qz, qyaw, anim, sit }
-  ws.send(encodePos({ x: player.pos.x, z: player.pos.z, yaw: player.facing, anim, sit }))
+  const bridges = active.def?.footbridges
+  const { x, y, z } = player.pos
+  // Send the lower layer on the surrounding quay too, so rounded and interpolated
+  // positions at the edge of the overlap stay on the sender's floor.
+  const underpass = !!bridges && bridges.deckAt(x, z, y) < 0
+  if (Math.abs(qx - sent.qx) < 2 && Math.abs(qz - sent.qz) < 2 && qyaw === sent.qyaw && anim === sent.anim && sit === sent.sit && underpass === sent.underpass) return
+  sent = { qx, qz, qyaw, anim, sit, underpass }
+  ws.send(encodePos({ x: player.pos.x, z: player.pos.z, yaw: player.facing, anim, sit, underpass }))
 }
 
 async function connect() {
@@ -140,7 +147,12 @@ async function connect() {
     if (!res.ok) throw new Error(`assign ${res.status}`)
     const a = (await res.json()) as { room: string; counts: Record<string, number>; rooms: Record<string, number>; online: Record<string, string> }
     if (my !== gen) return
-    useNet.setState({ cityCounts: a.counts, cityRooms: a.rooms ?? {}, online: a.online, room: a.room })
+    useNet.setState((s) => ({
+      cityCounts: a.counts,
+      cityRooms: a.rooms ?? {},
+      online: shallow(s.online, a.online) ? s.online : a.online,
+      room: a.room,
+    }))
 
     const sock = new WebSocket(`${WS_BASE}/room/${encodeURIComponent(a.room)}`)
     sock.binaryType = 'arraybuffer'
@@ -154,7 +166,7 @@ async function connect() {
         case Op.Welcome:
           tries = 0
           if (m.tookOver) useGame.getState().showToast('LIVE HERE · YOUR OTHER TAB OR DEVICE IS PAUSED', 'info')
-          sent = { qx: NaN, qz: NaN, qyaw: NaN, anim: -1, sit: false }
+          sent = { qx: NaN, qz: NaN, qyaw: NaN, anim: -1, sit: false, underpass: false }
           useNet.setState({ status: 'live' })
           sendPos()
           sender = setInterval(sendPos, 1000 / SEND_HZ)
@@ -237,14 +249,22 @@ function notMember() {
 }
 
 async function readCity() {
-  if (!BASE || !wantDistrict) return
+  if (!BASE || !wantDistrict || document.visibilityState !== 'visible') return
   try {
+    const owner = directorySessionVersion()
     const t = await token()
-    if (!t) return
+    if (!t || owner !== directorySessionVersion() || document.visibilityState !== 'visible') return
     const res = await fetch(`${BASE}/city`, { headers: { Authorization: `Bearer ${t}` } })
     if (!res.ok) return
     const c = (await res.json()) as { counts: Record<string, number>; rooms: Record<string, number>; online: Record<string, string> }
-    useNet.setState({ cityCounts: c.counts, cityRooms: c.rooms ?? {}, online: c.online })
+    if (owner !== directorySessionVersion()) return
+    useNet.setState((s) => {
+      const cityCounts = shallow(s.cityCounts, c.counts) ? s.cityCounts : c.counts
+      const rooms = c.rooms ?? {}
+      const cityRooms = shallow(s.cityRooms, rooms) ? s.cityRooms : rooms
+      const online = shallow(s.online, c.online) ? s.online : c.online
+      return cityCounts === s.cityCounts && cityRooms === s.cityRooms && online === s.online ? s : { cityCounts, cityRooms, online }
+    })
   } catch {
     // counts just stay as they were
   }

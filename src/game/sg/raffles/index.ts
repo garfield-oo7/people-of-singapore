@@ -1,3 +1,4 @@
+import { inRaffles } from '../../../../shared/net/boatQuay'
 import { BOUNDS } from '@shared/net/config'
 import { registerDistrict } from '../../districts/active'
 import { parkedColliders } from '../../traffic/simulation'
@@ -19,6 +20,7 @@ registerDistrict({
   bounds: BOUNDS.raffles,
   area: 'RAFFLES PLACE',
   colliders: [...colliders, ...seatBlocks(RAFFLES_SEATS, ground), ...parkedColliders(rafflesTraffic.parked)],
+  closedToTravel: (x,z) => !inRaffles(x,z),
   surface,
   ground,
   seats: RAFFLES_SEATS,
@@ -31,6 +33,9 @@ registerDistrict({
   // look up at the towers
   pitchMin: -1.42,
   landmarks: [
+    { x: -162.74, z: -195.74, r: 16, label: '28 BOAT QUAY' },
+    { x: -130, z: -167, r: 24, label: 'BOAT QUAY' },
+    { x: -111, z: -121, r: 28, label: 'UOB PLAZA ATRIUM' },
     { x: -2, z: -22, r: 9, label: 'RAFFLES PLACE MRT · EXIT B' },
     { x: -6, z: 25, r: 9, label: 'RAFFLES PLACE MRT · EXIT A' },
     { x: -20, z: 39, r: 6, label: 'PORTAL WALK' },

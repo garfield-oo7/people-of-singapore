@@ -3,13 +3,15 @@ import { seatBlocks } from '../../sit/places'
 import { BOUNDS, WALK_RECT } from '@shared/net/config'
 import { portalColliders, type AABB } from '../../layout'
 import { shoreField } from './shore'
-import { insidePoly, sample } from '../field'
+import { pathBounds, insidePoly, sample } from '../field'
 import type { Pt } from '../osm'
 import { MB_OSM } from './osm.generated'
+import { marinaAreas } from './mappedAreas'
 import { footprintColliders } from '../../traffic/footprint'
 import { BRIDGE_WAYS, DRIVE_WAYS, driveDeckSections, roadGradePoints } from './roadGrade'
 import { fullertonAprons } from './frontageLayout'
 import { pathEdges } from '../build'
+import { diningApproachHeight, diningFootprints, rampRails, shakeReturn } from './terraceLayout'
 
 // Centre of the mapped fountain (OSM way 182819157) in local metres.
 export const FOUNTAIN: Pt = [5.96, 1.86]
@@ -21,13 +23,15 @@ export const JET_IMPACT: Pt = [
   FOUNTAIN[0] + (1.46 + JET_LENGTH) * Math.cos(MERLION_FACING),
   FOUNTAIN[1] - (1.46 + JET_LENGTH) * Math.sin(MERLION_FACING),
 ]
-export const WATER = MB_OSM.areas.filter((a) => a.kind === 'water').map((a) => a.poly)
+export const WATER = marinaAreas.filter((a) => a.kind === 'water').map((a) => a.poly)
 export const nearHalf = Math.max(...Object.values(WALK_RECT.marinabay).map(Math.abs)) + 5
-export const nearShore = shoreField(WATER, nearHalf, 0.5, { reach: 14 })
-export const stepZone = (x: number, z: number) => 17 - Math.hypot(x - FOUNTAIN[0], z - FOUNTAIN[1])
+export const NEAR_SHORE_REACH = 14
+export const nearShore = shoreField(WATER, nearHalf, 0.5, { reach: NEAR_SHORE_REACH })
+export const STEP_RADIUS = 17
+export const stepZone = (x: number, z: number) => STEP_RADIUS - Math.hypot(x - FOUNTAIN[0], z - FOUNTAIN[1])
 export const STEP_N = 4, STEP_W = 1.2, STEP_H = 0.3
 export const bounds = BOUNDS.marinabay
-export const park = MB_OSM.areas.find((a) => a.id === 687917300)!.poly
+export const park = marinaAreas.find((a) => a.id === 687917300)!.poly
 export const spawn = { x: -4, z: -13, face: 0.97 }
 export const portal = { x: -18, z: -5, face: Math.PI / 2 }
 export const kiosk = { x: 6.25, z: 32.2, yaw: -0.32, width: 3.75, length: 8.4, height: 2.62 }
@@ -36,6 +40,8 @@ const kioskFootprint = [[-1, -1], [-1, 1], [1, 1], [1, -1]].map(([side, end]): P
   const c = Math.cos(kiosk.yaw), s = Math.sin(kiosk.yaw)
   return [kiosk.x + x * c + z * s, kiosk.z - x * s + z * c]
 })
+export const planterRim = { radius: 1.85, height: 0.43, segments: 20 }
+export const parkLamps: Pt[] = [[-16, -12], [5, -14], [27, -23], [15, 21], [-5, 38], [-29, 23]]
 export const trees: Pt[] = [
   [-31, 0],
   [-31, 19],
@@ -53,25 +59,28 @@ export const stepSeats: Seat[] = [
   { x: 6.9, z: 8.0, h: 0.30, yaw: Math.PI / 2, w: 1.2 },
   { x: 5.8, z: -5.0, h: 0.30, yaw: Math.PI / 2, w: 1.2 },
 ]
-export const MB_SEATS: Seat[] = [
+const benchAndLedgeSeats: Seat[] = [
   ...benches.map(([x, z]) => ({ x, z, h: 0.545, yaw: Math.PI / 2, w: 2.4 })),
   ...stepSeats,
+]
+export const MB_SEATS: Seat[] = [
+  ...benchAndLedgeSeats,
   ...trees.slice(0, 3).map(([x, z]) => ({ x: x + 1.73, z, h: 0.43, yaw: Math.PI / 2, w: 0.6 })),
 ]
 export const parkSign: Pt = [6.4, -12.4]
 export const waterY = -2.3
 const radiusAt = (x: number, z: number) => Math.hypot(x - FOUNTAIN[0], z - FOUNTAIN[1])
-export const plazaHeight = (x: number, z: number) => {
+export const plazaHeight = (x: number, z: number, feet?: number) => {
   const r = radiusAt(x, z)
   if (r < 5) return 0.48
   if (insidePoly(x, z, jubileeFootprint)) return jubileeHeight(z)
-  if (driveDeckAt(x, z)) return approachHeight(z)
+  if (deckAt(x, z, feet) >= 0) return approachHeight(z)
   for (const apron of fullertonAprons) {
     for (const tread of apron.treads) if (insidePoly(x, z, tread.ring)) return tread.height
   }
   const d = sample(nearShore, x, z)
   if (stepZone(x, z) > 0 && d >= 0 && d < STEP_W * STEP_N) return -(STEP_N - Math.floor(d / STEP_W)) * STEP_H
-  return 0
+  return diningApproachHeight(x, z)
 }
 
 // Match the quay to shared vertices in the park and water rings. The north quay also
@@ -131,22 +140,46 @@ function pathDistance(x: number, z: number, path: Pt[]) {
   }
   return distance
 }
+function within(bounds: ReturnType<typeof pathBounds>, x: number, z: number) {
+  return x >= bounds.minX && x <= bounds.maxX && z >= bounds.minZ && z <= bounds.maxZ
+}
+
+// Include the original 2.5 m distance and a roundoff margin at the projection endpoints.
+const jubileeBounds = pathBounds(jubilee, 2.5 + 1e-9)
 const driveDeckFootprints = driveWalks.map(path => {
   const edges = pathEdges(path, 1.82)
-  return [...edges.map(e => e[0]), ...edges.map(e => e[1]).reverse()]
+  const ring = [...edges.map(e => e[0]), ...edges.map(e => e[1]).reverse()]
+  return { ring, bounds: pathBounds(ring) }
 })
-const driveDeckAt = (x: number, z: number) => driveDeckFootprints.some(ring => insidePoly(x, z, ring))
+// The west way is digitised towards its ramp. Routing follows each deck from the toe.
+export const footbridges = {
+  paths: [driveWalks[0], driveWalks[1].slice().reverse()],
+  deckAt,
+  lowerClosed(x: number, z: number) {
+    if (!driveDeckAt(x, z)) return false
+    const height = approachHeight(z)
+    return sample(nearShore, x, z) <= 0.45 || (height > 0.6 && height - 0.16 < 2.3)
+  },
+}
+
+function deckAt(x: number, z: number, feet?: number) {
+  // The west toe starts 0.45 m above the pavement. A walking step can mount it.
+  if (feet !== undefined && approachHeight(z) - feet > 0.6) return -1
+  return driveDeckFootprints.findIndex(deck => within(deck.bounds, x, z) && insidePoly(x, z, deck.ring))
+}
+const driveDeckAt = (x: number, z: number) => deckAt(x, z) >= 0
 const {minX, maxX, minZ, maxZ} = WALK_RECT.marinabay
-const front = MB_OSM.buildings.flatMap(b => {
-  if (b.id === 1223168029 || b.minHeight >= 2) return []
-  const xs = b.poly.map(([x]) => x), zs = b.poly.map(([, z]) => z)
-  const x0 = Math.min(...xs), x1 = Math.max(...xs), z0 = Math.min(...zs), z1 = Math.max(...zs)
-  if (x1 < minX || x0 > maxX || z1 < minZ || z0 > maxZ) return []
-  return [{ b, x0, x1, z0, z1 }]
-})
+const front = MB_OSM.buildings
+  .filter(b => b.id !== 1223168029 && b.minHeight < 2)
+  .map(building => {
+    const xs = building.poly.map(p => p[0])
+    const zs = building.poly.map(p => p[1])
+    return { building, left: Math.min(...xs), right: Math.max(...xs), top: Math.min(...zs), bottom: Math.max(...zs) }
+  })
+  .filter(b => b.right >= minX && b.left <= maxX && b.bottom >= minZ && b.top <= maxZ)
 export function isWater(x: number, z: number) {
   if (sample(nearShore, x, z) > 0.45) return false
-  return pathDistance(x, z, jubilee) > 2.5 && !driveDeckAt(x, z)
+  return (!within(jubileeBounds, x, z) || pathDistance(x, z, jubilee) > 2.5) && !driveDeckAt(x, z)
 }
 const box = (x: number, z: number, w: number, d: number, h: number): AABB => ({
   min: [x - w / 2, -3, z - d / 2],
@@ -164,13 +197,14 @@ export function colliders() {
   const cell = 0.5
   // Horizontal runs of occupied cells keep curved water/building edges tight.
   for (let z = minZ; z < maxZ; z += cell) {
+    const cz = z + cell / 2
+    const row = front.filter(b => b.top <= cz && cz <= b.bottom)
     let start = minX
     let kind: 'water' | 'building' | null = null
-    const cz = z + cell / 2
-    const row = front.filter(({ z0, z1 }) => cz >= z0 && cz <= z1)
     for (let x = minX; x <= maxX; x += cell) {
       const cx = x + cell / 2
-      const building = x < maxX && row.some(({ b, x0, x1 }) => cx >= x0 && cx <= x1 && insidePoly(cx, cz, b.poly)
+      const building = x < maxX && row.some(({ left, right, building: b }) =>
+        left <= cx && cx <= right && insidePoly(cx, cz, b.poly)
         && !fullertonAprons.some(apron => apron.building === b.id && insidePoly(cx, cz, apron.ring)))
       const next = building ? 'building' : x < maxX && isWater(cx, cz) ? 'water' : null
       if (next === kind) continue
@@ -204,9 +238,21 @@ export function colliders() {
     }
   }
   out.push(box(...FOUNTAIN, 6.55, 4.5, 9.2), box(...CUB, 3.48, 3.48, 2.06), box(...parkSign, 0.65, 3.5, 1.9))
+  out.push(...footprintColliders(shakeReturn, 0, 3.7))
+  for (const rail of rampRails) out.push(...footprintColliders(rail, 0, 1.24))
+  for (const { ring, height } of diningFootprints) out.push(...footprintColliders(ring, 0, height))
   out.push(...footprintColliders(kioskFootprint, 0, kiosk.height))
-  trees.forEach(([x, z]) => out.push(box(x, z, 0.8, 0.8, 3.5)))
+  for (const [x, z] of trees) {
+    const ring = Array.from({ length: planterRim.segments }, (_, i): Pt => {
+      const angle = i * Math.PI * 2 / planterRim.segments
+      return [x + planterRim.radius * Math.sin(angle), z + planterRim.radius * Math.cos(angle)]
+    })
+    out.push(...footprintColliders(ring, 0, 0.005 + planterRim.height), box(x, z, 0.8, 0.8, 3.5))
+  }
+  for (const [x, z] of parkLamps) {
+    out.push(box(x, z, 0.36, 0.36, 0.5), box(x, z, 0.2, 0.2, 4))
+  }
   benches.forEach(([x, z]) => out.push(box(x, z, 0.85, 2.8, 0.9)))
-  out.push(...seatBlocks(MB_SEATS, () => 0))
+  out.push(...seatBlocks(benchAndLedgeSeats, () => 0))
   return out
 }

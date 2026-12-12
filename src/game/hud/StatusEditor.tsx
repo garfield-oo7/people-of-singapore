@@ -2,8 +2,7 @@
 
 import { useEffect, useRef, useState } from 'react'
 import { useDirectory } from '../people/directory'
-import { requestLook } from '../player/input'
-import { YouShell, YouTabs } from './YouPanel'
+import { closeYou, YouShell, YouTabs } from './YouPanel'
 import { useGame } from '../store'
 import { isTouch } from '../device'
 import {
@@ -32,7 +31,7 @@ export function useCanSetStatus() {
 /** YOUR GOAL (N) — what you're looking for, above your head (CLAUDE.md Phase 5F). */
 export function StatusEditor() {
   const open = useGame((s) => s.statusOpen)
-  const setOpen = useGame((s) => s.setStatusOpen)
+  const canSetStatus = useCanSetStatus()
   const saved = useMyStatus((s) => s.status)
   const save = useMyStatus((s) => s.save)
   const clear = useMyStatus((s) => s.clear)
@@ -48,6 +47,7 @@ export function StatusEditor() {
   // opening: start from what you have now (or empty) — "don't clear" is the default
   useEffect(() => {
     if (!open) return
+    if (!canSetStatus) return closeYou()
     const cur = activeStatus(useMyStatus.getState().status)
     setText(cur?.text ?? '')
     setEmoji(cur?.emoji ?? '')
@@ -55,7 +55,7 @@ export function StatusEditor() {
     setCustom(cur?.expiresAt ? toLocalInput(cur.expiresAt) : '')
     setGrid(false)
     if (!isTouch) setTimeout(() => input.current?.focus(), 30)
-  }, [open])
+  }, [open, canSetStatus])
 
   // your bubble previews the edit live
   useEffect(() => {
@@ -64,10 +64,10 @@ export function StatusEditor() {
   }, [open, text, emoji, setDraft])
 
   const close = () => {
-    setOpen(false)
     setDraft(null)
-    requestLook()
+    closeYou()
   }
+  const dismiss = () => grid ? setGrid(false) : close()
   const commit = async () => {
     if (!text.trim() && !emoji && !activeStatus(useMyStatus.getState().status)) return close()
     const setting = !!(text.trim() || emoji)
@@ -86,10 +86,9 @@ export function StatusEditor() {
       if (e.code === 'Escape') {
         e.preventDefault()
         e.stopPropagation()
-        if (grid) setGrid(false)
-        else close()
+        dismiss()
       }
-      if (e.code === 'Enter' && !e.repeat && !(e.target as HTMLElement).closest('.st-actions, .st-grid, .st-custom')) {
+      if (e.code === 'Enter' && !e.repeat && !(e.target as HTMLElement).closest('button, .st-actions, .st-grid, .st-custom')) {
         e.preventDefault()
         void commit()
       }
@@ -98,13 +97,13 @@ export function StatusEditor() {
     return () => window.removeEventListener('keydown', onKey, true)
   })
 
-  if (!open) return null
+  if (!open || !canSetStatus) return null
   const has = !!(text.trim() || emoji)
   const expiry = expiryFor(after, custom)
   const customBad = customExpiryBad(after, custom)
 
   return (
-    <YouShell>
+    <YouShell label="Your goal" onClose={close} onCancel={dismiss}>
       <YouTabs active="status" onClose={close} />
       <h2 className="cr-title">WHAT ARE YOU LOOKING FOR?</h2>
       <p className="cr-copy st-lede">Tell Singapore what you’re looking for. It shows above your head, so the right people walk over.</p>

@@ -30,6 +30,10 @@ const nextConfig: NextConfig = {
     const noindex = [{ key: 'X-Robots-Tag', value: 'noindex, nofollow' }]
     const cache = [{ key: 'Cache-Control', value: 'public, max-age=604800, stale-while-revalidate=86400' }]
     const assets = ['/models/:path*', '/audio/:path*'].map((source) => ({ source, headers: cache }))
+    assets.push({
+      source: '/fonts/signs/:family(sc|kr|tamil)-:hash([0-9a-f]{12}).woff2',
+      headers: [{ key: 'Cache-Control', value: 'public, max-age=31536000, immutable' }],
+    })
     if (process.env.VERCEL_ENV !== 'production') return [...assets, { source: '/:path*', headers: [...noframe, ...noindex] }]
     return [
       ...assets,

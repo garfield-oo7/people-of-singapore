@@ -2,6 +2,7 @@ import type { ShopUnit } from '../shopSigns'
 import type { OsmBuilding, Pt } from '../osm'
 import { MB_OSM } from './osm.generated'
 
+export const starbucksBay = '407926374/5/0'
 export const ESPLANADE_MALL = 97582570
 
 type Frontage = {

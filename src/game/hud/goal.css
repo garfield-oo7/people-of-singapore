@@ -224,6 +224,24 @@
   }
 }
 
+@media (max-width: 480px) and (min-height: 521px) and (max-height: 680px) and (orientation: portrait) {
+  .touch .game-root:has(.ms-card:not(.ms--hidden)) .ga--card {
+    width: max-content;
+    max-width: calc(100vw - 24px);
+    padding: 6px 8px;
+  }
+
+  .touch .game-root:has(.ms-card:not(.ms--hidden)) .ga--card :is(.ga-mark, .ga-line),
+  .touch .game-root:has(.ms-card:not(.ms--hidden)) .ga--card:not([data-goal-state="expired"]) .ga-title {
+    display: none;
+  }
+
+  .touch .game-root:has(.ms-card:not(.ms--hidden)) .ga--card .ga-acts {
+    gap: 10px;
+    margin: 0;
+  }
+}
+
 /* phone, landscape: little height, so a one-line card beside the minimap */
 @media (max-height: 520px) {
   .ga--card {

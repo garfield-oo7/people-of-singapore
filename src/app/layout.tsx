@@ -3,6 +3,7 @@ import { Barlow, Barlow_Condensed, Noto_Sans_KR, Noto_Sans_SC, Noto_Sans_Tamil }
 import { GoogleAnalytics } from '@next/third-parties/google'
 import { ANALYTICS_ON, GA_ID, IS_PRODUCTION, SITE_DESCRIPTION, SITE_NAME, SITE_TITLE, SITE_URL } from '@/lib/site'
 import './globals.css'
+import './sign-fonts.css'
 
 const display = Barlow_Condensed({
   subsets: ['latin'],
@@ -17,16 +18,13 @@ const body = Barlow({
   variable: '--font-body',
 })
 
-// The sign script. Google serves CJK fonts in numbered unicode-range slices with no named subset to
-// preload, so nothing is preloaded: the browser fetches only the slices the page's Chinese text needs.
+// Full script faces for DOM text, fetched by unicode range. Canvas signs use separate subsets.
 const zh = Noto_Sans_SC({
   weight: ['600', '700'],
   variable: '--font-zh',
   preload: false,
 })
 
-// Korean and Tamil shop signs (Tanjong Pagar Road is the city's Koreatown). Same rule: only the slices the signs
-// use are fetched, when the city warms its sign glyphs up (src/game/glyphs.ts).
 const ko = Noto_Sans_KR({
   weight: ['700'],
   variable: '--font-ko',

@@ -26,7 +26,11 @@ export function loadDistrictScene(district: DistrictId): Promise<Scene> {
   if (!isRoomDistrict(district)) return Promise.reject(new Error(`No scene for ${district}`))
   let download = downloads.get(district)
   if (!download) {
-    const promise = scenes[district]().then((scene) => {
+    let timer: ReturnType<typeof setTimeout>
+    const deadline = new Promise<never>((_, reject) => {
+      timer = setTimeout(() => reject(new Error(`Timed out loading ${district}`)), 30_000)
+    })
+    const promise = Promise.race([scenes[district](), deadline]).finally(() => clearTimeout(timer)).then((scene) => {
       downloads.set(district, { promise, scene })
       return scene
     }, (error: unknown) => {
@@ -39,12 +43,14 @@ export function loadDistrictScene(district: DistrictId): Promise<Scene> {
   return download.promise
 }
 
+export function loadedDistrictScene(district: DistrictId) {
+  return isRoomDistrict(district) ? downloads.get(district)?.scene : undefined
+}
+
 /** Only the active district is mounted — travelling unmounts the old one. */
-export function DistrictWorld() {
+export function DistrictWorld({ scene }: { scene: Scene }) {
   const district = useGame((s) => s.district)
-  const scene = isRoomDistrict(district) && downloads.get(district)?.scene
   useLayoutEffect(() => { prepareWalking(district) }, [district])
-  if (!scene) throw new Error(`District scene not loaded: ${district}`)
   const { World, traffic } = scene
   return <Fragment key={district}><World />{traffic && <Traffic plan={traffic} />}</Fragment>
 }

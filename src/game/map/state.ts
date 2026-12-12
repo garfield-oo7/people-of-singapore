@@ -5,6 +5,7 @@ import { look, releaseMacLook, requestLook } from '../player/input'
 import { freePointerLook } from '../device'
 import { bodies, player } from '../people/bodies'
 import { useGame } from '../store'
+import { useNet } from '../net/useNet'
 import { useRoute } from '../travel/route'
 
 export type MapSel = { kind: 'pin'; id: string } | { kind: 'person'; id: string } | null
@@ -20,6 +21,7 @@ export function mapBlocked(): boolean {
   const g = useGame.getState()
   return (
     g.phase !== 'play' ||
+    useNet.getState().status === 'replaced' ||
     !!g.openId ||
     g.searchOpen ||
     g.statusOpen ||

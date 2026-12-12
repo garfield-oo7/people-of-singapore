@@ -12,7 +12,9 @@ vi.stubGlobal('localStorage', {
 })
 // the account this browser is signed in as right now (another tab can change it at any time)
 const current = { email: 'alice@dummy.test' }
+const directory = { userId: 'id-alice@dummy.test', sessionVersion: 0 }
 const rpc = vi.fn(async () => ({ data: { ok: true, status: 'submitted' }, error: null }))
+const profileWrite = vi.fn(async (_name: string, _value: string) => ({ error: null }))
 const fetchSpy = vi.fn(async () => ({ json: async () => ({ ok: true }) }))
 vi.stubGlobal('fetch', fetchSpy)
 vi.mock('@/lib/supabase', () => ({
@@ -22,10 +24,15 @@ vi.mock('@/lib/supabase', () => ({
       getSession: async () => ({ data: { session: { access_token: 'token-' + current.email, user: { id: 'id-' + current.email, email: current.email } } } }),
     },
     rpc: (...a: unknown[]) => rpc(...(a as [])),
+    from: () => ({ insert: () => ({ setHeader: profileWrite }) }),
   },
 }))
 vi.mock('@/lib/apply', () => ({ APPLICATIONS_FREE: true }))
-vi.mock('./people/directory', () => ({ refreshDirectory: async () => {}, useDirectory: { getState: () => ({}), subscribe: () => () => {} } }))
+vi.mock('./people/directory', () => ({
+  directorySessionVersion: () => directory.sessionVersion,
+  refreshDirectory: async () => {},
+  useDirectory: { getState: () => ({ userId: directory.userId, me: null }), subscribe: () => () => {} },
+}))
 vi.mock('./districts/active', () => ({ getDistrict: () => ({ spots: {} }) }))
 vi.mock('./districts/registry', () => ({ homeDistrict: () => 'raffles', placeName: (s: string) => s }))
 vi.mock('./characters/roster', () => ({ DEFAULT_CHARACTER: 'designer', genderOf: () => 'f' }))
@@ -117,6 +124,20 @@ describe('finishing a pending action binds it to the account it was checked for'
   it('does not save the profile after another tab switched the account', async () => {
     current.email = 'bob@dummy.test'
     expect((await submitProfile('alice@dummy.test')).ok).toBe(false)
+  })
+
+  it('does not save an open editor under the new account', async () => {
+    profileWrite.mockClear()
+    current.email = 'bob@dummy.test'
+    expect((await submitProfile()).ok).toBe(false)
+    expect(profileWrite).not.toHaveBeenCalled()
+  })
+
+  it('pins a profile write to the account that prepared the draft', async () => {
+    profileWrite.mockClear()
+    current.email = 'alice@dummy.test'
+    expect((await submitProfile()).ok).toBe(true)
+    expect(profileWrite).toHaveBeenCalledWith('Authorization', 'Bearer token-alice@dummy.test')
   })
 
   it('tells the server whom an application is for, so a switch after the check is refused there too', async () => {

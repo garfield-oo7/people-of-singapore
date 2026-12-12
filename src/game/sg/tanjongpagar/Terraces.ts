@@ -3,7 +3,7 @@ import { C } from '@/lib/palette'
 import { Geo } from '../build'
 import { SG } from '../palette'
 import { ARC, GF, BBQ_CORNER, type Frontage } from './layout'
-import { CRAIG_CORNER } from './overrides'
+import { CHAMPION_BOLO_BUN, CRAIG_CORNER, TANJONG_PAGAR_90, TANJONG_PAGAR_94 } from './overrides'
 
 // The upper bays and shop doors repeat along the photographed terraces. Paint each
 // shutter colour once into the atlas, then share it across the street meshes.
@@ -17,24 +17,33 @@ const shutters: string[] = [
   SG.SIGN_NAVY,
   SG.PERANAKAN_TEAL,
   C.GLASS,
+  SG.SIGN_HERBAL_GREEN,
 ]
+// Two additional upper-window cells have their own wall and panel finishes.
+const championColumn = shutters.length
+const openTimberColumn = championColumn + 1
+const columns = [...shutters, SG.SIGN_HERBAL_GREEN, C.WOOD]
 const cell = 192
 export function terraceAtlas(night = false) {
   const canvas = document.createElement('canvas')
-  canvas.width = shutters.length * cell
+  canvas.width = columns.length * cell
   canvas.height = cell * 3
   const ctx = canvas.getContext('2d')!
   const rect = (x: number, y: number, w: number, h: number, colour: string) => {
     ctx.fillStyle = colour
     ctx.fillRect(x, y, w, h)
   }
-  for (const [i, colour] of shutters.entries()) {
+  for (const [i, colour] of columns.entries()) {
     for (let row = 0; row < 3; row++) {
       ctx.save()
       ctx.translate(i * cell, row * cell)
       if (night) {
         rect(0, 0, cell, cell, SG.LIT_MASK_OFF)
-        if (row === 2) {
+        if (row === 2 && i === openTimberColumn) {
+          rect(18, 45, 36, 72, SG.FACADE_SHOP_GLOW)
+          rect(62, 45, 36, 72, SG.FACADE_SHOP_GLOW)
+          rect(111, 38, 70, 106, SG.TOWER_WINDOW_WARM)
+        } else if (row === 2) {
           rect(16, 61, 42, 88, SG.FACADE_SHOP_GLOW)
           rect(65, 61, 54, 104, SG.TOWER_WINDOW_WARM)
           rect(128, 61, 48, 88, SG.FACADE_SHOP_GLOW)
@@ -57,7 +66,15 @@ export function terraceAtlas(night = false) {
         continue
       }
       rect(0, 0, cell, cell, SG.FACADE_SILL)
-      if (row === 2) {
+      if (row === 2 && i === openTimberColumn) {
+        rect(8, 18, 178, 157, C.WOOD)
+        for (const x of [18, 62]) {
+          rect(x, 45, 36, 72, SG.PINNACLE_GLASS)
+          rect(x + 17, 45, 2, 72, C.WOOD)
+          rect(x, 80, 36, 2, C.WOOD)
+        }
+        rect(111, 38, 70, 106, SG.TOWER_GLASS)
+      } else if (row === 2) {
         rect(5, 14, 182, 163, C.WOOD)
         rect(11, 22, 170, 137, SG.FACADE_WINDOW)
         rect(13, 25, 166, 27, colour)
@@ -89,10 +106,18 @@ export function terraceAtlas(night = false) {
             ctx.stroke()
           }
         }
-        for (const x of [44, 104]) {
-          rect(x, 52, 44, 96, colour)
-          rect(x + 5, 57, 34, 79, SG.FACADE_ARCADE)
-          for (let y = 57; y < 136; y += 7) rect(x + 5, y, 34, 5, colour)
+        if (i === openTimberColumn) {
+          rect(49, 45, 94, 104, SG.PINNACLE_GLASS)
+          rect(94, 45, 4, 104, C.WOOD)
+        }
+        for (const x of i === openTimberColumn ? [25, 143] : [44, 104]) {
+          const leaf = i === openTimberColumn ? 22 : 44
+          rect(x, 52, leaf, 96, colour)
+          rect(x + 5, 57, leaf - 10, 79, SG.FACADE_ARCADE)
+          const slat = i === championColumn ? SG.FACADE_LOUVRE : colour
+          for (let y = 57; y < 136; y += 7) rect(x + 5, y, leaf - 10, i === championColumn ? 3 : 5, slat)
+          if (i === openTimberColumn) rect(x + 3, 111, leaf - 6, 33, C.WOOD)
+          if (i === championColumn) rect(x + 5, 108, leaf - 10, 36, C.WALL_WHITE)
         }
         rect(36, 149, 120, 7, SG.FACADE_CORNICE)
         rect(30, 158, 132, 4, SG.FACADE_PLASTER)
@@ -116,9 +141,10 @@ export function terrace(f: Frontage, faces: Geo, stone: Geo) {
   const normal: [number, number, number] = [f.out[0], 0, f.out[1]]
   const width = f.width
   const column = Math.max(0, shutters.indexOf(f.shutter))
-  const u0 = (column + 0.003) / shutters.length,
-    u1 = (column + 0.997) / shutters.length
+  const upperColumn = f.b.id === CHAMPION_BOLO_BUN ? championColumn : f.b.id === TANJONG_PAGAR_94 ? openTimberColumn : column
   const face = (left: number, right: number, base: number, top: number, out: number, row: number) => {
+    const tile = row === 2 && f.b.id !== TANJONG_PAGAR_94 ? column : upperColumn
+    const u0 = (tile + 0.003) / columns.length, u1 = (tile + 0.997) / columns.length
     const v0 = (2 - row + 0.003) / 3,
       v1 = (3 - row - 0.003) / 3
     faces.quad(point(left, base, out), point(right, base, out), point(right, top, out), point(left, top, out), normal, [
@@ -135,17 +161,19 @@ export function terrace(f: Frontage, faces: Geo, stone: Geo) {
   }
   const bays = Math.max(2, Math.round(width / 2.05))
   const storey = (f.eave - GF) / Math.max(1, f.b.levels - 1)
-  const arched = f.b.id !== CRAIG_CORNER &&
+  const arched = f.b.id !== CRAIG_CORNER && f.b.id !== CHAMPION_BOLO_BUN && f.b.id !== TANJONG_PAGAR_94 &&
     (f.b.street === 'Duxton Road' || f.b.street === 'Tanjong Pagar Road' || f.b.levels > 2)
   faces.color(f.wall)
+  const trim = f.b.id === TANJONG_PAGAR_90 ? C.WALL_MINT : f.trim
+  if (f.b.id === TANJONG_PAGAR_94) face(0, width, 0.16, GF - 0.12, -ARC + 0.025, 2)
   for (let i = 0; i < bays; i++) {
     const a = (i * width) / bays,
       b = ((i + 1) * width) / bays
-    if (f !== BBQ_CORNER) face(a, b, 0.16, GF - 0.12, -ARC + 0.025, 2)
+    if (f !== BBQ_CORNER && f.b.id !== TANJONG_PAGAR_94) face(a, b, 0.16, GF - 0.12, -ARC + 0.025, 2)
     for (let j = 1; j < f.b.levels; j++) face(a, b, GF + (j - 1) * storey, GF + j * storey, 0.025, arched ? 0 : 1)
   }
-  for (let i = 1; i < f.b.levels; i++) strip(0, width, GF + (i - 1) * storey - 0.1, 0.18, 0, 0.19, f.trim)
-  strip(0, width, f.eave - 0.32, 0.32, -0.02, 0.35, f.trim)
+  for (let i = 1; i < f.b.levels; i++) strip(0, width, GF + (i - 1) * storey - 0.1, 0.18, 0, 0.19, trim)
+  strip(0, width, f.eave - 0.32, 0.32, -0.02, 0.35, trim)
   strip(0, width, 0.153, 0.012, -ARC, 0.02, C.TERRACOTTA)
   for (const u of [0.25, width - 0.25]) {
     strip(u - 0.24, u + 0.24, 0.16, GF - 0.16, -0.48, 0.01, f.trim)
@@ -157,8 +185,8 @@ export function terrace(f: Frontage, faces: Geo, stone: Geo) {
         f.ux[1] * Math.sign(side),
       ])
     }
-    strip(u - 0.15, u + 0.15, GF, Math.max(0.15, f.eave - GF), 0, 0.14, f.trim)
-    strip(u - 0.32, u + 0.32, GF - 0.43, 0.17, -0.5, 0.12, f.trim)
+    strip(u - 0.15, u + 0.15, GF, Math.max(0.15, f.eave - GF), 0, 0.14, trim)
+    strip(u - 0.32, u + 0.32, GF - 0.43, 0.17, -0.5, 0.12, trim)
   }
   if (f.b.id === 172815268) {
     for (let i = 0; i < bays; i++) {

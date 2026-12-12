@@ -117,7 +117,24 @@ export const hasSamples = () => useDirectory.getState().real.length < RETIRE_SAM
 let started = 0
 let shown = 0
 let fence = 0
+let sessionVersion = 0
 
+export const directorySessionVersion = () => sessionVersion
+
+/** Publish the new owner before waiting on a profile read. A failed read may keep a profile only for its owner. */
+export function setDirectorySession(user: { id: string; email?: string } | null) {
+  const userId = user?.id ?? null
+  const email = user?.email ?? null
+  const current = useDirectory.getState()
+  if (current.userId === userId) {
+    if (current.email !== email) useDirectory.setState({ email })
+    return
+  }
+  sessionVersion++
+  useDirectory.setState({ userId, email, me: null, loaded: false, error: null, real: current.real.filter((p) => p.id !== userId) })
+}
+
+const missingTable = (code: string) => code === 'PGRST205' || code === '42P01'
 const sessionUser = async () => (await supabase!.auth.getSession()).data.session?.user ?? null
 
 /**
@@ -126,17 +143,37 @@ const sessionUser = async () => (await supabase!.auth.getSession()).data.session
  * because it would bring back what you just changed. A read that lands after you signed in or out is dropped too:
  * it would show someone else's row as yours.
  */
-export async function refreshDirectory({ afterWrite = false } = {}) {
+export async function refreshDirectory({ afterWrite = false, initialUserId }: { afterWrite?: boolean; initialUserId?: string } = {}) {
   if (!supabase) return useDirectory.setState({ loaded: true, error: 'setup' })
   const seq = ++started
   if (afterWrite) fence = seq
-  const user = await sessionUser()
-  const { data, error } = await supabase.from('profiles').select('*')
-  if ((await sessionUser())?.id !== user?.id || seq < fence || seq < shown) return
+  const before = sessionVersion
+  const { data: { session } } = await supabase.auth.getSession()
+  const user = session?.user ?? null
+  if (initialUserId !== undefined && initialUserId !== user?.id) return
+  if (before !== sessionVersion && (initialUserId !== undefined || useDirectory.getState().userId !== (user?.id ?? null))) return
+  setDirectorySession(user)
+  const owner = sessionVersion
+  const stale = (id: string | undefined) => id !== user?.id || owner !== sessionVersion || seq < fence || seq < shown
+  const profiles = supabase.from('profiles')
+  const read = () => {
+    const query = profiles.select('*')
+    return initialUserId && session
+      ? query.setHeader('Authorization', `Bearer ${session.access_token}`).retry(false)
+      : query
+  }
+  let result = await read()
+  if (stale((await sessionUser())?.id)) return
+  if (user && initialUserId === user.id && result.error && !missingTable(result.error.code) &&
+      (result.status === 0 || result.status === 408 || result.status === 429 || result.status >= 500 || result.error.code === 'XX000')) {
+    result = await read()
+    if (stale((await sessionUser())?.id)) return
+  }
+  const { data, error } = result
   if (error) {
-    const setup = error.code === 'PGRST205' || error.code === '42P01'
+    const setup = missingTable(error.code)
     if (setup) console.info('[directory] profiles table not found — run supabase/migrations/20261003193000_profiles.sql')
-    return useDirectory.setState({ loaded: true, error: setup ? 'setup' : 'network', userId: user?.id ?? null, email: user?.email ?? null })
+    return useDirectory.setState({ loaded: true, error: setup ? 'setup' : 'network' })
   }
   shown = seq
   const rows = (data ?? []) as ProfileRow[]

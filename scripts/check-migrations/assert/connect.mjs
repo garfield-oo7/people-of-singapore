@@ -49,4 +49,21 @@ export default async function connect(t) {
   t.eq((await t.rpc(ben, 'block_member', ana.id)).ok, true, 'a member blocks another');
   t.eq(await t.rpc(ana, 'thread_messages', sent.id), [], 'a block deletes the thread for both');
   t.eq(await send(ana, ben.id), 'not_found', 'a blocked member cannot ask again');
+
+  const empty = await t.rpc(cat, 'send_connect_v2', ben.id, 'coffee', null);
+  t.eq((await t.rpc(ben, 'respond_connect_v2', empty.id, true)).state, 'matched', 'a match starts with an empty chat');
+  t.eq((await t.rpc(ana, 'remove_connect', empty.id)).ok, false, 'an outsider cannot unmatch another pair');
+  t.eq((await t.rpc(cat, 'remove_connect', empty.id)).ok, true, 'unmatching an empty chat confirms the removed match');
+  t.ok(!(await t.rpc(ben, 'my_connections_v2')).some((c) => c.id === empty.id), 'unmatch removes the chat for the other member');
+  t.eq((await t.rpc(cat, 'remove_connect', empty.id)).ok, false, 'a removed match is no longer open');
+
+  const declined = await t.rpc(cat, 'send_connect_v2', ben.id, 'coffee', null);
+  t.eq((await t.rpc(ben, 'respond_connect_v2', declined.id, false)).state, 'declined', 'a member can say not now');
+  t.eq((await t.rpc(cat, 'my_connections_v2')).find((c) => c.id === declined.id)?.state, 'pending', 'the sender does not learn about a decline');
+  t.eq((await t.rpc(ben, 'withdraw_connect', declined.id)).ok, false, 'only the sender can withdraw');
+  const [before] = await t.sql('select decided_at from public.connections where id = $1', [declined.id]);
+  t.eq((await t.rpc(cat, 'withdraw_connect', declined.id)).ok, true, 'the sender can clear a request that still looks pending');
+  t.ok(!(await t.rpc(cat, 'my_connections_v2')).some((c) => c.id === declined.id), 'withdrawal clears the request from the sender’s list');
+  const [after] = await t.sql('select decided_at from public.connections where id = $1', [declined.id]);
+  t.eq(after.decided_at, before.decided_at, 'withdrawing a declined request leaves the cooldown start unchanged');
 }

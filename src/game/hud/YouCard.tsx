@@ -140,14 +140,15 @@ export function YouCard() {
 }
 
 /** Short game-style confirmation toasts. */
-export function Toast() {
+export function Toast({ inDialog = false }: { inDialog?: boolean }) {
   const toast = useGame((s) => s.toast)
+  const dialogOpen = useGame((s) => !!s.openId || s.profileOpen || s.statusOpen || s.invitesOpen || s.connectOpen)
   useEffect(() => {
-    if (!toast) return
+    if (!toast || inDialog) return
     const id = setTimeout(() => useGame.setState({ toast: null }), 4200)
     return () => clearTimeout(id)
-  }, [toast])
-  if (!toast) return null
+  }, [toast, inDialog])
+  if (!toast || dialogOpen !== inDialog) return null
   return (
     <div className={`toast slant toast--${toast.tone}`} key={toast.id}>
       <span className="unslant">{toast.msg}</span>

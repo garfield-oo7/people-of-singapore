@@ -33,12 +33,12 @@ export const districtInfo = (id: DistrictId) => DISTRICTS.find((d) => d.id === i
 /** A district with a room, i.e. one you can travel to. */
 export const isRoomDistrict = (id: DistrictId): id is RoomDistrict => ROOM_DISTRICTS.some((r) => r === id)
 
-/** Travel card photos from public/ui. A null entry uses the district colour. */
-export const DISTRICT_PHOTO: Record<RoomDistrict, string | null> = {
+/** The travel card photo for each built district (public/ui). */
+export const DISTRICT_PHOTO: Record<RoomDistrict, string> = {
   raffles: '/ui/raffles-still.webp',
   tanjongpagar: '/ui/tanjongpagar-portal.webp',
   marinabay: '/ui/marinabay-portal.webp',
-  eastcoastpark: null,
+  eastcoastpark: '/ui/eastcoastpark-portal.webp',
 }
 
 /** The default district (Raffles Place): shared/net/config.ts holds it, so the room server agrees. */

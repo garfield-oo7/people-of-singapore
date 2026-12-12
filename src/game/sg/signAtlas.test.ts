@@ -17,6 +17,7 @@ const civicText = new Set([
   '80  CITY', '市区', 'BUS STOP', 'Tanjong Pagar MRT →', '← Tanjong Pagar MRT', '丹戎巴葛地铁站',
   'BLK 7 · LIFT LOBBY', '第七座 电梯', 'NOTICE BOARD', '布告栏', 'RESIDENTS’ COMMITTEE',
   'Tanjong Pagar Rd', '丹戎巴葛路', 'Craig Rd', '克力路', '120', 'Merlion Park', '鱼尾狮公园',
+  '← To Gardens By The Bay East', 'To Bedok Park Connector →', 'NO CAMPING', '←',
 ])
 
 /** Includes named sign specs outside JSX as well as inline boards and street plates. */
@@ -39,10 +40,14 @@ function literalSignText() {
   return found
 }
 
-it('allows literal sign text only for civic and transport plates', () => {
+it('allows literal sign text only for civic plates and photographed shop descriptions', () => {
   const literals = literalSignText()
   expect(literals.some(l => l.text === 'NOTICE BOARD')).toBe(true)
-  for (const l of literals) expect(civicText.has(l.text), l.where + ' — ' + l.text).toBe(true)
+  const photographed = new Set(['AUTHENTIC KOREAN BBQ', 'Authentic Korean cuisine'])
+  for (const l of literals) {
+    const onShopFascia = l.where === join('src', 'game', 'sg', 'shopSigns.ts') && photographed.has(l.text)
+    expect(civicText.has(l.text) || onShopFascia, l.where + ' — ' + l.text).toBe(true)
+  }
 })
 
 it('fits the district tenants, market and civic plates in distinct atlas cells', () => {

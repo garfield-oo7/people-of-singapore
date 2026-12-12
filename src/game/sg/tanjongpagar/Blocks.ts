@@ -5,7 +5,7 @@ import { SG } from '../palette'
 import type { OsmBuilding, Pt } from '../osm'
 import { ARC, behind, GF, type Frontage, VOID_H } from './layout'
 
-const panels = ['lobby', 'casement', 'brick', 'market', 'housing', 'glass', 'awning'] as const
+const panels = ['lobby', 'casement', 'brick', 'market', 'housing', 'glass', 'awning', 'duxton'] as const
 type Panel = (typeof panels)[number]
 const S = 192
 
@@ -22,7 +22,26 @@ export function blockAtlas(night = false) {
   for (const [i, panel] of panels.entries()) {
     ctx.save()
     ctx.translate(0, i * S)
-    if (night) {
+    if (panel === 'duxton') {
+      // The fascia occupies the top quarter. The remainder maps onto the closed doorway.
+      fill(night ? SG.LIT_MASK_OFF : C.KERB_BLACK, 0, 0, S, S)
+      if (!night) {
+        fill(C.GRILLE, 0, 0, S, 48)
+        for (const x of [2, 22, 152, 172]) fill(C.CONCRETE_AGED, x, 5, 17, 38)
+        fill(C.INTERIOR, 47, 64, 98, 126)
+        for (const x of [52, 99]) {
+          fill(C.TRUNK, x, 72, 41, 110)
+          fill(SG.ONE_RAFFLES_ENTRY_GLASS, x + 3, 79, 35, 90)
+          fill(C.CONCRETE_AGED, x + 3, 85, 35, 2)
+          fill(C.TRUNK, x + 3, 145, 35, 2)
+        }
+        for (const x of [91, 99]) fill(C.GROUND_BOUNCE, x, 102, 2, 66)
+      }
+      ctx.fillStyle = night ? C.TRUNK : C.WALL_WHITE
+      ctx.font = '30px Georgia, serif'
+      ctx.textAlign = 'center'
+      ctx.fillText('Duxton Reserve', S / 2, 34, 84)
+    } else if (night) {
       fill(SG.LIT_MASK_OFF, 0, 0, S, S)
       if (panel === 'housing') {
         for (const x of [20, 101]) {
@@ -135,6 +154,39 @@ export function towerEntrances(b: OsmBuilding, faces: Geo) {
   band(faces, scaled(b.poly, 1.002), 0, 4, 'lobby', 4.4)
 }
 
+// One bay at the surveyed public approach to 83 Duxton Road.
+function duxtonEntrance(faces: Geo, stone: Geo, ring: Pt[]) {
+  const [a, b] = ring
+  const dx = b[0] - a[0], dz = b[1] - a[1]
+  const length = Math.hypot(dx, dz)
+  const ux = dx / length, uz = dz / length
+  const along = (-38.4 - a[0]) * ux + (-138.7 - a[1]) * uz
+  const pt = (x: number, depth: number): Pt => [
+    a[0] + ux * (along - x) + uz * depth,
+    a[1] + uz * (along - x) - ux * depth,
+  ]
+  const face = (depth: number, low: number, high: number, top: number, bottom: number) => {
+    const [lx, lz] = pt(-2.15, depth), [rx, rz] = pt(2.15, depth)
+    const row = panels.length - 1 - panels.indexOf('duxton')
+    const v = (y: number) => (row + 1 - y / S) / panels.length
+    faces.quad([lx, low, lz], [rx, low, rz], [rx, high, rz], [lx, high, lz], [uz, 0, -ux],
+      [[0.002, v(bottom)], [0.998, v(bottom)], [0.998, v(top)], [0.002, v(top)]])
+  }
+  const slab = (left: number, right: number, depth: number, low: number, high: number, colour: string) => {
+    const outline = [pt(left, 0), pt(right, 0), pt(right, depth), pt(left, depth)]
+    stone.color(colour)
+    walls(stone, outline, low, () => high)
+    cap(stone, outline, high, true)
+    if (low > 1) cap(stone, outline, low, false)
+  }
+  face(0.035, 0.17, 2.85, 49, 191)
+  slab(-2.15, 2.15, 0.78, 0.15, 0.17, C.TERRACOTTA)
+  slab(-2.15, -1.9, 0.4, 0.17, 2.85, C.KERB_BLACK)
+  slab(1.9, 2.15, 0.4, 0.17, 2.85, C.KERB_BLACK)
+  slab(-2.15, 2.15, 1.05, 2.85, 3.25, C.GRILLE)
+  face(1.06, 2.85, 3.25, 1, 47)
+}
+
 export function streetBlock(b: OsmBuilding, height: number, faces: Geo, stone: Geo, front?: Frontage) {
   const housing = b.id === 171979324 || b.id === 171979328
   const market = b.id === 171975666,
@@ -188,6 +240,7 @@ export function streetBlock(b: OsmBuilding, height: number, faces: Geo, stone: G
       }
     }
   }
+  if (b.id === 172814074) duxtonEntrance(faces, stone, ring)
   stone.color(C.CONCRETE_AGED)
   cap(stone, ring, upper, true, undefined, b.holes)
   if (b.id === 171979328) band(faces, ring, 0, VOID_H, 'lobby', 4.1)

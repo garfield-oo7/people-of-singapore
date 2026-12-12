@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { bronzePlinth, buildings, colliders, RAFFLES_SEATS } from './layout'
+import { bronzePlinth, buildings, colliders, ground, RAFFLES_SEATS } from './layout'
 
 describe('Raffles Place seat walls', () => {
   it('supports every sitting position across each wall and leaves room to approach from the path', () => {
@@ -65,4 +65,50 @@ it('blocks the tapered corner of the tower on the Battery Road approach', () => 
   expect(covered(...corner)).toBe(true)
   expect(covered(-24.56, -60.76)).toBe(true)
   expect(covered(-23.96, -60.06)).toBe(false)
+})
+
+it('keeps remote feet on the concourse after their position rounds to centimetres', () => {
+  // At this section, the west edge is x=-119.67795. The wire rounds the point outward.
+  expect(ground(-119.68, -110.8)).toBeCloseTo(0.83)
+})
+
+describe("The Arcade's park entrance", () => {
+  it('opens on a mapped edge of its part, carries no shop bay and stays inside the solid part', async () => {
+    const { arcadeEntrance, isArcadeFront } = await import('./overrides')
+    const { shopUnits } = await import('./shopLayout')
+    const part = buildings.find((b) => b.id === arcadeEntrance.id)!
+    const edges = part.poly.map((p, i) => [p, part.poly[(i + 1) % part.poly.length]] as const)
+    expect(edges.filter(([a, b]) => isArcadeFront(a, b))).toHaveLength(1)
+    const [[ax, az], [bx, bz]] = arcadeEntrance.edge
+    const len = Math.hypot(bx - ax, bz - az)
+    const offEdge = ([x, z]: readonly number[]) => Math.abs(((x - ax) * (bz - az) - (z - az) * (bx - ax)) / len)
+    const onFront = shopUnits.filter((u) => offEdge([(u.a[0] + u.b[0]) / 2, (u.a[1] + u.b[1]) / 2]) < 0.1)
+    expect(shopUnits.some((u) => u.key.startsWith(`${arcadeEntrance.id}/`))).toBe(true)
+    expect(onFront).toHaveLength(0)
+    // The recess is drawn behind the wall, so the doorway's centre at full depth is still inside a collider.
+    const inward = [(bz - az) / len, -(bx - ax) / len]
+    const x = (ax + bx) / 2 + inward[0] * arcadeEntrance.depth, z = (az + bz) / 2 + inward[1] * arcadeEntrance.depth
+    expect(colliders.some((b) => x >= b.min[0] && x <= b.max[0] && z >= b.min[2] && z <= b.max[2] && b.min[1] <= 1)).toBe(true)
+  })
+})
+
+describe("Ocean Financial Centre's canopy columns", () => {
+  it('stand under the canopy, clear of the tower', async () => {
+    const { ofcPlaza } = await import('./overrides')
+    const { ofcColumns } = await import('./streetMesh')
+    const inside = ([x, z]: readonly number[], poly: readonly (readonly number[])[]) => {
+      let hit = false
+      for (let i = 0, j = poly.length - 1; i < poly.length; j = i++)
+        if (poly[i][1] > z !== poly[j][1] > z && x < ((poly[j][0] - poly[i][0]) * (z - poly[i][1])) / (poly[j][1] - poly[i][1]) + poly[i][0]) hit = !hit
+      return hit
+    }
+    const roof = buildings.find((b) => b.id === ofcPlaza.roof)!.poly
+    const tower = buildings.find((b) => b.id === 1566589608)!.poly
+    const columns = ofcColumns(roof)
+    expect(columns).toHaveLength(ofcPlaza.columns.length)
+    for (const c of columns) {
+      expect(inside(c, roof)).toBe(true)
+      expect(inside(c, tower)).toBe(false)
+    }
+  })
 })

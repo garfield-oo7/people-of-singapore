@@ -1,6 +1,6 @@
 'use client'
 
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { getCharacter } from '../characters/roster'
 import { bodies, player } from '../people/bodies'
 import { usePeople } from '../people/directory'
@@ -11,6 +11,7 @@ import { goTo } from '../travel/goTo'
 import { activeStatus } from '../status'
 import { isTouch } from '../device'
 import { districtInfo, sceneDistrict } from '../districts/registry'
+import { useNet } from '../net/useNet'
 
 const EXAMPLES = ['design engineer', 'open to work', 'Tanjong Pagar', 'design systems', 'founder']
 
@@ -52,34 +53,47 @@ export function Search() {
   const phase = useGame((s) => s.phase)
   const open = useGame((s) => s.searchOpen)
   const setSearch = useGame((s) => s.setSearch)
+  const replaced = useNet((s) => s.status === 'replaced')
   const [query, setQuery] = useState('')
   const [cat, setCat] = useState<Category>('all')
   const [sel, setSel] = useState(0)
   const [tick, setTick] = useState(0)
   const input = useRef<HTMLInputElement>(null)
+  const dialog = useRef<HTMLDialogElement>(null)
   const people = usePeople()
   const list = useRef<HTMLDivElement>(null)
 
-  // F opens, Esc closes
+  // F opens the directory. The modal handles Escape.
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       const g = useGame.getState()
       if (g.phase !== 'play') return
-      if (!g.searchOpen && !g.statusOpen && !g.connectOpen && !g.invitesOpen && !g.profileOpen && !g.openId && !g.paused && !g.portalOpen && !g.travel && e.code === 'KeyF' && !isTyping(e)) {
+      if (!g.searchOpen && !g.statusOpen && !g.connectOpen && !g.invitesOpen && !g.profileOpen && !g.openId && !g.paused && !g.portalOpen && !g.travel && e.code === 'KeyF' && !e.ctrlKey && !e.metaKey && !e.altKey && !isTyping(e)) {
         e.preventDefault()
         setSearch(true)
-      } else if (g.searchOpen && e.code === 'Escape') setSearch(false)
+      }
     }
     window.addEventListener('keydown', onKey)
     return () => window.removeEventListener('keydown', onKey)
   }, [setSearch])
+
+  useLayoutEffect(() => {
+    if (!open || phase !== 'play') return
+    if (replaced) {
+      setSearch(false)
+      return
+    }
+    const el = dialog.current
+    el?.showModal()
+    if (!isTouch) input.current?.focus()
+    return () => el?.close()
+  }, [open, phase, replaced, setSearch])
 
   // live distances while open
   useEffect(() => {
     if (!open) return
     setSel(0)
     const id = setInterval(() => setTick((t) => t + 1), 500)
-    if (!isTouch) requestAnimationFrame(() => input.current?.focus()) // (phones: don't throw up the keyboard)
     return () => clearInterval(id)
   }, [open])
 
@@ -97,6 +111,10 @@ export function Search() {
   }, [open, query, cat, tick])
 
   useEffect(() => {
+    setSel((s) => Math.min(s, Math.max(0, rows.length - 1)))
+  }, [rows.length])
+
+  useEffect(() => {
     list.current?.querySelector('.find-row--sel')?.scrollIntoView({ block: 'nearest' })
   }, [sel])
 
@@ -104,10 +122,18 @@ export function Search() {
 
   // someone in another district → goTo walks you to the portal, through, then to them
   const choose = (id: string) => goTo({ kind: 'person', id })
+  const changeQuery = (value: string) => {
+    setQuery(value)
+    setSel(0)
+  }
+  const pickQuery = (value: string) => {
+    changeQuery(value)
+    input.current?.focus()
+  }
   const onKeyDown = (e: React.KeyboardEvent) => {
     if (e.key === 'ArrowDown') {
       e.preventDefault()
-      setSel((s) => Math.min(rows.length - 1, s + 1))
+      if (rows.length) setSel((s) => Math.min(rows.length - 1, s + 1))
     } else if (e.key === 'ArrowUp') {
       e.preventDefault()
       setSel((s) => Math.max(0, s - 1))
@@ -115,14 +141,25 @@ export function Search() {
   }
 
   return (
-    <div className="find" onMouseDown={(e) => e.target === e.currentTarget && setSearch(false)}>
+    <dialog
+      ref={dialog}
+      className="find"
+      aria-labelledby="find-title"
+      onClose={(e) => { if (!e.currentTarget.open) setSearch(false) }}
+      onMouseDown={(e) => {
+        if (e.target === e.currentTarget) {
+          e.preventDefault()
+          e.currentTarget.close()
+        }
+      }}
+    >
       <div className="find-card">
         <header className="find-bar">
-          <span className="find-tag">
+          <span className="find-tag" id="find-title">
             <span className="find-glass" /> FIND SOMEONE IN THE CITY
           </span>
           <span className="find-count">{people.length} PEOPLE ACROSS SINGAPORE</span>
-          <button className="find-esc" onClick={() => setSearch(false)} aria-label="Close search">
+          <button className="find-esc" onClick={() => dialog.current?.close()} aria-label="Close search">
             <span className="keycap">ESC</span>
           </button>
         </header>
@@ -132,17 +169,14 @@ export function Search() {
             <input
               ref={input}
               value={query}
-              onChange={(e) => {
-                setQuery(e.target.value)
-                setSel(0)
-              }}
+              onChange={(e) => changeQuery(e.target.value)}
               onKeyDown={onKeyDown}
               placeholder="Name, role, what they’re looking for, area…"
               spellCheck={false}
               aria-label="Search people"
             />
             {query && (
-              <button className="find-clear" onClick={() => (setQuery(''), input.current?.focus())} aria-label="Clear search">
+              <button className="find-clear" onClick={() => pickQuery('')} aria-label="Clear search">
                 CLEAR
               </button>
             )}
@@ -153,6 +187,7 @@ export function Search() {
               <button
                 key={c.id}
                 className={`chip slant${cat === c.id ? ' chip--on' : ''}`}
+                aria-pressed={cat === c.id}
                 onClick={() => {
                   setCat(c.id)
                   setSel(0)
@@ -175,7 +210,7 @@ export function Search() {
                 <span>
                   Try{' '}
                   {EXAMPLES.map((ex) => (
-                    <button key={ex} onClick={() => (setQuery(ex), input.current?.focus())}>
+                    <button key={ex} onClick={() => pickQuery(ex)}>
                       {ex}
                     </button>
                   ))}
@@ -244,6 +279,6 @@ export function Search() {
           </span>
         </footer>
       </div>
-    </div>
+    </dialog>
   )
 }

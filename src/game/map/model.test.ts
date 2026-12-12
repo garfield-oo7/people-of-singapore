@@ -12,6 +12,7 @@ import {
   labelRect,
   labelWidth,
   layoutPins,
+  pinAtPointer,
   limitsFor,
   MAX_ZOOM,
   northOnMinimap,
@@ -43,7 +44,7 @@ const pinsOf = (places: readonly MapPlace[], portal: typeof PORTAL, walk: WalkRe
 const TALL: WalkRect = { minX: -60, maxX: 126, minZ: -220, maxZ: 76 }
 
 const rects = (ls: PinLayout[]) =>
-  ls.filter((l) => l.side).map((l) => labelRect(l.side!, l.sx, l.sy, labelWidth(l.pin.label), SIZE).r)
+  ls.filter((l) => l.side).map((l) => labelRect(l.side!, l.sx, l.sy, labelWidth(l.pin.label), SIZE, l.pin.kind).r)
 const anyOverlap = (rs: number[][]) => rs.some((a, i) => rs.some((b, j) => i < j && a[0] < b[2] && a[2] > b[0] && a[1] < b[3] && a[3] > b[1]))
 
 describe('walkable window', () => {
@@ -151,6 +152,14 @@ describe('labels', () => {
   const l = limitsFor(box, SIZE)
   const close: View = { cx: 0, cz: 0, s: l.max }
 
+  it('selects the nearest overlapping dot, keeping the hit button at the midpoint', () => {
+    const [a, b] = pinsOf([place('a', 0, 0), place('b', 1, 1)], PORTAL, SQ)
+    const first: PinLayout = { pin: a, sx: 100, sy: 50, side: null, dx: 0 }
+    const second: PinLayout = { ...first, pin: b, sx: 108 }
+    expect(pinAtPointer([first, second], second, 101, 50)).toBe(a)
+    expect(pinAtPointer([first, second], second, 104, 50)).toBe(b)
+  })
+
   it('gives the portal its name first, then the highest rank', () => {
     const pins = pinsOf([place('low', -20, 39, 1), place('high', -20, 39, 9)], PORTAL, SQ)
     const ls = layoutPins(pins, { ...close, cx: PORTAL.x, cz: PORTAL.z }, SIZE, l)
@@ -193,8 +202,20 @@ describe('labels', () => {
     const pins = pinsOf([place('a', 0, 0, 1, 'A LONG NAME THAT WOULD COVER'), place('b', 3, -2, 9), place('c', 3, 2, 9)], PORTAL, SQ)
     const ls = layoutPins(pins, close, SIZE, l)
     for (const x of ls.filter((x) => x.side)) {
-      const [x0, y0, x1, y1] = labelRect(x.side!, x.sx, x.sy, labelWidth(x.pin.label), SIZE).r
+      const [x0, y0, x1, y1] = labelRect(x.side!, x.sx, x.sy, labelWidth(x.pin.label), SIZE, x.pin.kind).r
       for (const o of ls.filter((o) => o !== x && o.pin.rank >= x.pin.rank)) expect(o.sx + 7 <= x0 || o.sx - 7 >= x1 || o.sy + 7 <= y0 || o.sy - 7 >= y1).toBe(true)
+    }
+  })
+
+  it('keeps a lower-ranked venue marker clickable beside a promenade label when both fit', () => {
+    const pins = pinsOf([place('promenade', 0, 0, 80, 'ONE FULLERTON PROMENADE'), place('jypsy', 0, -20 / close.s, 30)], PORTAL, SQ)
+    const layout = layoutPins(pins, close, SIZE, l)
+    const promenade = layout.find((item) => item.pin.id === 'promenade')!
+    const venue = layout.find((item) => item.pin.id === 'jypsy')!
+    expect(promenade.side).not.toBeNull()
+    for (const [left, top, right, bottom] of rects(layout.filter((item) => item !== venue))) {
+      expect(venue.sx + 7 <= left || venue.sx - 7 >= right ||
+        venue.sy + 7 <= top || venue.sy - 7 >= bottom).toBe(true)
     }
   })
 
@@ -219,7 +240,7 @@ describe('labels', () => {
     const v: View = { cx: -(SIZE.w / 2 - 40) / l.max, cz: (SIZE.h / 2 - 100) / l.max, s: l.max }
     const ls = layoutPins(pinsOf(edge, PORTAL, SQ), v, SIZE, l, [tools])
     for (const x of ls.filter((x) => x.side)) {
-      const r = labelRect(x.side!, x.sx, x.sy, labelWidth(x.pin.label), SIZE).r
+      const r = labelRect(x.side!, x.sx, x.sy, labelWidth(x.pin.label), SIZE, x.pin.kind).r
       expect(r[0] < tools[2] && r[2] > tools[0] && r[1] < tools[3] && r[3] > tools[1]).toBe(false)
     }
   })

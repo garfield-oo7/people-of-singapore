@@ -1,10 +1,12 @@
 import { registerDistrict } from '../../districts/active'
-import { arrival, colliders, destinations, isWater, portal, spawn, surface, trees } from './layout'
+import { arrival, benches, colliders, destinations, isWater, portal, spawn, surface, trees } from './layout'
+import { basket } from './raintree'
 
 registerDistrict({
   id: 'eastcoastpark',
   area: 'EAST COAST PARK · AREA C',
   colliders: colliders(),
+  seats: [...benches, basket],
   closedToTravel: isWater,
   ground: () => 0.06,
   surface,

@@ -203,7 +203,7 @@ let fontsReady = false
 
 /** The font stack for a sign's second line: Chinese, then Korean and Tamil; each glyph comes from the first face that has it. */
 export function scriptFonts() {
-  return `${fontVar('--font-zh')}, ${fontVar('--font-ko')}, ${fontVar('--font-ta')}, sans-serif`
+  return '"SG Sign SC", "SG Sign KR", "SG Sign Tamil", sans-serif'
 }
 
 /**
@@ -215,10 +215,10 @@ export function useFontsReady() {
   fontPromise ??= Promise.all([
     document.fonts.load(`italic 800 64px ${fontVar('--font-display')}`, 'ABC'),
     document.fonts.load(`600 64px ${fontVar('--font-body')}`, 'ABC'),
-    document.fonts.load(`700 64px ${fontVar('--font-zh')}`, SIGN_GLYPHS.zh),
-    document.fonts.load(`600 64px ${fontVar('--font-zh')}`, SIGN_GLYPHS.zh),
-    document.fonts.load(`700 64px ${fontVar('--font-ko')}`, SIGN_GLYPHS.ko),
-    document.fonts.load(`700 64px ${fontVar('--font-ta')}`, SIGN_GLYPHS.ta),
+    document.fonts.load('700 64px "SG Sign SC"', SIGN_GLYPHS.zh),
+    document.fonts.load('600 64px "SG Sign SC"', SIGN_GLYPHS.zh),
+    document.fonts.load('700 64px "SG Sign KR"', SIGN_GLYPHS.ko),
+    document.fonts.load('700 64px "SG Sign Tamil"', SIGN_GLYPHS.ta),
   ]).then(
     () => {
       fontsReady = true

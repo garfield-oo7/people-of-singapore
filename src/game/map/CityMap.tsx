@@ -21,6 +21,7 @@ import {
   fitView,
   LANDING_ZOOM,
   layoutPins,
+  pinAtPointer,
   lerpView,
   limitsFor,
   panBy,
@@ -39,7 +40,6 @@ import { mapPeople } from './people'
 import { closeMap, isMapOpen, mapBlocked, openMap, useMap } from './state'
 
 const reducedMotion = () => typeof window !== 'undefined' && window.matchMedia('(prefers-reduced-motion: reduce)').matches
-const TOOLS_WIDTH = 66
 
 /** The city map (M): owns the keys that open and close it, and closes itself when anything else takes the screen. */
 export function CityMap() {
@@ -54,9 +54,9 @@ export function CityMap() {
       if (isMapOpen()) {
         if (e.code === 'KeyM' && e.shiftKey) return // mute still works
         e.stopImmediatePropagation()
+        if (e.code === 'Escape') e.preventDefault()
         if (e.repeat) return
         if (e.code === 'Escape') {
-          e.preventDefault()
           if (useMap.getState().sel) useMap.setState({ sel: null })
           else closeMap()
         } else if (plainM) closeMap()
@@ -72,9 +72,13 @@ export function CityMap() {
     const unsub = useGame.subscribe(() => {
       if (isMapOpen() && mapBlocked()) closeMap(false)
     })
+    const unsubNet = useNet.subscribe((s) => {
+      if (s.status === 'replaced' && isMapOpen()) closeMap(false)
+    })
     return () => {
       window.removeEventListener('keydown', onKey, true)
       unsub()
+      unsubNet()
     }
   }, [])
 
@@ -92,6 +96,7 @@ function MapCard() {
   const pins = useMemo(() => pinsOf(mapPlaces(district), geom.portal, geom.walk, walkable, geom.reach), [district, geom])
   const box = useMemo(() => regionBox(geom.walk, pins), [geom, pins])
 
+  const dialog = useRef<HTMLDialogElement>(null)
   const stage = useRef<HTMLDivElement>(null)
   const canvas = useRef<HTMLCanvasElement>(null)
   const overlay = useRef<HTMLCanvasElement>(null)
@@ -99,11 +104,20 @@ function MapCard() {
   const [view, setView] = useState<View | null>(null)
   const viewRef = useRef<View | null>(null)
   viewRef.current = view
+  const wholeDistrictView = useRef(true)
+  const lastSize = useRef<Size | null>(null)
   const [landing, setLanding] = useState(true)
   const anim = useRef(0)
+  const animationTarget = useRef<View | null>(null)
   const [tick, setTick] = useState(0)
   const pointers = useRef(new Map<number, { x: number; y: number }>())
   const dragged = useRef(false)
+
+  useLayoutEffect(() => {
+    const el = dialog.current
+    el?.showModal()
+    return () => el?.close()
+  }, [])
 
   useLayoutEffect(() => {
     const el = stage.current
@@ -117,16 +131,12 @@ function MapCard() {
 
   const ready = size.w > 0 && size.h > 0
   const limits = useMemo(() => limitsFor(box, ready ? size : { w: 1, h: 1 }), [box, size, ready])
-  const fit = useMemo(() => {
-    const viewport = ready ? size : { w: 1, h: 1 }
-    const inset = viewport.w > TOOLS_WIDTH * 2 && viewport.w < 500 ? TOOLS_WIDTH : 0
-    const view = fitView(allBox(geom.walk, pins), { w: viewport.w - inset, h: viewport.h })
-    return clampView({ ...view, cx: view.cx + inset / (2 * view.s) }, limits)
-  }, [geom, pins, size, ready, limits])
+  const fit = useMemo(() => clampView(fitView(allBox(geom.walk, pins), ready ? size : { w: 1, h: 1 }), limits), [geom, pins, size, ready, limits])
 
   /** Stop any move in progress. Cutting the opening zoom short shows the names straight away. */
   const stop = () => {
     cancelAnimationFrame(anim.current)
+    animationTarget.current = null
     setLanding(false)
   }
 
@@ -134,10 +144,12 @@ function MapCard() {
     cancelAnimationFrame(anim.current)
     const from = viewRef.current
     if (!from || reducedMotion()) {
+      animationTarget.current = null
       setView(to)
       done?.()
       return
     }
+    animationTarget.current = to
     // timed by the clock, not by frames: a slow frame skips ahead instead of stretching the move
     const t0 = performance.now()
     const step = () => {
@@ -145,7 +157,10 @@ function MapCard() {
       const t = Math.min(1, Math.max(0, (performance.now() - t0) / ms))
       setView(lerpView(from, to, easeInOut(t)))
       if (t < 1) anim.current = requestAnimationFrame(step)
-      else done?.()
+      else {
+        animationTarget.current = null
+        done?.()
+      }
     }
     anim.current = requestAnimationFrame(step)
   }
@@ -167,11 +182,17 @@ function MapCard() {
     return () => clearInterval(id)
   }, [])
 
-  // keep the view inside the limits when the stage resizes
+  // Refit the overview on rotation. Keep the player's chosen pan and zoom otherwise.
   useEffect(() => {
-    if (viewRef.current && !landing) setView(clampView(viewRef.current, limits))
+    if (!ready) return
+    const previous = lastSize.current
+    lastSize.current = size
+    if (!viewRef.current || !previous || (previous.w === size.w && previous.h === size.h)) return
+    const desired = animationTarget.current ?? viewRef.current
+    stop()
+    setView(wholeDistrictView.current ? fit : clampView(desired, limits))
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [limits])
+  }, [fit, limits, ready, size])
 
   // the board: the district, painted only when the view moves
   useEffect(() => {
@@ -229,7 +250,7 @@ function MapCard() {
     const [mx, my] = me ? [(me.x - view.cx) * view.s + size.w / 2, (me.z - view.cz) * view.s + size.h / 2] : [-99, -99]
     // the zoom buttons, the credit and your arrow stay uncovered
     const keepOut: Rect[] = [
-      [size.w - TOOLS_WIDTH, 8, size.w, 196],
+      [size.w - 66, 8, size.w, 196],
       [size.w - 220, size.h - 28, size.w, size.h],
       [mx - 13, my - 13, mx + 13, my + 13],
     ]
@@ -241,11 +262,15 @@ function MapCard() {
   const zoomBy = (k: number) => {
     const v = viewRef.current
     stop()
-    if (v) animateTo(clampView({ ...v, s: v.s * k }, limits), 260)
+    if (v) {
+      wholeDistrictView.current = false
+      animateTo(clampView({ ...v, s: v.s * k }, limits), 260)
+    }
   }
   const zoomAround = (k: number, px: number, py: number) => {
     const v = viewRef.current
     if (!v) return
+    wholeDistrictView.current = false
     stop()
     setView(zoomAt(v, k, px, py, size, limits))
   }
@@ -290,6 +315,7 @@ function MapCard() {
         dragged.current = true
         e.currentTarget.setPointerCapture(e.pointerId)
       }
+      wholeDistrictView.current = false
       stop()
       setView(panBy(v, dx, dy, limits))
     }
@@ -300,8 +326,8 @@ function MapCard() {
     if (was && !dragged.current && !(e.target as HTMLElement).closest('button')) useMap.setState({ sel: null })
   }
 
-  const pick = (s: NonNullable<ReturnType<typeof useMap.getState>['sel']>) => {
-    if (!dragged.current) useMap.setState({ sel: s })
+  const pick = (s: NonNullable<ReturnType<typeof useMap.getState>['sel']>, detail: number) => {
+    if (detail === 0 || !dragged.current) useMap.setState({ sel: s })
   }
 
   const toScreenX = (x: number) => (view ? (x - view.cx) * view.s + size.w / 2 : 0)
@@ -312,14 +338,22 @@ function MapCard() {
   const selPin = sel?.kind === 'pin' ? pins.find((p) => p.id === sel.id) : undefined
 
   return (
-    <div
+    <dialog
+      ref={dialog}
+      aria-label={`Map · ${info.name}`}
       className="map-ov"
+      onClose={(e) => { if (!e.currentTarget.open) closeMap(false) }}
+      onCancel={(e) => {
+        e.preventDefault()
+        if (sel) useMap.setState({ sel: null })
+        else closeMap()
+      }}
       onMouseDown={(e) => e.stopPropagation()}
       onClick={(e) => {
         if (e.target === e.currentTarget) closeMap()
       }}
     >
-      <section className="map-card" aria-label={`Map · ${info.name}`}>
+      <section className="map-card">
         <header className="map-head">
           <span className="cr-tag slant">
             <span className="unslant">MAP</span>
@@ -356,19 +390,29 @@ function MapCard() {
             <>
               <div className="map-names">
                 {/* lowest rank first in the DOM, so the portal and landmarks sit on top */}
-                {[...layout].reverse().map(({ pin, sx, sy, side, dx }) => (
-                  <button
-                    key={pin.id}
-                    className={`map-place map-place--${pin.kind}${side ? ` map-place--${side}` : ' map-place--dot'}${pin.walkable ? '' : ' map-place--away'}${selPin?.id === pin.id ? ' map-place--on' : ''}`}
-                    style={{ left: sx, top: sy }}
-                    onClick={() => pick({ kind: 'pin', id: pin.id })}
-                    title={pin.label}
-                    aria-label={pin.label}
-                  >
-                    <i />
-                    {side && <span style={{ '--dx': `${dx}px` } as CSSProperties}>{pin.label}</span>}
-                  </button>
-                ))}
+                {[...layout].reverse().map((item) => {
+                  const { pin, sx, sy, side, dx } = item
+                  return (
+                    <button
+                      key={pin.id}
+                      className={`map-place map-place--${pin.kind}${side ? ` map-place--${side}` : ' map-place--dot'}${pin.walkable ? '' : ' map-place--away'}${selPin?.id === pin.id ? ' map-place--on' : ''}`}
+                      style={{ left: sx, top: sy }}
+                      onClick={(e) => {
+                        if (!e.detail || e.target instanceof HTMLSpanElement) return pick({ kind: 'pin', id: pin.id }, e.detail)
+                        const r = e.currentTarget.getBoundingClientRect()
+                        const x = sx + (e.clientX - r.left - r.width / 2) * (e.currentTarget.offsetWidth / r.width)
+                        const y = sy + (e.clientY - r.top - r.height / 2) * (e.currentTarget.offsetHeight / r.height)
+                        const selected = pinAtPointer(layout, item, x, y)
+                        pick({ kind: 'pin', id: selected.id }, e.detail)
+                      }}
+                      title={pin.label}
+                      aria-label={pin.label}
+                    >
+                      <i />
+                      {side && <span style={{ '--dx': `${dx}px` } as CSSProperties}>{pin.label}</span>}
+                    </button>
+                  )
+                })}
               </div>
               {route.target && route.at && <span className="map-target" style={{ left: toScreenX(route.at[0]), top: toScreenY(route.at[1]) }} />}
               {people.map((p) => (
@@ -376,7 +420,7 @@ function MapCard() {
                   key={p.id}
                   className={`map-person${p.live && p.conn ? ' map-person--both' : ''}`}
                   style={{ left: toScreenX(p.x), top: toScreenY(p.z), background: p.live ? MAP.LIVE : MAP.CONNECTED }}
-                  onClick={() => pick({ kind: 'person', id: p.id })}
+                  onClick={(e) => pick({ kind: 'person', id: p.id }, e.detail)}
                   aria-label={getPeople().find((x) => x.id === p.id)?.name ?? 'Someone'}
                 />
               ))}
@@ -398,7 +442,15 @@ function MapCard() {
             <button className="map-tool" onClick={() => zoomBy(1 / 1.5)} aria-label="Zoom out">
               −
             </button>
-            <button className="map-tool map-tool--word" onClick={() => (stop(), animateTo(fit, 520))} aria-label="The whole district">
+            <button
+              className="map-tool map-tool--word"
+              onClick={() => {
+                wholeDistrictView.current = true
+                stop()
+                animateTo(fit, 520)
+              }}
+              aria-label="The whole district"
+            >
               ALL
             </button>
             <button
@@ -406,7 +458,10 @@ function MapCard() {
               onClick={() => {
                 const v = viewRef.current
                 stop()
-                if (me && v) animateTo(clampView({ cx: me.x, cz: me.z, s: Math.max(v.s, YOU_ZOOM) }, limits), 520)
+                if (me && v) {
+                  wholeDistrictView.current = false
+                  animateTo(clampView({ cx: me.x, cz: me.z, s: Math.max(v.s, YOU_ZOOM) }, limits), 520)
+                }
               }}
               aria-label="Centre on you"
             >
@@ -436,7 +491,7 @@ function MapCard() {
           </footer>
         )}
       </section>
-    </div>
+    </dialog>
   )
 }
 

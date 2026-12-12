@@ -3,7 +3,7 @@ import type { RealtimeChannel } from '@supabase/supabase-js'
 import { supabase } from '@/lib/supabase'
 import { useConnect, viewNow } from './connect'
 import { perfHooks } from './device'
-import { useDirectory } from './people/directory'
+import { directorySessionVersion, useDirectory } from './people/directory'
 import { useGame } from './store'
 import {
   ACK_MAX,
@@ -108,10 +108,12 @@ function queueAck(kind: AckKind, ids: string[]) {
  */
 async function sendAcks(kind: AckKind, ids: string[]): Promise<string[]> {
   if (!supabase || !ids.length) return []
+  const owner = directorySessionVersion()
   for (const id of ids) ackSent[kind].add(id)
   const failed: string[] = []
   for (const part of chunks(ids, ACK_MAX)) {
     const { data, error } = await supabase.rpc('ack_messages', { p_ids: part, p_kind: kind }).then(undefined, (e: unknown) => ({ data: null, error: e }))
+    if (owner !== directorySessionVersion()) return []
     if (error || !(data as { ok?: boolean } | null)?.ok) {
       for (const id of part) ackSent[kind].delete(id)
       failed.push(...part)
@@ -129,6 +131,7 @@ async function sendAcks(kind: AckKind, ids: string[]): Promise<string[]> {
 async function flushAcks() {
   ackTimer = null
   if (!supabase) return
+  const owner = directorySessionVersion()
   // seen is decided again now: the tab may have been hidden, the chat closed or covered, since it was on screen
   const view = viewNow()
   const seen = [...ackQueue.seen].filter((id) => {
@@ -139,6 +142,7 @@ async function flushAcks() {
   ackQueue.seen.clear()
   ackQueue.delivered.clear()
   const [seenFailed, deliveredFailed] = await Promise.all([sendAcks('seen', seen), sendAcks('delivered', delivered)])
+  if (owner !== directorySessionVersion()) return
   if (!seenFailed.length && !deliveredFailed.length) {
     ackBackoff = 0
     return
@@ -196,10 +200,12 @@ export const sendTyping = everyAtMost(TYPING_EVERY_MS, (connId) => {
 /** Fetches a thread's newest page and merges it in (nothing else: no panel, no read). True if it loaded. */
 async function fetchThread(connId: string) {
   if (!supabase) return false
+  const owner = directorySessionVersion()
   const { data, error } = await supabase.rpc('thread_messages', {
     p_conn: connId,
     p_limit: PAGE,
   })
+  if (owner !== directorySessionVersion()) return false
   if (error) {
     useChat.setState((s) => ({ failed: { ...s.failed, [connId]: true } }))
     return false
@@ -222,8 +228,9 @@ async function fetchThread(connId: string) {
 
 /** Opens a thread: the last messages, then marks it read. */
 export async function openThread(connId: string) {
+  const owner = directorySessionVersion()
   useConnect.getState().showThread(connId)
-  if (await fetchThread(connId)) useConnect.getState().threadRead(connId)
+  if (await fetchThread(connId) && owner === directorySessionVersion()) useConnect.getState().threadRead(connId)
 }
 
 /** Scrolling up: the page before the oldest loaded message. */
@@ -231,12 +238,13 @@ export async function loadOlder(connId: string) {
   const list = useChat.getState().threads[connId]
   const oldest = list?.find((m) => !m.pending && !m.failed)
   if (!supabase || !oldest || !useChat.getState().more[connId]) return
+  const owner = directorySessionVersion()
   const { data, error } = await supabase.rpc('thread_messages', {
     p_conn: connId,
     p_before: oldest.created_at,
     p_limit: PAGE,
   })
-  if (error) return
+  if (error || owner !== directorySessionVersion()) return
   const older = (data ?? []) as Msg[]
   merge(connId, older)
   useChat.setState((s) => ({ more: { ...s.more, [connId]: older.length === PAGE } }))
@@ -252,18 +260,21 @@ export async function loadOlder(connId: string) {
  */
 export async function catchUpChat({ receipts = false }: { receipts?: boolean } = {}) {
   if (!supabase || !me() || useDirectory.getState().me?.status !== 'approved') return
+  const owner = directorySessionVersion()
   const open = useConnect.getState().threadId
   const refresh = open && open in useChat.getState().threads ? fetchThread(open) : null
   await drainInbox()
   await refresh
+  if (owner !== directorySessionVersion()) return
   if (receipts || !useChat.getState().live) await refreshReceipts()
 }
 
 async function drainInbox() {
+  const owner = directorySessionVersion()
   const asked = new Set<string>()
   for (let page = 0; page < INBOX_PAGES; page++) {
     const { data, error } = await supabase!.rpc('chat_inbox')
-    if (error) return
+    if (error || owner !== directorySessionVersion()) return
     const inbox = (data ?? []) as Msg[]
     if (!inbox.length) return
     useChat.setState((s) => {
@@ -280,6 +291,7 @@ async function drainInbox() {
     // a page with nothing new means the acknowledgements aren't landing: stop and let the retry take over
     if (!fresh.length) return
     const failed = await sendAcks('delivered', fresh)
+    if (owner !== directorySessionVersion()) return
     if (failed.length) {
       queueAck('delivered', failed)
       return
@@ -291,6 +303,7 @@ async function drainInbox() {
 /** Fresh receipts for your messages in the loaded threads that aren't seen yet, newest first, in batches of 200. */
 async function refreshReceipts() {
   const uid = me()
+  const owner = directorySessionVersion()
   let budget = RECEIPTS_MAX
   for (const [connId, list] of Object.entries(useChat.getState().threads)) {
     const ids = list
@@ -301,6 +314,7 @@ async function refreshReceipts() {
     budget -= ids.length
     for (const part of chunks(ids, ACK_MAX)) {
       const { data, error } = await supabase!.rpc('message_receipts', { p_conn: connId, p_ids: part })
+      if (owner !== directorySessionVersion()) return
       const r = data as { ok?: boolean; receipts?: Receipt[] } | null
       if (error || !r?.ok) break
       if (r.receipts?.length) setReceipts(r.receipts)
@@ -320,6 +334,7 @@ export async function sendMessage(connId: string, raw: string, retryId?: string)
   const uid = me()
   const body = raw.trim()
   if (!supabase || !uid || !body) return
+  const owner = directorySessionVersion()
   const tmpId = retryId ?? `tmp-${crypto.randomUUID()}`
   const tmp: Msg = {
     id: tmpId,
@@ -336,10 +351,14 @@ export async function sendMessage(connId: string, raw: string, retryId?: string)
     },
   }))
 
-  const { data, error } = await supabase.rpc('send_message', {
-    p_conn: connId,
-    p_body: body,
-  })
+  const { data: auth } = await supabase.auth.getSession()
+  if (owner !== directorySessionVersion()) return
+  const session = auth.session
+  // PostgREST resolves the client's default token at dispatch. Pin this write to the account that queued it.
+  const { data, error } = session?.user.id === uid
+    ? await supabase.rpc('send_message', { p_conn: connId, p_body: body }).setHeader('Authorization', `Bearer ${session.access_token}`)
+    : { data: null, error: true }
+  if (owner !== directorySessionVersion()) return
   const r = (data ?? null) as {
     ok: boolean
     state: string
@@ -409,19 +428,28 @@ export async function startChat() {
   const uid = useDirectory.getState().userId
   const member = useDirectory.getState().me?.status === 'approved'
   if (!supabase || !uid || !member) return stopChat()
-  if (channel && channelUid === uid) return
+  if (channelUid === uid) return
   stopChat()
   channelUid = uid
+  const owner = directorySessionVersion()
   // private channels check RLS on realtime.messages with your login
-  await supabase.realtime.setAuth()
-  if (channelUid !== uid) return
-  channel = supabase
-    .channel(`user:${uid}`, { config: { private: true } })
-    .on('broadcast', { event: 'message' }, ({ payload }) => onMessage(payload as Msg))
-    .on('broadcast', { event: 'receipt' }, ({ payload }) => onReceipt(payload))
-    .on('broadcast', { event: 'typing' }, ({ payload }) => onTyping(payload))
-    .on('broadcast', { event: 'connections' }, () => void useConnect.getState().load())
+  try {
+    await supabase.realtime.setAuth()
+  } catch {
+    if (channelUid === uid && owner === directorySessionVersion()) channelUid = null
+    return
+  }
+  if (channelUid !== uid || owner !== directorySessionVersion()) return
+  const next = supabase.channel(`user:${uid}`, { config: { private: true } })
+  channel = next
+  const active = () => channel === next && owner === directorySessionVersion()
+  next
+    .on('broadcast', { event: 'message' }, ({ payload }) => { if (active()) onMessage(payload as Msg) })
+    .on('broadcast', { event: 'receipt' }, ({ payload }) => { if (active()) onReceipt(payload) })
+    .on('broadcast', { event: 'typing' }, ({ payload }) => { if (active()) onTyping(payload) })
+    .on('broadcast', { event: 'connections' }, () => { if (active()) void useConnect.getState().load() })
     .subscribe((status) => {
+      if (!active()) return
       const live = status === 'SUBSCRIBED'
       useConnect.getState().setLive(live)
       useChat.setState({ live })
@@ -429,6 +457,7 @@ export async function startChat() {
       if (live) {
         void useConnect.getState().load()
         void catchUpChat({ receipts: true }).then(() => {
+          if (!active()) return
           const t = onScreenThread(viewNow())
           if (t) useConnect.getState().threadRead(t)
         })
@@ -437,9 +466,10 @@ export async function startChat() {
 }
 
 export function stopChat() {
-  if (channel) void supabase?.removeChannel(channel)
+  const previous = channel
   channel = null
   channelUid = null
+  if (previous) void supabase?.removeChannel(previous)
   useConnect.getState().setLive(false)
   useChat.setState({ ...EMPTY_STATE })
   early.clear()
@@ -461,9 +491,11 @@ if (perfHooks && typeof window !== 'undefined') {
 /** Block: ends the match, deletes the chat for both, and neither of you can ask again. */
 export async function blockMember(otherId: string) {
   if (!supabase) return false
+  const owner = directorySessionVersion()
   const { data, error } = await supabase.rpc('block_member', {
     p_other: otherId,
   })
+  if (owner !== directorySessionVersion()) return false
   await useConnect.getState().ended()
   return !error && !!(data as { ok?: boolean } | null)?.ok
 }
@@ -471,10 +503,12 @@ export async function blockMember(otherId: string) {
 /** Report: the admins get a copy of the request and the last messages, then it blocks. */
 export async function reportMember(connId: string, reason: string): Promise<'ok' | 'limit' | 'failed'> {
   if (!supabase) return 'failed'
+  const owner = directorySessionVersion()
   const { data, error } = await supabase.rpc('report_member', {
     p_conn: connId,
     p_reason: reason.trim() || null,
   })
+  if (owner !== directorySessionVersion()) return 'failed'
   const r = data as { ok?: boolean; state?: string } | null
   const result = !error && r?.ok ? 'ok' : r?.state === 'limit' ? 'limit' : 'failed'
   // only a report that went through also blocked them: otherwise the chat stays as it was

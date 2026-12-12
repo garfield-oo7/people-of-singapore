@@ -6,7 +6,7 @@ import type { Seat } from '../sit/seat'
 // The currently loaded district. Collision, routing, footsteps, landmarks and
 // people all read from here, so only one district exists at a time.
 
-export type Surface = 'asphalt' | 'pavers' | 'grass' | 'kota'
+export type Surface = 'asphalt' | 'pavers' | 'grass' | 'kota' | 'sand'
 export type Pose = { x: number; z: number; face: number }
 export type Spot = { label: string; blurb: string; slots: [number, number, number][] }
 
@@ -17,7 +17,13 @@ export type DistrictDef = {
   colliders: AABB[]
   /** Areas that have no public entrance in this window, even if a different street is close. */
   closedToTravel?: (x: number, z: number) => boolean
-  ground: (x: number, z: number) => number
+  ground: (x: number, z: number, feet?: number) => number
+  /** Elevated pedestrian corridors, ordered from their ramp entrance to the far end. */
+  footbridges?: {
+    paths: readonly (readonly (readonly [number, number])[])[]
+    deckAt: (x: number, z: number, feet?: number) => number
+    lowerClosed: (x: number, z: number) => boolean
+  }
   surface: (x: number, z: number) => Surface
   landmarks: { x: number; z: number; r: number; label: string }[]
   /** Fallback HUD sub-label when you're not near a landmark. */

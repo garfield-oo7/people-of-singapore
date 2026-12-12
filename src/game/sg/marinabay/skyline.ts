@@ -1,12 +1,14 @@
 import { MB } from './palette'
+import { museumCentre, museumFingers } from './museum'
 import * as T from 'three'
 import { C } from '@/lib/palette'
-import { Geo, cap, ribbon, walls } from '../build'
+import { Geo, cap, ribbon, triangulate, walls } from '../build'
 import type { Pt, OsmBuilding } from '../osm'
 import { MB_OSM } from './osm.generated'
 import { ACCESS_WAYS, BRIDGE_WAYS, DECK_DEPTH, DRIVE_WAYS, driveDeckSections, driveHeight, ROAD_Y, roadGradePoints, SIGNAL_CROSSINGS } from './roadGrade'
 import { Sculpture, type V } from './sculpt'
 import { esplanadePodium, streetWalls } from './frontage'
+import { crestRoof } from './crests'
 
 const towers = [116801004, 172307472, 172307471]
 const deck = 116800998
@@ -46,72 +48,74 @@ function dome(s: Sculpture, g: Geo, glow: Geo, b: OsmBuilding) {
 }
 
 function lotus(g: Geo, plain: Geo, s: Sculpture) {
-  const [cx, cz] = center(MB_OSM.buildings.find((b) => b.id === 261191086)!.poly)
-  s.add(new T.CylinderGeometry(11, 11.5, 5.8, 12, 1, true), MB.kioskGlass, [cx, 2.9, cz])
-  s.add(new T.CylinderGeometry(14, 16, 2.6, 16), MB.podium, [cx, 6.9, cz])
-  for (let k = 0; k < 6; k++) {
-    const angle = k * Math.PI / 3
-    const crown: V = [cx + Math.cos(angle) * 14, 6.3, cz + Math.sin(angle) * 14]
-    for (const spread of [-0.24, 0.24]) {
-      const foot: V = [cx + Math.cos(angle + spread) * 16, 0, cz + Math.sin(angle + spread) * 16]
-      s.rod(foot, crown, 0.46, MB.podiumTop)
+  const { x: cx, z: cz } = museumCentre
+  const radial = (a: number, r: number, h: number): V => [cx + Math.cos(a) * r, h, cz + Math.sin(a) * r]
+  s.add(new T.CylinderGeometry(6.2, 6.8, 13, 16), MB.kioskGlass, [cx, 6.5, cz])
+  for (let k = 0; k < museumFingers.length; k++) {
+    const axis = k * Math.PI / 5
+    s.rod(radial(axis, 12.5, 0), radial(axis, 17, 15.5), 0.85, C.STEEL, 1.05)
+    for (const side of [-1, 1]) {
+      s.rod(radial(axis, 8.2, 0), radial(axis + side * Math.PI / 5, 10.7, 13.5), 0.34, MB.domeReturn)
     }
-  }
-  for (let k = 0; k < 10; k++) {
-    const angle = (k * Math.PI) / 5,
-      high = 0.73 + 0.27 * Math.cos(angle + 1.7)
+
+    const [bearing, radius, tipHeight, tipWidth] = museumFingers[k]
+    const angle = (bearing - 90) * Math.PI / 180
+    // Wrap the small sweep from the regular 36° structural axis to the photographed tip.
+    const sweep = Math.atan2(Math.sin(angle - axis), Math.cos(angle - axis))
     const point = (u: number, v: number, inner = false): V => {
-      const reach = 6 + u * 43 * (0.8 + 0.2 * high) - 4 * v * v * u ** 3
-      const width = (4 + 10 * Math.sin(u * Math.PI * 0.84)) * v
+      const a = axis + sweep * u * u
+      // The white skins progress outward all the way to the window, including on the shortest fingers.
+      const reach = 7 + (radius - 7) * (0.55 * Math.sin(u * Math.PI / 2) + 0.45 * u)
+      // At the upturned end the two skins are separated radially as well as vertically.
+      const lip = inner ? (2 + (tipHeight - 30) * 0.12) * u ** 3 : 0
+      const rim = reach - lip - 1.3 * v * v * u ** 3
+      // Keep the ten independently closed roots clear of their neighbours at the oculus.
+      const width = (T.MathUtils.lerp(reach * Math.tan(Math.PI / 10), tipWidth, u ** 4) - 0.05 * (1 - u) ** 4) * v
+      const roof = 24 + (tipHeight - 25) * (1 - Math.cos(u * Math.PI / 2)) + v * v * u
+      const depth = 3.6 + 8.4 * (1 - u) ** 1.5 + 1.7 * (1 - v * v) * Math.sin(u * Math.PI)
       return [
-        cx + Math.cos(angle) * reach - Math.sin(angle) * width,
-        9 + high * (10 * u + 28 * u * u) + 1.9 * v * v * u - (inner ? 0 : 2 + 5 * (1 - v * v) * Math.sin(u * Math.PI)),
-        cz + Math.sin(angle) * reach + Math.cos(angle) * width,
+        cx + Math.cos(a) * rim - Math.sin(a) * width,
+        inner ? roof : roof - depth,
+        cz + Math.sin(a) * rim + Math.cos(a) * width,
       ]
     }
-    for (let i = 0; i < 7; i++)
+    for (let i = 0; i < 14; i++)
       for (let j = 0; j < 6; j++) {
-        const u = i / 7,
-          t = (i + 1) / 7,
+        const u = i / 14,
+          t = (i + 1) / 14,
           v = j / 3 - 1,
           w = (j + 1) / 3 - 1
-        for (const inner of [false, true]) {
-          g.color(inner ? MB.petalInner : C.WALL_WHITE).quad(
-            point(u, v, inner),
-            point(t, v, inner),
-            point(t, w, inner),
-            point(u, w, inner),
-            [Math.cos(angle), inner ? 1 : -1, Math.sin(angle)],
-          )
-        }
-        if (j === 0 || j === 5) {
-          const edge = j === 0 ? v : w,
-            side = j === 0 ? -1 : 1
-          g.color(stoneTrim).quad(point(u, edge), point(t, edge), point(t, edge, true), point(u, edge, true), [
-            -side * Math.sin(angle),
-            0,
-            side * Math.cos(angle),
-          ])
-        }
+        // Follow the parametric winding even where a steep side twists past the radial axis.
+        g.color(MB.petalWhite).quad(point(u, v), point(t, v), point(t, w), point(u, w))
+        g.color(MB.petalInner).quad(point(u, v, true), point(u, w, true), point(t, w, true), point(t, v, true))
+        g.color(stoneTrim)
+        if (j === 0) g.quad(point(u, v), point(u, v, true), point(t, v, true), point(t, v))
+        if (j === 5) g.quad(point(u, w), point(t, w), point(t, w, true), point(u, w, true))
+        if (i === 0) g.quad(point(u, v), point(u, w), point(u, w, true), point(u, v, true))
       }
-    const outward: V = [Math.cos(angle), 0, Math.sin(angle)]
-    const recess = ([x, y, z]: V, lift: number): V => [
-      x - outward[0] * 0.35, y + lift, z - outward[2] * 0.35,
+    // Set the glass inside the window reveal by interpolating the two skins in their final bay.
+    const mix = (a: V, b: V, t: number): V => [
+      T.MathUtils.lerp(a[0], b[0], t), T.MathUtils.lerp(a[1], b[1], t), T.MathUtils.lerp(a[2], b[2], t),
     ]
+    const pane = (v: number, height: number): V => {
+      const low = mix(point(1, v), point(13 / 14, v), 0.18)
+      const high = mix(point(1, v, true), point(13 / 14, v, true), 0.18)
+      return mix(low, high, height)
+    }
     for (let j = 0; j < 6; j++) {
       const v = j / 3 - 1, w = (j + 1) / 3 - 1
       const a = point(1, v), b = point(1, w), c = point(1, w, true), d = point(1, v, true)
-      if (k < 4 || k > 7 || j === 0 || j === 5) {
-        g.color(MB.petalRim).quad(a, b, c, d, outward)
+      if (j === 0 || j === 5) {
+        g.color(MB.petalRim).quad(a, d, c, b)
         continue
       }
-      const lowA = recess(a, 0.22), lowB = recess(b, 0.22)
-      const highC = recess(c, -0.22), highD = recess(d, -0.22)
-      g.color(C.WALL_WHITE).quad(a, b, lowB, lowA, outward)
-      g.quad(highD, highC, c, d, outward)
-      if (j === 1) g.quad(a, lowA, highD, d, [-outward[2], 0, outward[0]])
-      if (j === 4) g.quad(lowB, b, c, highC, [outward[2], 0, -outward[0]])
-      plain.color(MB.dome).quad(lowA, lowB, highC, highD, outward)
+      const lowA = pane(v, 0.065), lowB = pane(w, 0.065)
+      const highC = pane(w, 0.935), highD = pane(v, 0.935)
+      g.color(C.WALL_WHITE).quad(a, lowA, lowB, b)
+      g.quad(highD, d, c, highC)
+      if (j === 1) g.quad(a, d, highD, lowA)
+      if (j === 4) g.quad(lowB, highC, c, b)
+      plain.color(MB.dome).quad(lowA, highD, highC, lowB)
     }
   }
 }
@@ -156,6 +160,86 @@ function helix(s: Sculpture) {
   }
 }
 
+// Transverse ribs traced on the western retail arcade, from the theatre end towards the Expo.
+// Each row gives the waterfront and inland ends. Mast positions are fractions of the next span.
+const arcadeSections: { water: Pt; land: Pt; masts: [number, number][] }[] = [
+  { water: [619.5, 60.5], land: [624.5, 101.5], masts: [] },
+  { water: [583.5, 81], land: [598.5, 113], masts: [[0.72, 34]] },
+  { water: [550.5, 113], land: [586.5, 134], masts: [[0.2, 34], [0.67, 34]] },
+  { water: [534, 152.5], land: [569, 162.5], masts: [[0.13, 34], [0.27, 40]] },
+  { water: [518.5, 198.5], land: [554, 210], masts: [[0, 43], [0.16, 34], [0.46, 34], [0.77, 34]] },
+  { water: [500, 248], land: [535.5, 262.5], masts: [[0.09, 35], [0.44, 35], [0.8, 35]] },
+  { water: [477, 287], land: [515, 307.5], masts: [[0.07, 46], [0.92, 45]] },
+  { water: [442, 347], land: [477.5, 367.5], masts: [[0.14, 35], [0.4, 35], [0.68, 35], [0.95, 35]] },
+  { water: [409, 400], land: [440, 420], masts: [[0.21, 35], [0.47, 35], [0.73, 35]] },
+  { water: [367, 449], land: [397.5, 471], masts: [] },
+  { water: [310, 507.5], land: [333, 529.5], masts: [] },
+]
+
+function waterfrontArcade(g: Geo, s: Sculpture) {
+  for (let i = 0; i < arcadeSections.length - 1; i++) {
+    const a = arcadeSections[i], b = arcadeSections[i + 1]
+    const length = Math.hypot(b.water[0] - a.water[0], b.water[1] - a.water[1])
+    const point = (t: number, depth: number, y: number): V => {
+      const x = a.water[0] + t * (b.water[0] - a.water[0]), z = a.water[1] + t * (b.water[1] - a.water[1])
+      return [x + depth * (a.land[0] + t * (b.land[0] - a.land[0]) - x), y, z + depth * (a.land[1] + t * (b.land[1] - a.land[1]) - z)]
+    }
+    const profile = [[0, 18], [0.12, 21.5], [0.45, 24], [0.68, 24.5], [1, 22]]
+    const bays = Math.ceil(length / 9)
+    for (let k = 1; k < profile.length; k++) {
+      const [d, y] = profile[k - 1], [e, h] = profile[k]
+      g.color(k < 4 ? MB.domeReturn : MB.podium).quad(point(0, d, y), point(1, d, y), point(1, e, h), point(0, e, h), [0, 1, 0])
+      const ribs = i === arcadeSections.length - 2 ? bays + 1 : bays
+      for (let j = 0; j < ribs; j++) s.rod(point(j / bays, d, y), point(j / bays, e, h), 0.32, MB.podiumTop)
+    }
+    // Follow the traced eave down to the promenade where it projects beyond the mapped podium.
+    const out: V = [a.water[1] - b.water[1], 0, b.water[0] - a.water[0]]
+    g.color(MB.paneB).quad(point(0, 0, 0), point(1, 0, 0), point(1, 0, 18), point(0, 0, 18), out)
+    for (const y of [5.5, 11, 16]) s.rod(point(0, 0, y), point(1, 0, y), 0.22, MB.mullion)
+    const panels = Math.ceil(length / 5.5)
+    for (let j = 0; j < panels; j++) s.rod(point(j / panels, 0, 0), point(j / panels, 0, 18), 0.15, MB.mullion)
+    if (i === 0 || i === arcadeSections.length - 2) {
+      const t = i === 0 ? 0 : 1
+      const facing: V = [t ? out[2] : -out[2], 0, t ? -out[0] : out[0]]
+      for (let k = 1; k < profile.length; k++) {
+        const [d, y] = profile[k - 1], [e, h] = profile[k]
+        g.color(MB.paneB).quad(point(t, d, 0), point(t, e, 0), point(t, e, h), point(t, d, y), facing)
+      }
+    }
+    s.rod(point(0, 0, 18), point(1, 0, 18), 0.5, MB.podium)
+    for (const [t, height] of a.masts) {
+      const head = point(t, 0.68, height)
+      s.rod(point(t, 0.68, 24.5), head, 0.48, MB.podiumTop, 0.23)
+      for (const along of [-7, 7]) {
+        const station = Math.min(1, Math.max(0, t + along / length))
+        s.rod(head, point(station, 0.12, 21.5), 0.19, MB.podiumTop)
+      }
+      s.rod(head, point(t, 1, 22), 0.19, MB.podiumTop)
+    }
+  }
+}
+
+// Match the curved plan at each change of direction, then loft the aluminium shell across it.
+function skyParkHull(g: Geo, poly: Pt[]) {
+  let previous: V[] = []
+  for (const z of [...new Set(poly.map(p => p[1]))].sort((a, b) => a - b)) {
+    const xs: number[] = []
+    for (const [i, [ax, az]] of poly.entries()) {
+      const [bx, bz] = poly[(i + 1) % poly.length]
+      if (az === z) xs.push(ax)
+      if ((az < z && z < bz) || (bz < z && z < az)) xs.push(ax + (bx - ax) * (z - az) / (bz - az))
+    }
+    const left = Math.min(...xs), right = Math.max(...xs)
+    const bow = Math.max(0, (230 - z) / 49)
+    const section = [[0, 201], [0.05, 198], [0.18, 195], [0.35, 193], [0.65, 193], [0.82, 195], [0.95, 198], [1, 201]]
+      .map<V>(([fraction, y]) => [left + fraction * (right - left), y + (201 - y) * bow * bow, z])
+    for (let j = 1; previous.length && j < section.length; j++) {
+      g.color(MB.highRoof).quad(previous[j - 1], previous[j], section[j], section[j - 1], [0, -1, 0])
+    }
+    previous = section
+  }
+}
+
 export function buildSkyline() {
   const plain = new Geo(),
     glass = new Geo(),
@@ -174,6 +258,28 @@ export function buildSkyline() {
       dome(s, plain, glow, b)
       continue
     }
+    if (b.id === 116801003) {
+      // Replace the mapped retail frontage between the southwest and north corners with the traced eave.
+      const waterEdge = arcadeSections.map(section => section.water).reverse()
+      const ring = [...b.poly.slice(0, 25), ...waterEdge, ...b.poly.slice(49)]
+      walls(glass.color(MB.lowWall), ring, b.minHeight, () => b.height, {
+        uv: (u, y) => [u / 108, y / 128],
+        skip: (a, next) => waterEdge.includes(a) && waterEdge.includes(next),
+      })
+      cap(roofs.color(MB.lowRoof), ring, b.height, true, undefined, b.holes)
+      continue
+    }
+    const crest = crestRoof(b, MB_OSM.buildings)
+    if (crest) {
+      // Glass up to the eave, then a dark step face to the curved pale roof plate.
+      const glassTop = crest.eave - 1
+      walls(glass.color(MB.theatreGlass), b.poly, b.minHeight, () => glassTop, { uv: (x, y) => [x / 108, y / 128] })
+      walls(plain.color(MB.crestStep), crest.ring, glassTop, crest.y)
+      plain.color(MB.lowRoof)
+      for (const piece of crest.pieces)
+        for (const [a, c, d] of triangulate(piece)) plain.tri([a[0], crest.y(a), a[1]], [c[0], crest.y(c), c[1]], [d[0], crest.y(d), d[1]], [0, 1, 0])
+      continue
+    }
     if (b.id >= 827847264 && b.id <= 827847308) {
       // The convention halls have successive bays of sloping pale metal roof above their glass fronts.
       const top = (p: Pt) => b.height + 0.14 * (p[0] - cx)
@@ -188,18 +294,12 @@ export function buildSkyline() {
     }
     if (b.id === deck) {
       const inset = (scale: number) => b.poly.map<Pt>(([x, z]) => [cx + (x - cx) * scale, cz + (z - cz) * scale])
-      for (const [scale, lo, hi, color] of [
-        [0.94, 193, 196, MB.deckShadow],
-        [0.98, 196, 199, MB.deckGold],
-        [1, 199, 204, stoneTrim],
-        [0.994, 204, 207, MB.deckRail],
-      ] as const) {
-        const ring = inset(scale)
-        plain.color(color)
-        walls(plain, ring, lo, () => hi)
-        cap(plain, ring, lo, false)
-        cap(plain, ring, hi)
-      }
+      skyParkHull(plain, b.poly)
+      walls(plain.color(stoneTrim), b.poly, 201, () => 204)
+      cap(plain, b.poly, 204)
+      const rail = inset(0.994)
+      walls(plain.color(MB.deckRail), rail, 204, () => 207)
+      cap(plain, rail, 207)
       glow.color(MB.deckLight)
       walls(glow, inset(1.002), 201.2, () => 202.5)
       for (let i = 0; i < 27; i++) {
@@ -218,6 +318,7 @@ export function buildSkyline() {
     if (towers.includes(b.id)) {
       const section = (u: number): Pt[] =>
         b.poly.map(([x, z]) => [cx + (x - cx) * (0.73 + 0.27 * (1 - u) ** 2) + 5 * u, cz + (z - cz) * (1 - 0.045 * u)])
+      cap(plain.color(MB.highRoof), section(1), b.height)
       for (let floor = 0; floor < 55; floor++) {
         const u = floor / 55,
           v = (floor + 1) / 55,
@@ -265,6 +366,7 @@ export function buildSkyline() {
     cap(roofs, b.poly, b.height, true, undefined, b.holes)
     if (b.minHeight > 1) cap(roofs, b.poly, b.minHeight, false, undefined, b.holes)
   }
+  waterfrontArcade(plain, s)
   // The mapped wheel volume is sliced vertically. Trace its rim and keep the spaces between spokes open.
   const wheel = MB_OSM.buildings.find((b) => b.id === 492119951)!
   const [wx, wz] = center(wheel.poly)

@@ -12,7 +12,7 @@ import { plantedTower } from './Oasia'
 import { buildPinnacle, pinnacleParts } from './Pinnacle'
 import { streetBlock, towerEntrances } from './Blocks'
 import { terrace } from './Terraces'
-import { craigCanopies, craigVergeBeds } from './Craig'
+import { glazedCanopy, craigVergeBeds } from './Craig'
 import { SG } from '../palette'
 
 // Everything that is built straight from the map, as a handful of big geometries:
@@ -258,7 +258,7 @@ export function buildCity(): CityGeo {
       streetBlock(b, towerHeights.get(b.id) ?? b.height, g.blocks, g.flats, f)
     } else if (f) {
       shophouse(f, f.hero ? g : distant)
-      craigCanopies(g.flats, f)
+      glazedCanopy(g.flats, f)
       // First-floor pantiles over the west pavement, KartaView 1887779193.
       if (b.street === 'Tanjong Pagar Road' && f.out[0]>0.5 && b.levels===2 && f.detailedKit) {
         const p=(u:number,d:number,y:number): [number,number,number] => [f.o[0]+u*f.ux[0]+d*f.out[0],y,f.o[1]+u*f.ux[1]+d*f.out[1]]

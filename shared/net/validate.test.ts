@@ -1,3 +1,4 @@
+import { rafflesCore, quayDestination } from './boatQuay'
 import { describe, expect, it } from 'vitest'
 import { inWalk, ROOM_DISTRICTS, RUN, SPEED_TOL, WALK_RECT } from './config'
 import { checkMove, firstMove } from './validate'
@@ -58,7 +59,7 @@ describe('movement check', () => {
 
   it('uses each side of the walkable window, which need not be centred on spawn', () => {
     for (const d of ROOM_DISTRICTS) {
-      const r = WALK_RECT[d]
+      const r = d === 'raffles' ? rafflesCore : WALK_RECT[d]
       const mx = (r.minX + r.maxX) / 2
       const mz = (r.minZ + r.maxZ) / 2
       for (const [x, z] of [[r.minX, mz], [r.maxX, mz], [mx, r.minZ], [mx, r.maxZ]] as const) {
@@ -72,4 +73,18 @@ describe('movement check', () => {
       }
     }
   })
+})
+
+it('allows a reconnect on the quay and rejects the lobby, piers, river and side streets', () => {
+  for (const [x,z] of [quayDestination,[-112,-120],[-120.4,-161.76]]) {
+    expect(firstMove('raffles',x,z,0)).not.toBeNull()
+  }
+  for (const [x,z] of [[-99,-125],[-118,-122],[-130,-190],[-145,-145]]) {
+    expect(firstMove('raffles',x,z,0)).toBeNull()
+  }
+})
+
+it('accepts the centimetre encoding of a standing position on the quay edge', () => {
+  expect(inWalk('raffles', -83.0362, -164.80836)).toBe(true)
+  expect(firstMove('raffles', -83.04, -164.81, 0)).not.toBeNull()
 })

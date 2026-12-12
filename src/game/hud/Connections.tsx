@@ -16,6 +16,7 @@ import { useGame } from '../store'
 import { isTouch } from '../device'
 import { placeName } from '../districts/registry'
 import { activeStatus } from '../status'
+import { MemberDialog } from './MemberDialog'
 
 // CONNECT (CLAUDE.md Phase 5G) — the profile-panel action, the Connections screen (C), the match
 // moment and the chats (Chat.tsx). design.md §10: ink panels, slanted saffron actions, condensed caps.
@@ -319,10 +320,10 @@ export function ConnectBlock({ p, onConnect }: { p: Profile; onConnect: () => vo
     const first = c.other.name.split(' ')[0]
     const unmatch = async () => {
       useConnect.setState({ busy: true })
-      await useConnect.getState().remove(c.id)
+      const ok = await useConnect.getState().remove(c.id)
       useConnect.setState({ busy: false })
-      setUnmatching(false)
-      useGame.getState().showToast(`UNMATCHED · THE CHAT WITH ${first.toUpperCase()} IS GONE`, 'info')
+      if (ok) setUnmatching(false)
+      useGame.getState().showToast(ok ? `UNMATCHED · THE CHAT WITH ${first.toUpperCase()} IS GONE` : 'COULDN’T UNMATCH · TRY AGAIN', ok ? 'info' : 'bad')
     }
     return (
       <div className="cn-block">
@@ -772,6 +773,13 @@ export function Connections() {
     useConnect.setState({ focus: null })
     requestLook()
   }
+  const dismiss = () => {
+    const st = useConnect.getState()
+    if (st.threadId && escInThread()) return
+    if (st.threadId) showThread(null)
+    else if (st.matchId) showMatch(null)
+    else close()
+  }
   // C = connections (members), from the street; with a card on screen, C opens the tray on it
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
@@ -790,6 +798,7 @@ export function Connections() {
   // opening: load and mark seen
   useEffect(() => {
     if (!open) return
+    if (!member) return close()
     setSettings(false)
     const st = useConnect.getState()
     const focused = st.focus ? st.items.find((c) => c.id === st.focus) : undefined
@@ -799,7 +808,7 @@ export function Connections() {
       .getState()
       .load()
       .then(() => useConnect.getState().markSeen())
-  }, [open])
+  }, [open, member])
   // the focused card scrolls into view
   useEffect(() => {
     if (!open || !focus) return
@@ -821,19 +830,15 @@ export function Connections() {
       if (e.code !== 'Escape') return
       e.preventDefault()
       e.stopPropagation()
-      const st = useConnect.getState()
-      if (st.threadId && escInThread()) return // the chat's ••• menu closes first
-      if (st.threadId) showThread(null)
-      else if (st.matchId) showMatch(null)
-      else close()
+      dismiss()
     }
     window.addEventListener('keydown', onKey, true)
     return () => window.removeEventListener('keydown', onKey, true)
   })
   if (phase !== 'play' || !open || !member) return null
   return (
-    <div className="cn-tray-wrap" onMouseDown={(e) => e.target === e.currentTarget && close()}>
-      <aside className="cn-tray" aria-label="Connections">
+    <MemberDialog label="Connections" onClose={close} onCancel={dismiss} closeOnBackdrop>
+      <aside className="cn-tray">
         <header className="cn-tray-top">
           <span className="cn-tray-k">CONNECTIONS</span>
           <button
@@ -923,6 +928,6 @@ export function Connections() {
           </>
         )}
       </aside>
-    </div>
+    </MemberDialog>
   )
 }

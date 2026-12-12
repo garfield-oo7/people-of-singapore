@@ -6,7 +6,7 @@ import { cityHour, lookAt, parseTime, type Look } from './daylight'
 
 const fixed = typeof window === 'undefined' ? null : parseTime(new URLSearchParams(window.location.search).get('time'))
 
-const hourNow = () => fixed ?? cityHour(Date.now())
+export const hourNow = () => fixed ?? cityHour(Date.now())
 
 /**
  * The current look, read every frame by the lights, sky, fog and the night lights. Recomputed at most

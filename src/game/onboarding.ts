@@ -1,7 +1,7 @@
 import { create } from 'zustand'
 import { supabase } from '@/lib/supabase'
 import { DEFAULT_CHARACTER, genderOf, type Gender } from './characters/roster'
-import { refreshDirectory, useDirectory } from './people/directory'
+import { directorySessionVersion, refreshDirectory, useDirectory } from './people/directory'
 import { getDistrict } from './districts/active'
 import { homeDistrict, placeName } from './districts/registry'
 import { APPLICATIONS_FREE } from '@/lib/apply'
@@ -295,14 +295,19 @@ export async function sendEmailCode(email: string) {
 
 export async function submitProfile(forEmail?: string): Promise<{ ok: boolean; error?: string }> {
   if (!supabase) return { ok: false, error: 'Sign-in isn’t configured yet.' }
-  const user = (await sessionOf(forEmail))?.user
-  if (!user) return { ok: false, error: forEmail ? SWITCHED : 'Sign in first.' }
+  const { userId, me } = useDirectory.getState()
+  const owner = directorySessionVersion()
+  const draft = useOnboarding.getState().draft
+  const session = await sessionOf(forEmail)
+  if (!session) return { ok: false, error: forEmail ? SWITCHED : 'Sign in first.' }
+  if (session.user.id !== userId || owner !== directorySessionVersion()) return { ok: false, error: SWITCHED }
   useOnboarding.setState({ saving: true, error: null })
-  const body = payload(useOnboarding.getState().draft)
-  const exists = useDirectory.getState().me
-  const { error } = exists
-    ? await supabase.from('profiles').update(body).eq('id', user.id)
-    : await supabase.from('profiles').insert({ id: user.id, ...body })
+  const body = payload(draft)
+  const request = me
+    ? supabase.from('profiles').update(body).eq('id', userId)
+    : supabase.from('profiles').insert({ id: userId, ...body })
+  const { error } = await request.setHeader('Authorization', `Bearer ${session.access_token}`)
+  if (owner !== directorySessionVersion()) return { ok: false, error: SWITCHED }
   useOnboarding.setState({ saving: false })
   if (error) {
     const msg = error.code === 'PGRST205' ? 'The profiles table isn’t set up yet.' : error.message
@@ -311,6 +316,7 @@ export async function submitProfile(forEmail?: string): Promise<{ ok: boolean; e
   }
   useOnboarding.getState().patch({ pendingSubmit: false })
   await refreshDirectory({ afterWrite: true })
+  if (owner !== directorySessionVersion()) return { ok: false, error: SWITCHED }
   return { ok: true }
 }
 
@@ -437,7 +443,16 @@ export function pendingAction(d: Draft, email: string | undefined): 'apply' | 'i
 
 // What this browser keeps for one person: the draft (this file), the applied and sign-in hints (access.ts) and a
 // guest's status (status.ts). Signing out forgets them all, so the next person on this browser starts clean.
-const PERSONAL_KEYS = [KEY, 'pob.applied', 'pob.signin', 'dob.status']
+const PERSONAL_KEYS = ['pob.applied', 'pob.signin', 'dob.status']
+
+export function clearOnboardingDraft() {
+  try {
+    localStorage.removeItem(KEY)
+  } catch {
+    // non-critical
+  }
+  useOnboarding.setState({ draft: { ...EMPTY }, step: 0, mail: 'idle', saving: false, error: null })
+}
 
 export async function signOut() {
   await supabase?.auth.signOut()
@@ -448,6 +463,6 @@ export async function signOut() {
       // non-critical
     }
   }
-  useOnboarding.setState({ draft: { ...EMPTY }, step: 0, error: null })
+  clearOnboardingDraft()
   await refreshDirectory()
 }
