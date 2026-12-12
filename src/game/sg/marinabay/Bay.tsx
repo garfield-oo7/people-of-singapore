@@ -2,12 +2,11 @@
 
 import { useEffect, useMemo } from 'react'
 import { Geo, cap } from '../build'
-import { WaterMaterial, waterRipples } from '../../scene/Water'
+import { WaterMaterial } from '../../scene/Water'
 import { JET_IMPACT, WATER, waterY } from './layout'
 import { MB } from './palette'
 
 const bayFunctions = `
-${waterRipples}
 float reflection(vec3 ray, vec2 tower, float wobble){
   if(ray.x<0.025)return 0.0;
   float t=(tower.x-cameraPosition.x)/ray.x;
@@ -40,6 +39,6 @@ export function Bay() {
   }, [])
   useEffect(() => () => geo.dispose(), [geo])
   return <mesh geometry={geo}>
-    <WaterMaterial tint={MB.water} declarations={bayFunctions} skySlopes="waterRipples(p, t, a, b) * fade" landmarks={landmarks} fog={false} />
+    <WaterMaterial tint={MB.water} declarations={bayFunctions} landmarks={landmarks} fog={false} />
   </mesh>
 }

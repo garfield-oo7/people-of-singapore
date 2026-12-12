@@ -11,6 +11,7 @@ import * as joochiat from '../sg/joochiat/layout'
 import * as tiongbahru from '../sg/tiongbahru/layout'
 import { placesOf } from '../sg/places'
 import { MB_OSM } from '../sg/marinabay/osm.generated'
+import { jubileeFootprint } from '../sg/marinabay/layout'
 import { marinaAreas } from '../sg/marinabay/mappedAreas'
 import { RAFFLES_OSM } from '../sg/raffles/osm.generated'
 import { TP_OSM } from '../sg/tanjongpagar/osm.generated'
@@ -30,7 +31,7 @@ export type MapGeom = {
   buildings: { poly: Pt[]; holes: Pt[][]; walk: boolean }[]
   roads: { pts: Pt[]; width: number; foot: boolean }[]
   areas: (Pick<OsmArea, 'kind' | 'poly'> & { holes?: Pt[][] })[]
-  deck?: Box
+  bridge?: Pt[]
   trees: Pt[]
   portal: { x: number; z: number }
 }
@@ -79,6 +80,7 @@ export function geomOf(id: DistrictId): MapGeom {
     if (id === 'joochiat') g.areas.push({ kind: 'park', poly: joochiat.park })
     g.buildings = layout.buildings.map(({ poly }) => ({ poly, holes: [], walk: inWalk(def.id, ...centroid(poly)) }))
   }
+  if (id === 'marinabay') g.bridge = jubileeFootprint
   if (id === 'sentosa') {
     // +Z follows the bridge towards the southwest. Use the same coast and towers as the scene.
     g.rotation = Math.atan2(0.720, 0.694)
@@ -88,7 +90,7 @@ export function geomOf(id: DistrictId): MapGeom {
       poly: [[reach.x0, shore[0][1]], ...shore, [reach.x1, shore.at(-1)![1]], [reach.x1, reach.z1], [reach.x0, reach.z1]],
       holes: [island],
     })
-    g.deck = { x0: -halfDeck, x1: halfDeck, z0: 0, z1: deckLength }
+    g.bridge = [[-halfDeck, 0], [halfDeck, 0], [halfDeck, deckLength], [-halfDeck, deckLength]]
     const { x, z, w, d } = beachShop
     g.buildings.push({
       poly: [[x - w/2, z - d/2], [x + w/2, z - d/2], [x + w/2, z + d/2], [x - w/2, z + d/2]],

@@ -18,7 +18,7 @@ import { approach, buildWalkGrid, findPath, NAV_CELL, reachable } from '../../na
 import { colliders, driveWalks, FOUNTAIN, isWater, parkSign, jubilee, nearShore, plazaHeight } from './layout'
 import { fullertonFrontages, shopUnits, starbucksBay } from './frontageLayout'
 import { brewerkz, jypsy, jypsyStep, ramp, rampRise, terracePoint, terraceYaw } from './terraceLayout'
-import { resolveCircle } from '../../player/collision'
+import { constrainFollowCamera, resolveCircle } from '../../player/collision'
 import { contours, insidePoly, islands, ringArea } from '../field'
 import { pathEdges } from '../build'
 import { parkedColliders, VEHICLES } from '../../traffic/simulation'
@@ -29,6 +29,33 @@ const district = getDistrict('marinabay')
 const blocked = (x: number, z: number) => district.colliders.some((b) => b.min[0] <= x && x < b.max[0] && b.min[2] <= z && z < b.max[2])
 
 describe('Merlion Park', () => {
+  it('keeps the camera below the west deck and inside the quay rail without blocking a walk', () => {
+    active.def = district
+    const anchor = new Vector3(-74.92, 1.5, -20)
+    const camera = new Vector3(-77.64, 4.3, -19.45)
+    constrainFollowCamera(anchor, camera, new Vector3())
+    expect(camera.y).toBeLessThan(3.74)
+    expect(camera.y).toBeGreaterThan(2)
+    const lower = new Vector3(-74.92, 0, -20)
+    resolveCircle(lower, 0.38)
+    expect(lower.toArray()).toEqual([-74.92, 0, -20])
+    camera.set(-15.62, 1.04, -17.15)
+    constrainFollowCamera(anchor.set(-12, 1.5, -16), camera, new Vector3())
+    expect(camera.x).toBeGreaterThan(-15.4)
+  })
+
+  it('leaves the approach ramp clear of the adjacent tree', () => {
+    expect(blocked(-41, 9)).toBe(false)
+    expect(blocked(-37.5, 9)).toBe(true)
+  })
+
+  it('ends a Merlion Fountain walk on the dry plaza facing the statue', () => {
+    const fountain = placesOf('marinabay').find(p => p.name === 'Merlion Fountain')!
+    expect(plazaHeight(fountain.x, fountain.z)).toBe(0)
+    expect(approach('marinabay', fountain.x, fountain.z)).toEqual([fountain.x, fountain.z])
+    expect(fountain.arrivalLookAt).toEqual({ x: FOUNTAIN[0], z: FOUNTAIN[1], height: 4.3 })
+  })
+
   it('walks from One Fullerton to the marked Merlion Park entrance facing the sign', () => {
     active.def = district
     const park = placesOf('marinabay').find(p => p.name === 'Merlion Park')!
@@ -69,8 +96,8 @@ describe('Merlion Park', () => {
   })
 
   it.each([
-    [false, '006642db9ace12defd905e4a36abb94b4169118c224a4c89e6b7bdc09ffbe8f8'],
-    [true, 'abb114a73379552f7c989c4c3268543e7fb47e14ac95617d7db626426611dc9a'],
+    [false, 'b37ce141d02fb5c72d90af15d048c671d10cdabcc5624c6ca791da41e0b03957'],
+    [true, 'a3216d74f96ca11c54e65cdd2902ac0f9eaecb3af3858d6d4ef9d489ddcf4837'],
   ] as const)('preserves the whole walking grid (lower layer %s)', (lower, hash) => {
     expect(createHash('sha256').update(buildWalkGrid(district, lower).cells).digest('hex')).toBe(hash)
   })
@@ -125,7 +152,7 @@ describe('Merlion Park', () => {
     const boxes = colliders()
     expect(boxes).toHaveLength(4857)
     const digest = createHash('sha256').update(JSON.stringify(boxes)).digest('hex')
-    expect(digest).toBe('4f8d091fdde02983e0fa5ffd85f5e5096934ddd4a1eb6224b52fec86f9b7cb40')
+    expect(digest).toBe('bd58fc68f533a4c4fbdcff321b567e7577e7b81d234d4460f476b3b03aad8c87')
   })
 
   it('reads the hotel towers, bridge and museum from the unturned map', () => {

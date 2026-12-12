@@ -28,7 +28,8 @@ const MARGIN = 70
 const MAX_BITMAP_PIXELS = 6_000_000
 
 type Bitmap = { c: HTMLCanvasElement; x0: number; z0: number; w: number; h: number; dpr: number }
-const bitmaps = new WeakMap<MapGeom, Bitmap>()
+// Map geometry lives for the whole session. Retain pixels for just the active district.
+let bitmap: (Bitmap & { geom: MapGeom }) | undefined
 
 type Shading = { width: number; height: number; dpr: number; cone: CanvasGradient; vignette: CanvasGradient }
 const shading = new WeakMap<CanvasRenderingContext2D, Shading>()
@@ -52,8 +53,8 @@ function shadingOf(ctx: CanvasRenderingContext2D, dpr: number): Shading {
 
 /** The district at minimap scale, painted once per district and pixel ratio: each frame only turns and places it. */
 function bitmapOf(g: MapGeom, dpr: number): Bitmap {
-  const hit = bitmaps.get(g)
-  if (hit?.dpr === dpr) return hit
+  if (bitmap?.geom === g && bitmap.dpr === dpr) return bitmap
+  if (bitmap) bitmap.c.width = bitmap.c.height = 0
   const { minX, maxX, minZ, maxZ } = g.walk
   const x0 = minX - MARGIN
   const z0 = minZ - MARGIN
@@ -69,9 +70,8 @@ function bitmapOf(g: MapGeom, dpr: number): Bitmap {
   ctx.fillStyle = MAP.VOID
   ctx.fillRect(0, 0, c.width, c.height)
   paintMap(ctx, g, { a: k, b: 0, c: 0, d: k, e: -x0 * k, f: -z0 * k }, k, k / SCALE)
-  const bmp = { c, x0, z0, w, h, dpr }
-  bitmaps.set(g, bmp)
-  return bmp
+  bitmap = { geom: g, c, x0, z0, w, h, dpr }
+  return bitmap
 }
 
 /** The corner map: turns with your view, shows the route and an arrow to a target off its edge. Click to open the map. */

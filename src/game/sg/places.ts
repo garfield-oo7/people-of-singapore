@@ -14,7 +14,7 @@ import { TP_OSM } from './tanjongpagar/osm.generated'
 import type { OsmPlaces } from './osm'
 import { quayDestination } from '../../../shared/net/boatQuay'
 import { pavilions, progress } from './raffles/layout'
-import { parkSign } from './marinabay/layout'
+import { FOUNTAIN, parkSign } from './marinabay/layout'
 import { museumCentre } from './marinabay/museum'
 import { brewerkz, jypsy, jypsyStep, shakeDoor, terracePoint } from './marinabay/terraceLayout'
 import { MB_PLACES } from './marinabay/places.generated'
@@ -143,7 +143,10 @@ function hand(district: DistrictId): HandPlace[] {
     const mapped = landmarks.map(key => {
       const p = MB_PLACES.places.find(place => place.id === key)!
       const { x, z } = key === 'r14314416' ? museumCentre : p
-      return { key, name: p.name, kind: 'landmark' as const, rank: 100, x, z, ...feature(district, key) }
+      const view = key === 'w182819157'
+        ? { x: -5, z: -11, arrivalLookAt: { x: FOUNTAIN[0], z: FOUNTAIN[1], height: 4.3 } }
+        : { x, z }
+      return { key, name: p.name, kind: 'landmark' as const, rank: 100, ...view, ...feature(district, key) }
     })
     return [
       ...mapped,

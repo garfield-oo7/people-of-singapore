@@ -18,6 +18,7 @@ type Layers = {
   walkRoad: Path2D
   walkSand: Path2D
   walkGrass: Path2D
+  bridge: Path2D
   water: Path2D
   ripples: Path2D
   bIn: Path2D
@@ -50,6 +51,8 @@ function build(g: MapGeom): Layers {
   }
 
   const parksOff = new Path2D()
+  const bridge = new Path2D()
+  if (g.bridge) ring(bridge, g.bridge)
   const water = new Path2D()
   const ripples = new Path2D()
   for (const a of g.areas) {
@@ -118,7 +121,7 @@ function build(g: MapGeom): Layers {
     treesHi.arc(x - 0.6, z - 0.6, 1.3, 0, Math.PI * 2)
   }
 
-  return { ground, roadsOff: [...byWidth], footOff, parksOff, walk, walkRoad, walkGrass, walkSand, water, ripples, bIn, bOut, trees, treesHi }
+  return { ground, bridge, roadsOff: [...byWidth], footOff, parksOff, walk, walkRoad, walkGrass, walkSand, water, ripples, bIn, bOut, trees, treesHi }
 }
 
 const layers = new WeakMap<MapGeom, Layers>()
@@ -168,10 +171,9 @@ export function paintMap(ctx: CanvasRenderingContext2D, g: MapGeom, m: DOMMatrix
   ctx.strokeStyle = MAP.WATER_RIM
   ctx.lineWidth = 1.5 / k
   ctx.stroke(L.water)
-  if (g.deck) {
-    const { x0, x1, z0, z1 } = g.deck
+  if (g.bridge) {
     ctx.fillStyle = MAP.WALK
-    ctx.fillRect(x0, z0, x1 - x0, z1 - z0)
+    ctx.fill(L.bridge)
   }
 
   ctx.shadowColor = MAP.SHADOW

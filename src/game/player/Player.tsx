@@ -381,6 +381,7 @@ export function Player() {
     else if (talking) s.facing = dampAngle(s.facing, Math.atan2(talking.x - s.pos.x, talking.z - s.pos.z), 8, dt)
     else if (select) s.facing = dampAngle(s.facing, 0, 5, dt) // face the camera on the select screen
     else if (play && since < 1.6) s.facing = dampAngle(s.facing, Math.PI + yaw, 5, dt) // turn to face the street
+    root.current.visible = true
     root.current.position.copy(s.pos)
     root.current.rotation.y = s.facing
 
@@ -503,6 +504,15 @@ export function Player() {
       s.camPos.lerp(v.goal, 1 - Math.exp(-rate * dt))
       constrainFollowCamera(v.anchor, s.camPos, v.dir)
       s.lookAt.lerp(v.head, 1 - Math.exp(-Math.max(rate, 6) * 1.4 * dt))
+      // Against a wall the shoulder can be farther from the eyes than the camera.
+      // Blend into the player's view direction before the aim swings sideways.
+      const clearance = s.camPos.distanceTo(v.anchor)
+      if (clearance < 1.6) {
+        v.goal.copy(s.camPos).addScaledVector(v.fwd, Math.cos(look.pitch))
+        v.goal.y -= Math.sin(look.pitch)
+        s.lookAt.lerp(v.goal, 1 - THREE.MathUtils.smoothstep(clearance, 0.9, 1.6))
+        root.current.visible = clearance >= 0.65 || !!camOverride
+      }
       camera.fov = damp(camera.fov, running && speed > 4 ? 60 : 56, 4, dt)
       camera.updateProjectionMatrix()
     }

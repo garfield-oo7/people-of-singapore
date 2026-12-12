@@ -7,21 +7,20 @@ import { lights } from '../materials'
 import { SUN_DIR } from './Lighting'
 import { daylight } from './time'
 
-export const waterRipples = `
+const waterRipples = `
 vec2 waterRipples(vec2 p, float t, float a, float b){
   // Cross the long waves with shorter ripples, fading their slopes below pixel resolution.
   vec2 phase = vec2(dot(p, vec2(6.8, 3.1)), dot(p, vec2(-2.9, 8.4)));
   phase += 2.8 * vec2(b,a) + vec2(t,-t);
   vec2 resolved = 1. - smoothstep(vec2(.6), vec2(2.4), fwidth(phase));
-  return .008 * vec2(a,b) + .025 * resolved * sin(phase);
+  return .004 * vec2(a,b) + .014 * resolved * sin(phase);
 }
 `
 
 /** Optional local landmarks are compiled into the shader only for the water that faces them. */
-export function WaterMaterial({ tint, declarations = '', skySlopes, landmarks = '', fog = true }: {
+export function WaterMaterial({ tint, declarations = '', landmarks = '', fog = true }: {
   tint: string
   declarations?: string
-  skySlopes?: string
   landmarks?: string
   fog?: boolean
 }) {
@@ -61,6 +60,7 @@ export function WaterMaterial({ tint, declarations = '', skySlopes, landmarks = 
     uniform vec3 tint, sky, horizon, keyLight, sunDir;
     uniform float time, night, lamps;
     #include <fog_pars_fragment>
+    ${waterRipples}
     ${declarations}
     void main(){
       vec2 p = point.xz;
@@ -69,16 +69,11 @@ export function WaterMaterial({ tint, declarations = '', skySlopes, landmarks = 
       float t = time * .52;
       float a = sin(dot(p, vec2(1.07,.48)) + t + 1.4*sin(p.y*.41-t*.32));
       float b = sin(dot(p, vec2(2.7,.61)) - 1.4*t + 1.5*sin(p.y*.37+p.x*.12+t*.3));
-      vec3 normal = normalize(vec3(a*.09*fade, 1., b*.13*fade));
+      vec2 slope = waterRipples(p, t, a, b) * fade;
+      vec3 normal = normalize(vec3(slope.x, 1., slope.y));
       vec3 reflected = reflect(ray, normal);
-      ${skySlopes ? `
-      vec2 slope = ${skySlopes};
-      vec3 skyNormal = normalize(vec3(slope.x, 1., slope.y));
-      float skyHeight = reflect(ray, skyNormal).y;` : `
-      vec3 skyNormal = normal;
-      float skyHeight = reflected.y;`}
-      vec3 skyColor = mix(horizon, sky, smoothstep(0., .42, skyHeight));
-      float fresnel = pow(1.-clamp(dot(-ray,skyNormal),0.,1.), 4.);
+      vec3 skyColor = mix(horizon, sky, smoothstep(0., .42, reflected.y));
+      float fresnel = pow(1.-clamp(dot(-ray,normal),0.,1.), 4.);
       vec3 col = mix(tint * mix(1., .13, night), skyColor, .16 + .56*fresnel);
       col += keyLight * pow(max(dot(reflected,sunDir),0.), 72.) * .9;
       ${landmarks}

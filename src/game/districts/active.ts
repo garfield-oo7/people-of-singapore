@@ -15,6 +15,8 @@ export type DistrictDef = {
   /** Legacy square half-size in metres. Movement and routing use walkRectOf. */
   bounds?: number
   colliders: AABB[]
+  /** Optional sightline geometry including overhead decks and thin guardrails. */
+  cameraColliders?: AABB[]
   /** Areas that have no public entrance in this window, even if a different street is close. */
   closedToTravel?: (x: number, z: number) => boolean
   ground: (x: number, z: number, feet?: number) => number

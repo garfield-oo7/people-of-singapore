@@ -169,7 +169,7 @@ it('connects the complete Raffles walkable floor to spawn and reaches each stree
 
 // Includes the open OFC plaza and the kerbside positions of the Market Street lamps and trees.
 it.each([
-  ['raffles', 'cd0c1b2882f53ec0c354a352d72515dfcba19c7e4f13f595cb2d64dd4eb4b641'],
+  ['raffles', 'cddf15b162e419aa1113017ad106fc3bdbcce1d26205d18c3b709fc1e97d6c64'],
   ['tanjongpagar', '7a2aecf0c1193345016d2f4502129d60eaf94fc2329c25ec0022f2fb279cf3f4'],
 ] as const)('keeps the %s walking grid', async (id, hash) => {
   const { createHash } = await import('node:crypto')

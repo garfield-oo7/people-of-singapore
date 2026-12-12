@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { bronzePlinth, buildings, colliders, ground, RAFFLES_SEATS } from './layout'
+import { progress, bronzePlinth, buildings, colliders, ground, RAFFLES_SEATS } from './layout'
 
 describe('Raffles Place seat walls', () => {
   it('supports every sitting position across each wall and leaves room to approach from the path', () => {
@@ -111,4 +111,16 @@ describe("Ocean Financial Centre's canopy columns", () => {
       expect(inside(c, tower)).toBe(false)
     }
   })
+})
+
+it('blocks the Boat Quay trunk and keeps the diagonal approach to the circular monument open', () => {
+  const solid = (x: number, z: number) => colliders.some(({ min, max }) =>
+    x >= min[0] && x <= max[0] && z >= min[2] && z <= max[2] && max[1] > 1)
+  expect(solid(-111.57, -165.11)).toBe(true)
+  for (let i = 0; i < 32; i++) {
+    const a = i * Math.PI / 16
+    const at = (r: number) => solid(progress.x + Math.cos(a) * r, progress.z + Math.sin(a) * r)
+    expect(at(progress.radius - 0.02)).toBe(true)
+    expect(at(progress.radius + 0.27)).toBe(false)
+  }
 })

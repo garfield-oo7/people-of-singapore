@@ -8,7 +8,7 @@ import type { Pt } from '../osm'
 import { MB_OSM } from './osm.generated'
 import { marinaAreas } from './mappedAreas'
 import { footprintColliders } from '../../traffic/footprint'
-import { BRIDGE_WAYS, DRIVE_WAYS, driveDeckSections, roadGradePoints } from './roadGrade'
+import { BRIDGE_WAYS, DRIVE_WAYS, DECK_DEPTH, driveDeckSections, roadGradePoints } from './roadGrade'
 import { fullertonAprons } from './frontageLayout'
 import { pathEdges } from '../build'
 import { diningApproachHeight, diningFootprints, rampRails, shakeReturn } from './terraceLayout'
@@ -47,7 +47,7 @@ export const trees: Pt[] = [
   [-31, 19],
   [-14, 25],
   [-4, 41],
-  [-41, 9],
+  [-37.5, 9],
 ]
 export const benches: Pt[] = [
   [-14, -6],
@@ -128,7 +128,7 @@ export function jubileeHeight(z: number) {
 }
 
 const jubileeEdges = pathEdges(jubilee, jubileeHalfWidth)
-const jubileeFootprint = [...jubileeEdges.map(e => e[0]), ...jubileeEdges.map(e => e[1]).reverse()]
+export const jubileeFootprint = [...jubileeEdges.map(e => e[0]), ...jubileeEdges.map(e => e[1]).reverse()]
 export const driveWalks = [164881354, 256505618].map(id => roadGradePoints(MB_OSM.roads.find(r => r.id === id)!.pts))
 export const approachHeight = (z: number) => Math.max(0, Math.min(4, (12 - z) / 6))
 function pathDistance(x: number, z: number, path: Pt[]) {
@@ -185,6 +185,45 @@ const box = (x: number, z: number, w: number, d: number, h: number): AABB => ({
   min: [x - w / 2, -3, z - d / 2],
   max: [x + w / 2, h, z + d / 2],
 })
+/** Camera rays hit the underside of a deck even when a walker fits beneath it. */
+export function cameraObstacles() {
+  const out: AABB[] = []
+  function slab(ring: Pt[], depth: number, height: (z: number) => number) {
+    for (const b of footprintColliders(ring, 0, 0)) {
+      const z = (b.min[2] + b.max[2]) / 2
+      // Only the landings have a lower walkway.
+      if (z < -60 && z > -210) continue
+      const top = height(z)
+      if (top < 2.3) continue
+      b.min[1] = top - depth
+      b.max[1] = top
+      out.push(b)
+    }
+  }
+  for (const { id, pts, width } of MB_OSM.roads) {
+    if (!DRIVE_WAYS.has(id)) continue
+    for (const { ring, solid } of driveDeckSections(pts, BRIDGE_WAYS.has(id) ? Math.max(6, width) : width)) {
+      if (!solid) slab(ring, DECK_DEPTH, approachHeight)
+    }
+  }
+  for (const path of driveWalks) {
+    const edges = pathEdges(path, 2.15)
+    for (let i = 1; i < edges.length; i++) {
+      slab([edges[i - 1][0], edges[i][0], edges[i][1], edges[i - 1][1]], 0.16, approachHeight)
+    }
+  }
+  for (const [[x, z], [endX, endZ]] of railSegments) {
+    const count = Math.ceil(Math.hypot(endX - x, endZ - z) / 0.45)
+    for (let i = 0; i < count; i++) {
+      const t = (i + 0.5) / count
+      const px = x + (endX - x) * t, pz = z + (endZ - z) * t
+      const y = stepZone(px, pz) > 0 ? -STEP_N * STEP_H : plazaHeight(px, pz)
+      out.push({ min: [px - 0.24, y, pz - 0.24], max: [px + 0.24, y + 1.3, pz + 0.24] })
+    }
+  }
+  return out
+}
+
 export function colliders() {
   const out = [...portalColliders(portal.x, portal.z, portal.face)]
   for (const { id, pts, width } of MB_OSM.roads) {

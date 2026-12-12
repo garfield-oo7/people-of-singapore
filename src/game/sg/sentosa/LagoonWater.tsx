@@ -1,4 +1,4 @@
-import { WaterMaterial, waterRipples } from '../../scene/Water'
+import { WaterMaterial } from '../../scene/Water'
 import { deckLength, halfDeck } from './layout'
 import { beach } from './palette'
 
@@ -14,6 +14,5 @@ const bridgeReflection = `
 `
 
 export function LagoonWater() {
-  return <WaterMaterial tint={beach.sea} declarations={waterRipples}
-    skySlopes="waterRipples(p, t, a, b) * fade" landmarks={bridgeReflection} />
+  return <WaterMaterial tint={beach.sea} landmarks={bridgeReflection} />
 }

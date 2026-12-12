@@ -1,7 +1,9 @@
 import { registerDistrict } from '../../districts/active'
 import { parkedColliders } from '../../traffic/simulation'
 import { mbTraffic } from './traffic'
-import { MB_SEATS, footbridges, benches, bounds, colliders, isWater, kiosk, plazaHeight, portal, spawn, trees } from './layout'
+import { MB_SEATS, cameraObstacles, footbridges, benches, bounds, colliders, isWater, kiosk, plazaHeight, portal, spawn, trees } from './layout'
+
+const solids = [...colliders(), ...parkedColliders(mbTraffic.parked)]
 
 registerDistrict({
   id: 'marinabay',
@@ -11,7 +13,9 @@ registerDistrict({
   spawn,
   portal,
   arrival: spawn,
-  colliders: [...colliders(), ...parkedColliders(mbTraffic.parked)],
+  colliders: solids,
+  cameraColliders: [...solids, ...cameraObstacles()],
+  arrivalPitch: -0.08,
   footbridges,
   ground: (x, z, feet) => plazaHeight(x, z, feet) + (Math.hypot(x - portal.x, z - portal.z) < 3.4 ? 0.1 : 0),
   surface: () => 'pavers',

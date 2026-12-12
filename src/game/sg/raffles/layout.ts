@@ -6,6 +6,7 @@ import { portalColliders, type AABB } from '../../layout'
 import type { Seat } from '../../sit/seat'
 import type { Pt } from '../osm'
 import { podiumCornerOverrides, towerOverrides, towerPartBase } from './overrides'
+import { footprintColliders } from '../../traffic/footprint'
 import { RAFFLES_OSM } from './osm.generated'
 
 export const windowRect = WALK_RECT.raffles
@@ -138,11 +139,18 @@ colliders.push({ min: [bronzeX - extent, 0, bronzeZ - extent], max: [bronzeX + e
 for (const [x, z] of porticoColumns) colliders.push({ min: [x - 0.24, 0, z - 0.24], max: [x + 0.24, 16, z + 0.24] })
 colliders.push({ min: [7.94, 0, -23.8], max: [9.46, 1.24, -23] })
 
+// The riverfront canopy uses the mapped trunks as well as the planted park trees.
+for (const { x, z } of RAFFLES_OSM.trees) {
+  if (x < minX - 6 || x > maxX + 6 || z < minZ - 6 || z > maxZ + 6) continue
+  colliders.push({ min: [x - 0.42, 0, z - 0.42], max: [x + 0.42, 3.6, z + 0.42] })
+}
+
 export const progress = { x: -3.7, z: -58.8, radius: 3.25, drum: 1, bronze: 7.5 }
-colliders.push({
-  min: [progress.x - progress.radius, 0, progress.z - progress.radius],
-  max: [progress.x + progress.radius, progress.drum + progress.bronze, progress.z + progress.radius],
+const rim = Array.from({ length: 64 }, (_, i): Pt => {
+  const a = (i * Math.PI) / 32
+  return [progress.x + progress.radius * Math.cos(a), progress.z + progress.radius * Math.sin(a)]
 })
+colliders.push(...footprintColliders(rim, 0, progress.drum + progress.bronze))
 
 const carriageways = roads
   .filter((r) => !foot(r.kind))

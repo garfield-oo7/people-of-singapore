@@ -83,7 +83,7 @@ export function constrainUnderpass(pos: THREE.Vector3, beforeX: number, beforeZ:
 /** Distance along a ray to the first static AABB, for camera collision. */
 export function rayDistance(o: THREE.Vector3, d: THREE.Vector3, max: number) {
   let best = max
-  const boxes = active.def.colliders
+  const boxes = active.def.cameraColliders ?? active.def.colliders
   const dx = d.x * max,
     dz = d.z * max
   // A ray segment of at most two aprons fits in its midpoint bucket.
