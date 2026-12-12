@@ -74,11 +74,18 @@ export const towers = [
 export const spawn = { x: 0, z: -6, face: 0 }
 export const arrival = { x: 0, z: -10, face: 0 }
 export const portal = { x: -1.5, z: -19, face: 0 }
+// 82 Palawan Beach Walk, OSM n6417350987. The shop opens onto the sand.
+export const beachShop = { name: '7-Eleven', x: -80.7, z: -41.1, w: 14, d: 10, height: 3.8 }
+const shopFront = beachShop.z + beachShop.d / 2
 export const destinations = [
   { key: 'palawan-beach', name: 'Palawan Beach', x: 28, z: 4 },
   { key: 'palawan-bridge', name: 'Palawan Suspension Bridge', x: 0, z: -1 },
   { key: 'palawan-lookout', name: 'Palawan Viewing Towers', x: 0, z: 97 },
   { key: 'palawan-point', name: 'Southernmost Point of Continental Asia', x: 1, z: 114 },
+  {
+    key: 'palawan-7-eleven', name: beachShop.name, kind: 'shop' as const, rank: 25,
+    x: beachShop.x, z: shopFront + 7, arrivalLookAt: { x: beachShop.x, z: shopFront },
+  },
 ]
 export const deckLength = 89.3
 export const halfDeck = 1.6
@@ -150,8 +157,10 @@ export function surface(x: number, z: number): Surface {
       if ((x - a - t * dx) ** 2 + (z - b - t * dz) ** 2 < width ** 2 / 4) return 'pavers'
     }
   }
-  return z < -30 ? 'grass' : 'sand'
+  return z < -30 && !onShopBeach(x, z) ? 'grass' : 'sand'
 }
+export const shopBeach = { left: beachShop.x - 10, right: beachShop.x + 10, back: beachShop.z }
+const onShopBeach = (x: number, z: number) => x >= shopBeach.left && x <= shopBeach.right && z >= shopBeach.back
 export const groves = [
   [-31, 86],
   [-25, 89],
@@ -210,6 +219,7 @@ export const trees = [
   ...Array.from({ length: 23 }, (_, i) => [32 + i * 4, 85 + 3 * Math.cos(i * 2.7)]),
 ]
   .filter(([x, z]) => Math.abs(x) > 5 && !isWater(x, z) && surface(x, z) !== 'pavers')
+  .filter(([x, z]) => Math.abs(x - beachShop.x) > beachShop.w / 2 + 2 || z < beachShop.z - beachShop.d / 2 || z > -17)
   .map(([x, z]) => ({ x, z }))
 export const benches = [
   [-11, -16],
@@ -268,6 +278,7 @@ export function colliders() {
     out.push({ min: [x - w / 2, 0, z - d / 2], max: [x + w / 2, h, z + d / 2] })
   }
   for (const { x, z, width, height } of towers) block(x, z, width, width, height)
+  block(beachShop.x, beachShop.z, beachShop.w, beachShop.d, sandY + beachShop.height)
   for (const [x, z] of parasols) block(x, z, 1.7, 0.88, 2.5)
   for (const { x, z } of groves) block(x, z, 1.1, 1.1, 4)
   for (const { x, z } of trees) block(x, z, 0.43, 0.43, 4)

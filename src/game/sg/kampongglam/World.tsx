@@ -6,8 +6,9 @@ import { Portal } from '../../world/Portal'
 import { StaticMerge } from '../../world/StaticMerge'
 import { RainTree } from '../../world/Trees'
 import { Box, LiteKit } from '../../world/kit'
+import { ShopSigns } from '../heritage/ShopSigns'
 import { LampPools, NightLights, SignBoard, SignGlow } from '../kit'
-import { benches, lamps, portal, terraces, trees } from './layout'
+import { benches, lamps, portal, shops, terraces, trees } from './layout'
 import { Mosque } from './Mosque'
 import { paint as p } from './palette'
 import { buildPaving, buildTerrace } from './streets'
@@ -56,6 +57,7 @@ function Backdrop() {
 function StreetFurniture() {
   return (
     <>
+      <ShopSigns shops={shops} />
       {plates.map(({ name, x, z, yaw }) => (
         <SignBoard
           key={z + name}

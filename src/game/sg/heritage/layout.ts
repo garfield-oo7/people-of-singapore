@@ -4,6 +4,7 @@ import type { Seat } from '../../sit/seat'
 import { insidePoly } from '../field'
 import { STONE_STOOLS, stoolsAround, tableBlock } from '../furniture'
 import type { Pt } from '../osm'
+import type { Shop } from './shops'
 
 export type Street = { pts: Pt[]; width: number; foot: boolean }
 export type Facade = 'peranakan' | 'shop' | 'terrace' | 'flat' | 'stall' | 'block'
@@ -43,7 +44,8 @@ export type DistrictLayout = {
   crossings: Pt[]
   lamps: Pt[]
   signs: { name: string; x: number; z: number; yaw: number }[]
-  destinations: { key: string; name: string; x: number; z: number }[]
+  shops: Shop[]
+  landmarks: { key: string; name: string; x: number; z: number }[]
 }
 
 export function onStreet(x: number, z: number, road: Street, margin = 0) {
@@ -59,7 +61,7 @@ export function onStreet(x: number, z: number, road: Street, margin = 0) {
 }
 
 export function neighbourhood(layout: DistrictLayout) {
-  const { buildings, paths, spawn, arrival, portal, benches, trees, lamps, signs, destinations } = layout
+  const { buildings, paths, spawn, arrival, portal, benches, trees, lamps, signs, landmarks } = layout
   const colliders = portalColliders(portal.x, portal.z, portal.face)
   for (const b of buildings) colliders.push({ min: [b.x0, 0, b.z0], max: [b.x1, b.levels * 3.5 + 1, b.z1] })
   function obstacle(x: number, z: number, rx: number, rz: number, h: number) {
@@ -88,7 +90,7 @@ export function neighbourhood(layout: DistrictLayout) {
     return layout.park && insidePoly(x, z, layout.park) ? 'grass' : 'pavers'
   }
   const spots: DistrictDef['spots'] = {}
-  for (const { name, key, x, z } of destinations) spots[key] = { label: name, blurb: `Meet at ${name}`, slots: [[x, z, spawn.face]] }
+  for (const { name, key, x, z } of landmarks) spots[key] = { label: name, blurb: `Meet at ${name}`, slots: [[x, z, spawn.face]] }
   return {
     spawn,
     arrival,
@@ -99,7 +101,7 @@ export function neighbourhood(layout: DistrictLayout) {
     ground,
     surface,
     spots,
-    landmarks: destinations.map(({ x, z, name }) => ({ x, z, r: 13, label: name.toUpperCase() })),
+    landmarks: landmarks.map(({ x, z, name }) => ({ x, z, r: 13, label: name.toUpperCase() })),
     radio: null,
   }
 }

@@ -1,4 +1,10 @@
 export const beach = {
+  shopFrame: '#263338',
+  shopGlass: '#729398',
+  orange: '#E17924',
+  red: '#CB4036',
+  green: '#147B56',
+  shopSign: '#126249',
   sand: '#E6C997',
   sea: '#1F9EA6',
   grass: '#699449',

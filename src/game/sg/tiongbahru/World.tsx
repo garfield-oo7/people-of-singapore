@@ -9,7 +9,7 @@ import { estate } from './blocks'
 import * as layout from './layout'
 
 export function TiongBahruWorld() {
-  const market = layout.destinations[0].name.toUpperCase()
+  const market = layout.landmarks[0].name.toUpperCase()
   return (
     <HeritageWorld layout={layout} build={estate}>
       {[-30, 0].flatMap((z) => [-8, -13, -18, -23].map((x) => <Box key={x + ',' + z} p={[x, 4.04, z]} s={[0.33, 0.09, 2.4]} material={lampMat()} />))}

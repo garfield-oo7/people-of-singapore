@@ -18,11 +18,12 @@ import { tenantSign } from '../shopSigns'
 import { occupants, shopUnits } from './shopUnits'
 import { City } from './City'
 import { Pavilion } from './Pavilion'
-import { bronzePlinth, inPark, RAFFLES_SEATS, lawnBeds, parkYaw, pavilions, plantedTrees, portal } from './layout'
+import { bronzePlinth, progress, inPark, RAFFLES_SEATS, lawnBeds, parkYaw, pavilions, plantedTrees, portal } from './layout'
 import type { Pt } from '../osm'
 import { RAFFLES_OSM } from './osm.generated'
 import { arcadeEntrance } from './overrides'
 import { R } from './palette'
+import { bronzeSurface, progressRibbon } from './progress'
 import { pavingY } from './streets'
 import { countLampsAtMount, updateLampPools } from './lampPools'
 
@@ -82,31 +83,31 @@ function Park() {
   )
 }
 
-// Rising, concave bronze ribbon on a round drum (Commons: Raffles Place Sculpture, Jan 06).
-function ProgressRibbon() {
-  const geometry = useMemo(() => {
-    const outline = new THREE.Shape()
-    outline.moveTo(0, 0)
-    outline.lineTo(0.4, 0)
-    outline.quadraticCurveTo(0.78, 0.31, 1, 0.82)
-    outline.lineTo(1, 1)
-    outline.quadraticCurveTo(0.64, 0.47, 0, 0.29)
-    outline.closePath()
-    const eye = new THREE.Path()
-    eye.absellipse(0.933, 0.792, 0.018, 0.043, 0, Math.PI * 2, false, 0)
-    outline.holes.push(eye)
-    const g = new THREE.ExtrudeGeometry(outline, { depth: 0.19, bevelEnabled: false, curveSegments: 32 })
-    const pos = g.attributes.position
-    for (let i = 0; i < pos.count; i++) {
-      const a = pos.getX(i) * 4.6,
-        radius = 2.68 + pos.getZ(i)
-      pos.setXYZ(i, Math.cos(a) * radius, pos.getY(i) * 7.32, Math.sin(a) * radius)
-    }
-    g.computeVertexNormals()
-    return g
-  }, [])
+function ProgressAndAdvancement() {
+  const geometry = useMemo(() => progressRibbon(progress.bronze), [])
   useEffect(() => () => geometry.dispose(), [geometry])
-  return <mesh geometry={geometry} material={mat(R.BRONZE, { metal: 0.35 })} castShadow />
+  const metal = texMat('progress-bronze', bronzeSurface, { metal: 0.25, rough: 0.64 })
+  metal.emissive.set(R.PATINA)
+  metal.emissiveIntensity = 0.11
+  const stone = mat(R.DRUM, { grade: false, emissive: R.DRUM, emissiveIntensity: 0.12 })
+  return (
+    <group position={[progress.x, pavingY.park, progress.z]}>
+      <mesh geometry={cyl(progress.radius, progress.radius, 0.12, 64)} position-y={0.06} material={stone} receiveShadow />
+      <mesh geometry={cyl(3.04, 3.04, progress.drum - 0.14, 64)} position-y={progress.drum / 2 + 0.05} material={stone} receiveShadow />
+      <Cyl rt={3.07} h={0.04} p={[0, progress.drum - 0.02, 0]} c={R.SEAT_CAP} seg={64} />
+      <group position-y={progress.drum}>
+        <mesh geometry={geometry} material={metal} castShadow receiveShadow />
+        {/* The open side looks into the relief of modern Singapore. */}
+        {[1.2, 1.8, 2.15, 1.4, 2.65, 1.9, 1.3, 1.65, 0.85].map((h, i) => (
+          <group key={i} rotation-y={-1.1 - i * 0.22}>
+            <Box p={[0, h/2, 1.47]} s={[0.28, h, 0.42]} c={R.PATINA} />
+            <Box p={[0, h + 0.04, 1.47]} s={[0.19, 0.08, 0.28]} c={R.BRONZE} />
+            <Box p={[0, h*0.18, 1.04]} s={[0.23, h*0.36, 0.36]} c={R.BRONZE} />
+          </group>
+        ))}
+      </group>
+    </group>
+  )
 }
 function ScrewPine({ side }: { side: number }) {
   return (
@@ -172,12 +173,7 @@ function Sculptures() {
           </mesh>
         ))}
       </group>
-      <group position={[-3.7, 0.08, -58.8]}>
-        <Cyl rt={3.25} h={1.1} p={[0, 0.55, 0]} c={R.SEAT_FACE} seg={28} />
-        <group position-y={1.1}>
-          <ProgressRibbon />
-        </group>
-      </group>
+      <ProgressAndAdvancement />
     </>
   )
 }

@@ -1,8 +1,36 @@
 // Local tenant audit, keyed by globally unique OSM element ID. A null building hides
-// the fascia only. A closed location disappears from the map too. Evidence for each
-// decision is recorded in the dated street-front audits under docs/fidelity/.
-export type PlaceCorrection = { building: number | null; name?: string; closed?: true; entrance?: readonly [number, number] }
+// the fascia only. Omit building to retain the existing assignment. Closed locations
+// disappear from the map. See the dated street-front audits under docs/fidelity/.
+export type PlaceCorrection = { building?: number | null; name?: string; closed?: true; entrance?: readonly [number, number] }
 export const placeCorrections: Readonly<Record<string, PlaceCorrection | undefined>> = {
+  'osm:w171975666': { building: null, name: 'Tanjong Pagar Plaza Market and Food Centre' }, // dedicated market board
+  'osm:n3980085396': { building: null, name: 'Mogambo Bar & Restaurant' },
+  'osm:n11813192969': { building: null, name: 'Bacha Coffee' },
+  'osm:n11813192672': { building: null, name: 'The Whisky Distillery' },
+  'osm:n5458627121': { building: null, name: 'LiHO' }, // Far East Square
+  'osm:n3759836751': { building: null, closed: true }, // former Foong Kee Coffee Shop
+  'osm:n4882160421': { building: null, closed: true }, // former Potato Head
+  'osm:n3980055545': { building: null, closed: true }, // former DC Comics Super Heroes Cafe
+  'osm:n5671844222': { building: null, closed: true }, // former The Black Swan
+  'osm:n6370355519': { building: null, closed: true }, // former Gallery & Co.
+  'osm:n1572429498': { building: null, closed: true }, // former No Signboard Seafood at Esplanade
+  'osm:n9671017227': { building: null, closed: true }, // retired Park Bench Deli pin
+  'osm:n6361799518': { name: 'PAUL' },
+  'osm:n5139616922': { name: 'Palm Beach Seafood' },
+  'osm:n3157711955': { name: 'OverEasy' },
+  'osm:n11754949235': { building: null, name: 'HighHouse' },
+  'osm:w47298639': { building: null, name: 'Maxwell Food Centre' },
+  'osm:n3324020268': { building: null, closed: true }, // former 1-Altitude viewing gallery
+  'osm:n2231979054': { building: null, closed: true }, // former 1-Altitude rooftop bar
+  'osm:n5350998121': { building: null, closed: true }, // former Altimate
+  'osm:n3712267573': { building: null, closed: true }, // former Me@OUE
+  'osm:n6939018370': { building: null, closed: true }, // former Neko no Niwa
+  'osm:n12631752801': { building: null, closed: true }, // duplicate Clan Hotel note, retain w713903742
+  'osm:n9025155167': { building: null, closed: true }, // duplicate Mondrian pin, retain w975274150
+  'osm:n4302905867': { building: null, closed: true }, // former New Majestic Hotel
+  'osm:n8356972124': { building: null, closed: true }, // former NINETEEN80
+  'osm:n2735583358': { building: null, closed: true }, // former Tippling Club
+  'osm:n10121106718': { building: null, closed: true }, // former db Bistro & Oyster Bar
   'osm:n6385321985': { building: null, closed: true }, // Jing, former #01-02/03
   'osm:n4543655089': { building: null, closed: true }, // Issho Izakaya, former #01-05
   'osm:n6385322385': { building: null, closed: true }, // Little Sheep, former #01-05
@@ -39,12 +67,12 @@ export const placeCorrections: Readonly<Record<string, PlaceCorrection | undefin
   'osm:n10277272610': { building: 172815269 }, // Club Famous, 44 Tras Street
   'osm:n12506869801': { building: null }, // Club Rangoon, 76 Duxton Road
   'osm:n7184685091': { building: null, name: 'Daejim', closed: true }, // Daejin, 4 Craig Road
-  'osm:n4745227705': { building: 172814509 }, // Don-Don, 61 Duxton Road
+  'osm:n4745227705': { building: 172814509, name: 'Wa Don-Don' }, // Don-Don, 61 Duxton Road
   'osm:n3759786768': { building: null, closed: true }, // Drury Lane, 94 Tanjong Pagar Road
-  'osm:n3759869444': { building: 172814446 }, // Etna, 49 Duxton Road
+  'osm:n3759869444': { building: 172814446, name: 'Etna Italian Restaurant' }, // Etna, 49 Duxton Road
   'osm:n10277272614': { building: null, closed: true }, // Euphoria, 76 Tras Street
-  'osm:n6477913285': { building: 172815268 }, // Five Oars, 43 Tanjong Pagar Road
-  'osm:n9893218554': { building: 172815287 }, // Fleur De Sel, 64 Tras Street
+  'osm:n6477913285': { building: 172815268, name: 'Five Oars Coffee Roasters' }, // Five Oars, 43 Tanjong Pagar Road
+  'osm:n9893218554': { building: 172815287, name: 'Fleur de Sel' }, // Fleur De Sel, 64 Tras Street
   'osm:n3759784392': { building: null, closed: true }, // Fluffy Dessert, 108 Tanjong Pagar Road
   'osm:n9893218536': { building: null, closed: true }, // Frenchie, 81 Tras Street
   'osm:n9893218539': { building: null, closed: true }, // GattOpardo, 34 Tras Street
@@ -65,11 +93,11 @@ export const placeCorrections: Readonly<Record<string, PlaceCorrection | undefin
   'osm:n3756874774': { building: null, closed: true }, // Meatchelin, 66 Tanjong Pagar Road
   'osm:n6510909486': { building: 172814550 }, // Monument Lifestyle, 75 Duxton Road
   'osm:n10277272410': { building: null }, // Mul Gogi, 48 Tras Street
-  'osm:n3759797737': { building: 172815286 }, // O.BBa, 63 Tanjong Pagar Road
+  'osm:n3759797737': { building: 172815286, name: 'OBBA BBQ' }, // O.BBa, 63 Tanjong Pagar Road
   'osm:n3759784394': { building: null }, // OCNZ On Dol, 95 Tanjong Pagar Road
   'osm:n3759784408': { building: null }, // Obba Jjajang, 77 Tanjong Pagar Road
   'osm:n7184649861': { building: null }, // Ramen Masamune, 84 Tanjong Pagar Road
-  'osm:n10307778609': { building: 172814476 }, // Rappu, 52 Duxton Road
+  'osm:n10307778609': { building: 172814476, name: 'RAPPU' }, // Rappu, 52 Duxton Road
   'osm:n11327786569': { building: null }, // Sago house, 37 Duxton Hill
   'osm:n7184649881': { building: 172814561 }, // September Coffee, 8 Craig Road
   'osm:n3759784402': { building: 172815305 }, // Sin Manbok, 81 Tanjong Pagar Road
@@ -90,7 +118,7 @@ export const placeCorrections: Readonly<Record<string, PlaceCorrection | undefin
   'osm:n7184685090': { building: null, closed: true }, // Twins Chicken, 7 Craig Road
   'osm:n7184685099': { building: null }, // Unlimited Tanjong Buffet, 93 Tanjong Pagar Road
   'osm:n3759789270': { building: 172814594 }, // Yakiniku Don-Don, 90 Tanjong Pagar Road
-  'osm:n6920275985': { building: 172814136 }, // lucha loco, 15 Duxton Hill
+  'osm:n6920275985': { building: 172814136, name: 'Lucha Loco' }, // lucha loco, 15 Duxton Hill
   'osm:n14094499401': { building: null }, // 10 Design, 41 Duxton Hill
   'osm:n3759784387': { building: null, closed: true }, // Best Wash, 106 Tanjong Pagar Road
   'osm:n3756813814': { building: null }, // Bonheur Patisserie, 70 Duxton Road

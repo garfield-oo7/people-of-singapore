@@ -1,4 +1,8 @@
 export const ECP = {
+  coffeeBean: '#493057',
+  tash: '#772D22',
+  commune: '#30564E',
+  cycling: '#24455B',
   grass: '#79954F',
   sand: '#D8BF8C',
   water: '#377C85',

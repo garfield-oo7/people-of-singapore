@@ -4,7 +4,7 @@ import { registerDistrict } from '../../districts/active'
 import { parkedColliders } from '../../traffic/simulation'
 import { rafflesTraffic } from './traffic'
 import { seatBlocks } from '../../sit/places'
-import { colliders, ground, inPark, pavilions, plantedTrees, portal, RAFFLES_SEATS, surface } from './layout'
+import { colliders, ground, inPark, pavilions, plantedTrees, portal, progress, RAFFLES_SEATS, surface } from './layout'
 
 // Raffles Place: the park between MRT exits A and B, ringed by towers, with Boat Quay on the river.
 
@@ -33,6 +33,7 @@ registerDistrict({
   // look up at the towers
   pitchMin: -1.42,
   landmarks: [
+    { x: progress.x, z: progress.z, r: 10, label: 'PROGRESS & ADVANCEMENT' },
     { x: -162.74, z: -195.74, r: 16, label: '28 BOAT QUAY' },
     { x: -130, z: -167, r: 24, label: 'BOAT QUAY' },
     { x: -111, z: -121, r: 28, label: 'UOB PLAZA ATRIUM' },

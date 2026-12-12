@@ -5,7 +5,7 @@ import { getDistrict } from '../districts/active'
 import type { DistrictId } from '../districts/registry'
 import type { OsmArea, OsmDistrict, Pt } from '../sg/osm'
 import { coastMap } from '../sg/eastcoastpark/layout'
-import { deckLength, halfDeck, island, paths, shore, towers } from '../sg/sentosa/layout'
+import { beachShop, deckLength, halfDeck, island, paths, shore, towers } from '../sg/sentosa/layout'
 import * as kampongglam from '../sg/kampongglam/layout'
 import * as joochiat from '../sg/joochiat/layout'
 import * as tiongbahru from '../sg/tiongbahru/layout'
@@ -89,6 +89,11 @@ export function geomOf(id: DistrictId): MapGeom {
       holes: [island],
     })
     g.deck = { x0: -halfDeck, x1: halfDeck, z0: 0, z1: deckLength }
+    const { x, z, w, d } = beachShop
+    g.buildings.push({
+      poly: [[x - w/2, z - d/2], [x + w/2, z - d/2], [x + w/2, z + d/2], [x - w/2, z + d/2]],
+      holes: [], walk: true,
+    })
     for (const { x, z, width } of towers) {
       const r = width / 2
       g.buildings.push({ poly: [[x - r, z - r], [x + r, z - r], [x + r, z + r], [x - r, z + r]], holes: [], walk: true })

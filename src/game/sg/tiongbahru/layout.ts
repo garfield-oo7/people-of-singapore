@@ -1,4 +1,5 @@
 import { bench, east, lane, north, plot, south, street, treesAt, west } from '../heritage/layout'
+import { bay, shop } from '../heritage/shops'
 import type { Pt } from '../osm'
 
 // Simplified © OpenStreetMap contributors (ODbL), local metres from the
@@ -57,7 +58,7 @@ export const buildings = [
   plot('flat', 14, 5, 39, 62, west, 9, 3),
   plot('flat', 13, 78, 39, 135, west, 9, 3),
   plot('flat', 13, -99, 76, -76, south, 10, 3),
-  plot('flat', 81, -99, 162, -76, south, 12, 3),
+  plot('flat', 81, -99, 166, -76, south, 12, 3),
   plot('flat', 44, -60, 136, -34, north, 14, 3),
   plot('flat', 44, 40, 136, 63, south, 14, 3),
   plot('flat', 45, 78, 138, 108, north, 14, 3),
@@ -85,13 +86,23 @@ export const buildings = [
 export const columns: Pt[] = []
 for (const x of [-7.4, -27]) for (let z = -35; z <= 37; z += 8) columns.push([x, z])
 for (let i = 0; i < 9; i++) columns.push([-89 + i * 5.4, 16 - i * 7.1], [-85 + i * 5.7, 23 + i * 4.25])
-export const destinations = [
+export const landmarks = [
   { key: 'tiongmarket', name: 'Tiong Bahru Market', x: -8, z: -30 },
   { key: 'courtyard', name: 'Market courtyard', x: -36, z: 5 },
   { key: 'sengpoh', name: 'Seng Poh Lane', x: 53, z: 6 },
   { key: 'enghoon', name: 'Eng Hoon Street', x: 32, z: -73 },
   { key: 'engwatt', name: 'Eng Watt Street', x: 20, z: 65 },
 ]
+// Blocks 57 and 56 along Eng Hoon, then 58 and 71 on Seng Poh Road and 69 on the lane.
+export const shops = [
+  shop('littleelephant', 'Little Elephant SG Thai Bistro', 'food', bay(buildings[3], 69.5)),
+  shop('tiongbahrubakery', 'Tiong Bahru Bakery', 'cafe', bay(buildings[4], 87.1)),
+  shop('mercimarcel', 'Merci Marcel', 'food', bay(buildings[4], 94.6)),
+  shop('oldtiongbahru', 'Old Tiong Bahru Bak Kut Teh', 'food', bay(buildings[0], -8)),
+  shop('tianns', "TIANN'S", 'cafe', bay(buildings[1], 29.4)),
+  shop('porkee', 'Por Kee Eating House 1996', 'food', bay(buildings[8], 58.3), 1.6),
+]
+export const destinations = [...landmarks, ...shops.map(({ stop }) => stop)]
 export const benches = [bench(-35, 20, north), bench(-43, -5, south), bench(12, 32, west), bench(34, -73, south), bench(56, 66, north)]
 export const tables: Pt[] = [
   [-33, 13],

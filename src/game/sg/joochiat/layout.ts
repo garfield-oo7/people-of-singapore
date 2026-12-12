@@ -1,4 +1,5 @@
 import { bench, east, lane, north, plot, south, street, treesAt, west } from '../heritage/layout'
+import { bay, shop } from '../heritage/shops'
 import type { Pt } from '../osm'
 
 // Simplified from © OpenStreetMap contributors (ODbL). Local metres from
@@ -41,7 +42,7 @@ export const buildings = [
   plot('terrace', 10, -17, 75, 5, north, 13),
   plot('terrace', 41, 9, 64, 51, west, 9),
   plot('shop', -74, 58, -7, 80, south, 10),
-  plot('shop', 5, 66, 78, 82, south, 14),
+  plot('shop', 5, 66, 78, 81, south, 14),
   plot('shop', -88, 95, -13, 117, north, 11),
   plot('shop', 12, 95, 94, 117, north, 13),
   plot('terrace', 14, -74, 36, -31, west, 7),
@@ -54,13 +55,24 @@ export const buildings = [
   plot('terrace', -108, -16, -85, 49, east, 10),
   plot('terrace', 83, 8, 108, 53, west, 7),
 ]
-export const destinations = [
+export const landmarks = [
   { key: 'koonseng', name: 'Koon Seng Road', x: -6.6, z: 28 },
   { key: 'tembeling', name: 'Tembeling Road', x: 13, z: -19 },
   { key: 'joochiat', name: 'Joo Chiat Road', x: -18, z: 82.4 },
   { key: 'koonsengpark', name: 'Koon Seng Park', x: -25, z: -47 },
   { key: 'eastlane', name: 'Tembeling back lane', x: 38, z: 34 },
 ]
+// Joo Chiat Road, in street-number order. The even side has a narrower pavement.
+export const shops = [
+  shop('joochiatbanhmi', 'Joo Chiat Banh Mi Ca Phe', 'cafe', bay(buildings[6], -71)),
+  shop('cheeseshop', 'The Cheese Shop', 'shop', bay(buildings[6], -58.8)),
+  shop('vintagetale', 'A Vintage Tale', 'shop', bay(buildings[6], -30.7)),
+  shop('grafunkt', 'Grafunkt', 'shop', bay(buildings[8], -22.2), 1.55),
+  shop('olsen', 'Olsen Bakehouse', 'cafe', bay(buildings[7], 44.9), 1.55),
+  shop('helloarigato', 'Hello Arigato', 'cafe', bay(buildings[9], 58.3), 1.55),
+  shop('dickson', 'Dickson Nasi Lemak', 'food', bay(buildings[9], 73.6), 1.55),
+]
+export const destinations = [...landmarks, ...shops.map(({ stop }) => stop)]
 export const benches = [bench(-7, 55, east), bench(9, -37, west), bench(-24, -29, south), bench(69, 20, west)]
 export const trees = treesAt(
   [-6, 45],

@@ -36,7 +36,7 @@ function joinShopUnits(district: ShopDistrict, units: ShopUnit[]) {
       ['bank', 'bar', 'cafe', 'clinic', 'fast_food', 'food_court', 'ice_cream', 'pub', 'restaurant'].includes(tag.amenity ?? ''))) continue
     if (!groundFloorShop(tag)) continue
     const correction = placeCorrections[place.id]
-    if (correction) {
+    if (correction?.building !== undefined) {
       if (correction.building !== null) assigned.set(String(correction.building), { place, zh: tag['name:zh'] })
       continue
     }

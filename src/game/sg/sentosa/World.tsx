@@ -12,7 +12,7 @@ import { cap, Geo, ribbon, walls } from '../build'
 import { LampPools, NightLights, SignBoard, SignGlow } from '../kit'
 import type { Pt } from '../osm'
 import { StreetPalm } from '../tanjongpagar/Street'
-import { benches, deckY, groves, island, lamps, mainland, paths, portal, sandY, shore, signs, trees } from './layout'
+import { beachShop, benches, deckY, groves, island, lamps, mainland, paths, portal, sandY, shopBeach, shore, signs, trees } from './layout'
 import { beach as p } from './palette'
 import { buildStructures } from './structures'
 
@@ -32,6 +32,10 @@ function buildBeach() {
     g.color(p.grass),
     [
       [-166, -30],
+      [shopBeach.left, -30],
+      [shopBeach.left, shopBeach.back],
+      [shopBeach.right, shopBeach.back],
+      [shopBeach.right, -30],
       [155, -30],
       [155, -180],
       [-166, -180],
@@ -91,6 +95,28 @@ function buildBeach() {
     }
   }
   return g.build()
+}
+
+function BeachShop() {
+  const { x, z, w, d, height, name } = beachShop
+  const frame = p.shopFrame
+  return (
+    <group position={[x, sandY, z]}>
+      <Box s={[w, height - 0.3, d]} p={[0, (height - 0.3) / 2, 0]} c={frame} />
+      <Box s={[w + 0.6, 0.3, d + 1.2]} p={[0, height - 0.15, 0.3]} c={frame} />
+      <group position-z={d / 2}>
+        <Box s={[w - 0.4, 2.85, 0.09]} p={[0, 1.5, 0.04]} c={p.shopGlass} />
+        {[-4.5, -2, 0, 2, 4.5].map(dx => (
+          <Box key={dx} s={[0.12, 3, 0.12]} p={[dx, 1.5, 0.09]} c={frame} />
+        ))}
+        {[p.orange, p.red, p.green].map((color, i) => (
+          <Box key={color} s={[w, 0.15, 0.16]} p={[0, 3.4 - i * 0.17, 0.08]} c={color} />
+        ))}
+        <SignBoard spec={{ en: name, style: 'fascia', fg: p.shopSign, bg: p.ivory }}
+          w={4.8} h={1.12} p={[0, height + 0.46, 0.42]} frame={frame} />
+      </group>
+    </group>
+  )
 }
 
 function Furniture() {
@@ -211,6 +237,7 @@ export function SentosaWorld() {
           {groves.map(({ x, z }, i) => (
             <RainTree key={i} p={[x, sandY, z]} s={0.67 + 0.2 * Math.sin(i * 2.1)} seed={i + 160} detail={1} />
           ))}
+          <BeachShop />
           <Furniture />
           <Horizon />
         </LiteKit.Provider>

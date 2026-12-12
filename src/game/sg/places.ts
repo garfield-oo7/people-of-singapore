@@ -13,7 +13,7 @@ import { destinations as sentosaDestinations } from './sentosa/layout'
 import { TP_OSM } from './tanjongpagar/osm.generated'
 import type { OsmPlaces } from './osm'
 import { quayDestination } from '../../../shared/net/boatQuay'
-import { pavilions } from './raffles/layout'
+import { pavilions, progress } from './raffles/layout'
 import { parkSign } from './marinabay/layout'
 import { museumCentre } from './marinabay/museum'
 import { brewerkz, jypsy, jypsyStep, shakeDoor, terracePoint } from './marinabay/terraceLayout'
@@ -28,7 +28,7 @@ const OSM: Partial<Record<DistrictId, OsmPlaces>> = { marinabay: MB_PLACES, raff
 const featuredPlaces: Partial<Record<DistrictId, readonly string[]>> = {
   raffles: [
     'w171999293', 'w106193385', 'w106193390', 'raffles-uob-atrium', 'w171999341', 'w171999336', 'w171999284',
-    'w172915346', 'w46595418', 'w694047464', 'w172916311', 'w171999304',
+    'w172915346', 'w46595418', 'w694047464', 'w172916311', 'w171999304', 'n6954896685',
   ],
   tanjongpagar: ['n1931861592', 'w171975666', 'n4302905878', 'w393100849', 'n4302906353'],
   marinabay: ['n4302905987', 'r14314416', 'w97582570', 'w46595395'],
@@ -121,16 +121,23 @@ type HandPlace = Omit<MapPlace, 'id' | 'district'> & { key: string }
 const PORCH = 9
 const porch = (p: { x: number; z: number; yaw: number }) => ({ x: p.x + Math.sin(p.yaw) * PORCH, z: p.z + Math.cos(p.yaw) * PORCH })
 
+type Stop = Pick<HandPlace, 'key' | 'name' | 'x' | 'z'> & Partial<Pick<HandPlace, 'kind' | 'rank' | 'arrivalLookAt'>>
+const districtStops: Partial<Record<DistrictId, readonly Stop[]>> = {
+  kampongglam, joochiat, tiongbahru, sentosa: sentosaDestinations, eastcoastpark: coastDestinations,
+}
+
 /**
  * Places the district builds by hand, where the 3D world draws them. Each stands in for any OSM
  * place of the same name nearby. Invented names (the kopitiams on signs) and the portal are not places.
  */
 function hand(district: DistrictId): HandPlace[] {
-  if (district === 'eastcoastpark') return coastDestinations.map(p => ({ ...p, kind: 'park', rank: 95, featured: true }))
-  if (district === 'kampongglam' || district === 'joochiat' || district === 'tiongbahru' || district === 'sentosa') {
-    const landmarks = { kampongglam, joochiat, tiongbahru, sentosa: sentosaDestinations }
-    return landmarks[district].map(p => ({ ...p, kind: 'landmark', rank: 95, featured: true }))
-  }
+  const stops = districtStops[district]
+  if (stops) return stops.map(p => ({
+    ...p,
+    kind: p.kind ?? (district === 'eastcoastpark' ? 'park' : 'landmark'),
+    rank: p.rank ?? 95,
+    ...(p.rank == null ? { featured: true as const } : {}),
+  }))
   if (district === 'marinabay') {
     const landmarks = ['w182819157', 'n6283080658', 'n4302905987', 'r14314416', 'w97582570', 'r18007977', 'w230082125']
     const mapped = landmarks.map(key => {
@@ -190,7 +197,7 @@ function build(district: DistrictId): MapPlace[] {
       x = r2(unit.poly.reduce((sum, v) => sum + v[0], 0) / unit.poly.length)
       z = r2(unit.poly.reduce((sum, v) => sum + v[1], 0) / unit.poly.length)
     }
-    return [{ id, district, name, ...classify(p.cls, name, p.notable), ...feature(district, p.id), ...marina, x, z }]
+    return [{ id, district, name, ...classify(p.cls, name, p.notable), ...feature(district, p.id), ...door, x, z }]
   })
   // the most prominent of a name wins, so a hawker centre's node and its building way show once
   osm.sort((a, b) => b.rank - a.rank || (a.id < b.id ? -1 : 1))
@@ -213,7 +220,8 @@ function build(district: DistrictId): MapPlace[] {
   return out.sort((a, b) => b.rank - a.rank || before(a.name, b.name) || before(a.id, b.id))
 }
 
-const rafflesEntrances: Record<string, { x: number; z: number } | undefined> = {
+const rafflesEntrances: typeof marinaEntrances = {
+  n6954896685: { x: progress.x, z: progress.z + 9, arrivalLookAt: { x: progress.x, z: progress.z } },
   w106193388: { x: 28.2, z: -1.35 }, // BNI Tower, park-side lobby
   n3756952871: { x: -165.8, z: -192 }, // Harry’s
   n3980085399: { x: -158.8, z: -182.6 }, // The Penny Black

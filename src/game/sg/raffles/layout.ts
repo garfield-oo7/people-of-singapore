@@ -138,7 +138,11 @@ colliders.push({ min: [bronzeX - extent, 0, bronzeZ - extent], max: [bronzeX + e
 for (const [x, z] of porticoColumns) colliders.push({ min: [x - 0.24, 0, z - 0.24], max: [x + 0.24, 16, z + 0.24] })
 colliders.push({ min: [7.94, 0, -23.8], max: [9.46, 1.24, -23] })
 
-colliders.push({ min: [-6.95, 0, -62.05], max: [-0.45, 1.18, -55.55] }) // northern bronze drum
+export const progress = { x: -3.7, z: -58.8, radius: 3.25, drum: 1, bronze: 7.5 }
+colliders.push({
+  min: [progress.x - progress.radius, 0, progress.z - progress.radius],
+  max: [progress.x + progress.radius, progress.drum + progress.bronze, progress.z + progress.radius],
+})
 
 const carriageways = roads
   .filter((r) => !foot(r.kind))

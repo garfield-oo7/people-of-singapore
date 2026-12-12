@@ -1,9 +1,10 @@
+import { ECP } from './palette'
 import { WALK_RECT } from '@shared/net/config'
 import type { Surface } from '../../districts/active'
 import { portalColliders, type AABB } from '../../layout'
-import type { OsmDistrict, OsmRoad, Pt } from '../osm'
-import { onPlayground, playColliders } from './playgroundLayout'
-import { hutRoof, onShelterFloor, onSwingPad, pavilion, pavilionRoof, shelterColliders } from './raintree'
+import type { OsmBuilding, OsmDistrict, OsmRoad, Pt } from '../osm'
+import { onPlayground, playColliders, tower } from './playgroundLayout'
+import { hut, hutRoof, onShelterFloor, onSwingPad, pavilion, pavilionRoof, shelterColliders } from './raintree'
 import { siglapFingerpost, siglapLamp } from './siglap'
 
 // © OpenStreetMap contributors, ODbL. Area C survey from 26 November 2026.
@@ -116,7 +117,7 @@ function onPath(path: OsmRoad, x: number, z: number) {
 export function surface(x: number, z: number): Surface {
   const path = paths.find(candidate => onPath(candidate, x, z))
   if (path?.kind === 'cycleway') return 'asphalt'
-  if (path || onLinkway(x, z) || onPlayground(x, z) || onShelterFloor(x, z) || onSwingPad(x, z)) return 'pavers'
+  if (path || onLinkway(x, z) || onPlayground(x, z) || onShelterFloor(x, z) || onSwingPad(x, z) || onShopApron(x, z)) return 'pavers'
   if (z < crossSection(landEdge, x)) return 'grass'
   return z <= crossSection(shore, x) ? 'sand' : 'pavers'
 }
@@ -131,10 +132,47 @@ export const spawn = { x: -330, z: 76, face: Math.PI / 2 }
 export const portal = { x: -345, z: 59, face: Math.PI / 2 }
 export const arrival = { x: -338, z: 63, face: Math.PI / 2 }
 
-export const destinations = [
-  { key: 'ecp-marine-cove', name: 'Marine Cove', x: -262, z: -40 },
+// Area C, © OpenStreetMap contributors. Straighten the two buildings to the
+// district axes and leave the west end of the linkway clear of the glazing.
+const marine = { id: 427934673, no: '1000', x: -271.5, z: -46, w: 24, d: 76 }
+const rental = { id: 172471285, no: '1030', x: 297, z: 43, w: 24, d: 14 }
+export const shopBuildings = [marine, rental]
+const marineFace = marine.x + marine.w / 2
+const rentalFace = rental.z + rental.d / 2
+export const shopAprons = [
+  { x: marineFace + 2.5, z: marine.z, w: 5, d: marine.d },
+  { x: rental.x, z: rentalFace + 2.5, w: rental.w, d: 5 },
+]
+const onShopApron = (x: number, z: number) =>
+  shopAprons.some(a => Math.abs(x - a.x) <= a.w / 2 && Math.abs(z - a.z) <= a.d / 2)
+const shopClearance = [...shopBuildings, ...shopAprons]
+
+// The first three units lie within the walk limit. Stand outside each door.
+const marineShops = [
+  { key: 'ecp-coffee-bean', name: 'The Coffee Bean & Tea Leaf', kind: 'cafe', z: -16.3, color: ECP.coffeeBean },
+  { key: 'ecp-tash-tish-tosh', name: 'Tash Tish Tosh', kind: 'food', z: -31.3, color: ECP.tash },
+  // Keep the door 1.6 m north of the unit pin to clear the first linkway post.
+  { key: 'ecp-east-coast-commune', name: 'East Coast Commune', kind: 'cafe', z: -47, color: ECP.commune },
+] as const
+export const shops = [
+  ...marineShops.map(shop => ({
+    ...shop, x: marineFace + 3.5, rank: 30, arrivalLookAt: { x: marineFace, z: shop.z }, yaw: Math.PI / 2,
+  })),
+  {
+    key: 'ecp-go-cycling', name: 'GoCycling', kind: 'shop' as const, rank: 25,
+    x: rental.x, z: rentalFace + 3.5, arrivalLookAt: { x: rental.x, z: rentalFace }, color: ECP.cycling, yaw: 0,
+  },
+]
+export const coveMarkers = [
+  { key: 'ecp-marine-cove', name: 'Marine Cove', x: -248, z: -34 },
   { key: 'ecp-raintree-cove', name: 'Raintree Cove', x: 80, z: 13 },
+]
+export const destinations = [
+  ...coveMarkers,
   { key: 'ecp-siglap', name: 'Siglap Park Connector', x: 411, z: 72 },
+  { key: 'ecp-playground', name: 'Marine Cove Playground', kind: 'park' as const, rank: 45, x: tower.x + 4, z: tower.z + 4 },
+  { key: 'ecp-hut-20c', name: 'Hut 20C', kind: 'venue' as const, rank: 25, x: hut[0], z: hut[1] },
+  ...shops,
 ]
 
 /** First shoreline segment whose east endpoint reaches x. The shore runs strictly west to east. */
@@ -181,6 +219,7 @@ export const trees = Array.from({ length: 96 }, (_, i) => {
   return { x, z, palm }
 }).filter(({ x, z }) =>
   !onLinkway(x, z, 1, 0.85) && !onPlayground(x, z) && !onShelterFloor(x, z) && !onSwingPad(x, z) &&
+  !shopClearance.some(a => Math.abs(x - a.x) < a.w / 2 + 2 && Math.abs(z - a.z) < a.d / 2 + 2) &&
   !paths.some(path => onPath(path, x, z)),
 )
 
@@ -201,10 +240,12 @@ export function colliders(): AABB[] {
     out.push({ min: [x - r, 0, z - r], max: [x + r, 3.3, z + r] })
   }
   for (const { x, z } of benches) out.push({ min: [x - 0.98, 0.06, z - 0.3], max: [x + 0.98, 0.91, z + 0.3] })
-  out.push({ min: [-279, 0, -56], max: [-257, 3.8, -46] })
+  for (const { x, z, w, d } of shopBuildings) {
+    out.push({ min: [x - w / 2, 0, z - d / 2], max: [x + w / 2, 3.9, z + d / 2] })
+  }
   for (const { x, z } of linkwayPosts) out.push({ min: [x - 0.18, 0, z - 0.18], max: [x + 0.18, 3.2, z + 0.18] })
-  for (const { key, x, z } of destinations) {
-    if (key !== 'ecp-siglap') out.push({ min: [x - 2, 0, z - 2.3], max: [x + 2, 1.1, z - 1.7] })
+  for (const { x, z } of coveMarkers) {
+    out.push({ min: [x - 2, 0, z - 2.3], max: [x + 2, 1.1, z - 1.7] })
   }
   for (const { x, z, radius, height } of [siglapFingerpost, siglapLamp]) {
     out.push({ min: [x - radius, 0.06, z - radius], max: [x + radius, 0.06 + height, z + radius] })
@@ -216,6 +257,10 @@ export const coastMap: OsmDistrict = {
   attribution: '© OpenStreetMap contributors, ODbL', snapshot: '2026-11-26',
   origin: { lat: 1.3018, lon: 103.9153 }, rotation: -Math.PI / 9,
   buildings: [
+    ...shopBuildings.map(({ id, no, x, z, w, d }): OsmBuilding => ({
+      id, no, kind: 'block', levels: 1, height: 3.9, minHeight: 0, street: 'East Coast Parkway',
+      poly: [[x - w / 2, z - d / 2], [x + w / 2, z - d / 2], [x + w / 2, z + d / 2], [x - w / 2, z + d / 2]],
+    })),
     { id: 764400520, kind: 'pavilion', levels: 1, height: pavilionRoof, minHeight: 0, street: null, no: null, poly: pavilion },
     { id: 5967869581, kind: 'pavilion', levels: 1, height: hutRoof.height, minHeight: 0, street: null, no: null, poly: hutRoof.poly },
   ],

@@ -209,3 +209,11 @@ describe('hand-placed places', () => {
     expect(exits.length).toBeGreaterThan(3)
   })
 })
+
+it('approaches Progress and Advancement from the park and looks towards the sculpture', () => {
+  const stops = placesOf('raffles').filter(p => p.name === 'Progress and Advancement')
+  expect(stops).toHaveLength(1)
+  const [stop] = stops
+  expect(stop.arrivalLookAt).toEqual({ x: -3.7, z: -58.8 })
+  expect(approach('raffles', stop.x, stop.z)).toEqual([stop.x, stop.z])
+})

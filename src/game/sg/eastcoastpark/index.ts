@@ -13,7 +13,9 @@ registerDistrict({
   spawn, portal, arrival,
   orbit: [-311, 1.7, 77],
   orbitR: 30,
-  landmarks: destinations.map(({ name, x, z }) => ({ x, z, r: 26, label: name.toUpperCase() })),
+  landmarks: destinations.map(place => ({
+    x: place.x, z: place.z, r: 'kind' in place ? 6 : 26, label: place.name.toUpperCase(),
+  })).sort((a, b) => a.r - b.r),
   spots: Object.fromEntries(destinations.map(({ key, name, x, z }) => [key, {
     label: name, blurb: `Meet at ${name}`, slots: [[x, z, 0]],
   }])),

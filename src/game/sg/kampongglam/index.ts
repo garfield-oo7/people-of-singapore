@@ -1,5 +1,5 @@
 import { registerDistrict } from '../../districts/active'
-import { arrival, benches, colliders, destinations, portal, spawn, surface, trees } from './layout'
+import { arrival, benches, colliders, landmarks, portal, spawn, surface, trees } from './layout'
 
 registerDistrict({
   id: 'kampongglam',
@@ -15,9 +15,9 @@ registerDistrict({
   orbit: [0, 3, 6],
   orbitR: 7,
   pitchMin: -0.8,
-  landmarks: destinations.map(({ name, x, z }) => ({ x, z, r: 14, label: name.toUpperCase() })),
+  landmarks: landmarks.map(({ name, x, z }) => ({ x, z, r: 14, label: name.toUpperCase() })),
   spots: Object.fromEntries(
-    destinations.map(({ key, name, x, z }) => [key, { label: name, blurb: `Meet at ${name}`, slots: [[x, z, Math.PI]] }]),
+    landmarks.map(({ key, name, x, z }) => [key, { label: name, blurb: `Meet at ${name}`, slots: [[x, z, Math.PI]] }]),
   ),
   breaks: [
     { x: -4, z: 45, face: Math.PI / 2 },

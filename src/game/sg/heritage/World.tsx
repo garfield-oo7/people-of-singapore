@@ -13,6 +13,7 @@ import type { Pt } from '../osm'
 import { streetSign, type DistrictLayout } from './layout'
 import { roadPaint, type Batch } from './mesh'
 import { p } from './palette'
+import { ShopSigns } from './ShopSigns'
 
 function pavement(layout: DistrictLayout) {
   const g = new Geo()
@@ -71,6 +72,7 @@ function Streets({ layout }: { layout: DistrictLayout }) {
           <StreetLamp />
         </group>
       ))}
+      <ShopSigns shops={layout.shops} />
       {layout.signs.map(({ name, x, z, yaw }) => (
         <group key={name} position={[x, 0, z]} rotation-y={yaw}>
           <Box s={[0.12, 3, 0.12]} p={[0, 1.5, 0]} c={p.iron} />

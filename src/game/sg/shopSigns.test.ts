@@ -110,7 +110,7 @@ describe('facade occupancy', () => {
 
   it('signs evidenced ground-floor tenants and leaves the other waterfront bays unlettered', () => {
     const signed = [...bay.values()].flatMap(o => o ? [o.place.name] : [])
-    expect(signed.sort()).toEqual(['MOS Burger', 'OverEasy Bar and Diner', 'Palm Beach', 'Shake Shack', 'Starbucks'])
+    expect(signed.sort()).toEqual(['MOS Burger', 'OverEasy', 'Palm Beach Seafood', 'Shake Shack', 'Starbucks'])
     expect(bay.get('407926371/4/1')).toBeNull()
     expect([...esplanadeOccupants.values()].map(o => o?.place.name)).toEqual(["Harry's Esplanade", 'City Scoot @ Esplanade'])
   })
@@ -129,7 +129,11 @@ it('applies every correction to the district map and its assigned facade', () =>
     expect(Boolean(place), id).toBe(!correction!.closed)
     if (correction!.name && place) expect(place.name).toBe(correction!.name)
     const way = correction!.building
-    if (way === null) expect(boards, id).toHaveLength(0)
+    if (way === undefined) {
+      const retained = Object.values(districtBoards).flatMap(map => [...map.values()]).filter(o => o?.place.id === id)
+      expect(retained, id).toHaveLength(1)
+      expect(tenantSign(retained[0])?.en, id).toBe(correction!.name)
+    } else if (way === null) expect(boards, id).toHaveLength(0)
     else {
       expect(used.has(way), id).toBe(false)
       used.add(way)
@@ -143,6 +147,16 @@ it('applies every correction to the district map and its assigned facade', () =>
       expect(boards.map(([key]) => key), id).toEqual([String(way)])
     }
   }
+})
+
+it('keeps shared Raffles Place corrections consistent on both sides of the bay', () => {
+  for (const district of ['raffles', 'marinabay'] as const) {
+    const labels = placesOf(district).map(p => p.name)
+    expect(labels).toEqual(expect.arrayContaining(['Bacha Coffee', 'HighHouse', 'The Whisky Distillery']))
+    expect(labels.filter(name => /1-Altitude|^Altimate$|^Me@OUE$/.test(name))).toEqual([])
+  }
+  expect(placesOf('raffles').filter(p => /The Clan Hotel/.test(p.name)).map(p => p.id)).toEqual(['osm:w713903742'])
+  expect(placesOf('tanjongpagar').filter(p => /Mondrian Singapore/.test(p.name)).map(p => p.id)).toEqual(['osm:w975274150'])
 })
 
 it('reserves ground-floor boards for street-level businesses', () => {

@@ -66,6 +66,17 @@ function blinds(f: Front, u: number, base: number, w: number, lit: boolean) {
   f.panel(u, base + 1.12, 0.08, w, 0.08, p.iron)
 }
 
+function shopWindow(f: Front, u: number, w: number, i: number) {
+  const door = u - w * 0.28
+  f.panel(u, 0, 0.05, w - 0.2, 3.48, p.timber[i % 8])
+  f.panel(door, 0.06, 0.08, 1.3, 2.6, p.iron)
+  f.panel(door, 0.3, 0.1, 1.12, 2.25, p.glass, true)
+  f.panel(door + 0.47, 0.92, 0.12, 0.05, 0.44, p.plaster)
+  f.panel(u + w * 0.16, 0.4, 0.08, w * 0.55, 2.26, p.glass, i % 3 !== 0)
+  f.panel(u + w * 0.16, 0.4, 0.1, 0.07, 2.26, p.iron)
+  f.ledge(u, 2.83, w - 0.07, 0.32, 1.09, p.awning[i % 4])
+}
+
 function counter(f: Front, u: number, w: number, i: number) {
   f.panel(u, 0.04, 0.05, w - 0.35, 2.95, p.shadow)
   f.panel(u, 1.25, 0.07, w - 0.7, 1.22, p.glass, i % 3 !== 0)
@@ -119,7 +130,8 @@ export function row(batch: Batch, b: Plot, index: number, decorate?: (g: Geo, f:
       decorate(g, front, u, w, i)
       continue
     }
-    if (kind === 'stall' || kind === 'shop') counter(front, u, w, i)
+    if (kind === 'shop') shopWindow(front, u, w, i)
+    else if (kind === 'stall') counter(front, u, w, i)
     else {
       front.panel(u, 0, 0.01, w, 3.5, p.render[i % 5])
       front.panel(u - w * 0.21, 0, 0.04, 1.24, 2.7, p.timber[i % 8])

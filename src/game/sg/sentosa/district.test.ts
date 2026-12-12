@@ -3,7 +3,7 @@ import { expect, it, vi } from 'vitest'
 import { active, getDistrict } from '../../districts/active'
 import { approach, findPath } from '../../nav'
 import { resolveCircle } from '../../player/collision'
-import { arrival, deckLength, destinations, ground, halfDeck, island, isWater, portal, sandY, shore, spawn, towers } from './layout'
+import { arrival, beachShop, deckLength, destinations, ground, halfDeck, island, isWater, portal, sandY, shore, spawn, surface, towers } from './layout'
 import './index'
 
 vi.mock('@shared/net/config', () => import('../../../../shared/net/config'))
@@ -22,6 +22,18 @@ it('links arrivals and every beach and island destination by dry footpaths', () 
       b = v
     }
   }
+})
+
+it('approaches 7-Eleven across open sand and stops at the shopfront', () => {
+  active.def = getDistrict('sentosa')
+  const shop = destinations.find(place => place.name === '7-Eleven')!
+  const face = beachShop.z + beachShop.d / 2
+  expect(shop.z).toBeGreaterThan(face)
+  for (let z = shop.z; z >= face + 1; z -= 0.5) {
+    expect(surface(shop.x, z)).toBe('sand')
+    expect(approach('sentosa', shop.x, z)).toEqual([shop.x, z])
+  }
+  expect(approach('sentosa', shop.x, face - 1)).not.toEqual([shop.x, face - 1])
 })
 
 it('walks the full bridge without a step up, keeps the rails solid and rejects water', () => {

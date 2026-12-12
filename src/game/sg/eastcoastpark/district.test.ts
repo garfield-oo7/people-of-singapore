@@ -6,16 +6,17 @@ vi.mock('@shared/net/config', () => import('../../../../shared/net/config'))
 import { active, getDistrict } from '../../districts/active'
 import { approach, buildWalkGrid, findPath } from '../../nav'
 import { insidePoly } from '../field'
-import { chunkAt, CHUNK_COUNT, coastMap, crossSection, destinations, isWater, landEdge, linkway, paths, shore, shoreZAt, surface, walk } from './layout'
+import { chunkAt, CHUNK_COUNT, coastMap, crossSection, destinations, isWater, landEdge, linkway, paths, shops, shore, shoreZAt, surface, walk } from './layout'
 import { tower } from './playgroundLayout'
 import { basket, hut } from './raintree'
 import { siglapFingerpost, siglapLamp } from './siglap'
 import './index'
 
-it('routes from Marine Cove to both eastern destinations', () => {
+it('routes to every Area C destination', () => {
   const district = getDistrict('eastcoastpark')
   active.def = district
-  for (const { x, z } of destinations) {
+  for (const { x, z, name } of destinations) {
+    expect(district.landmarks.find(l => Math.hypot(l.x - x, l.z - z) < l.r)?.label).toBe(name.toUpperCase())
     expect(approach(district.id, x, z)).toEqual([x, z])
     const route = findPath(district.spawn.x, district.spawn.z, x, z)
     const [endX, endZ] = route?.at(-1) ?? [Infinity, Infinity]
@@ -23,6 +24,18 @@ it('routes from Marine Cove to both eastern destinations', () => {
   }
   expect(paths.find(p => p.id === 455246818)?.kind).toBe('footway')
   expect(paths.find(p => p.id === 174718074)?.kind).toBe('cycleway')
+})
+
+it('locates each shop outside its solid frontage', () => {
+  const district = getDistrict('eastcoastpark')
+  expect(shops.map(shop => shop.name)).toEqual(['The Coffee Bean & Tea Leaf', 'Tash Tish Tosh', 'East Coast Commune', 'GoCycling'])
+  for (const { x, z, arrivalLookAt: face } of shops) {
+    expect(surface(x, z)).toBe('pavers')
+    expect(coastMap.buildings.some(b => insidePoly(x, z, b.poly))).toBe(false)
+    const wallX = face.x + (face.x - x) / 4, wallZ = face.z + (face.z - z) / 4
+    expect(coastMap.buildings.some(b => insidePoly(wallX, wallZ, b.poly))).toBe(true)
+    expect(approach(district.id, wallX, wallZ)).not.toEqual([wallX, wallZ])
+  }
 })
 
 it('keeps the footpath open and closes the sea across chunk boundaries', () => {
@@ -54,7 +67,7 @@ it('classifies the promenade, cycleway and sand across the coast', () => {
   }
 })
 
-it('changes from concrete to grass at the rotated linkway slab edges', () => {
+it('joins the shops to the playground with grass beside the linkway', () => {
   const cos = Math.cos(linkway.yaw), sin = Math.sin(linkway.yaw)
   const floor = (along: number, across: number) =>
     surface(linkway.x + along * cos + across * sin, linkway.z - along * sin + across * cos)
@@ -63,7 +76,7 @@ it('changes from concrete to grass at the rotated linkway slab edges', () => {
     expect(floor(-20, sign * (linkway.width / 2 - 0.05))).toBe('pavers')
     expect(floor(-20, sign * (linkway.width / 2 + 0.05))).toBe('grass')
   }
-  expect(floor(-linkway.length / 2 - 0.05, 0)).toBe('grass')
+  expect(floor(-linkway.length / 2 - 0.05, 0)).toBe('pavers')
   expect(floor(linkway.length / 2 + 0.05, 0)).toBe('pavers')
 })
 
@@ -130,5 +143,5 @@ it('interpolates the sorted shoreline exactly at segment endpoints, neighbours a
 it('preserves every East Coast Park walking-grid cell', () => {
   const { cells } = buildWalkGrid(getDistrict('eastcoastpark'))
   expect(cells).toHaveLength(269868)
-  expect(createHash('sha256').update(cells).digest('hex')).toBe('50686e2440d925dfc78490cda1c6eac331a691c56acfe09cc1713b142686fddc')
+  expect(createHash('sha256').update(cells).digest('hex')).toBe('9acfa74bda493f35d17fec2cd22eb0e93cb8a0393edaf575d19af8eec7663a3b')
 })

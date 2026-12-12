@@ -1,5 +1,6 @@
 import type { Surface } from '../../districts/active'
 import { portalColliders, type AABB } from '../../layout'
+import { shop } from '../heritage/shops'
 import type { Pt } from '../osm'
 
 // Simplified © OpenStreetMap contributors, ODbL. Metres from 1.3020268, 103.8593184.
@@ -9,7 +10,7 @@ export const rotation = -0.621
 export const spawn = { x: 0, z: 43, face: Math.PI }
 export const portal = { x: 4, z: 58, face: -Math.PI / 2 }
 export const arrival = { x: 0, z: 58, face: Math.PI }
-export const destinations = [
+export const landmarks = [
   { key: 'mosque', name: 'Sultan Mosque', x: -3, z: 0 },
   { key: 'bussorah', name: 'Bussorah Street', x: 0, z: 35 },
   { key: 'arab', name: 'Arab Street', x: -60, z: 52 },
@@ -133,6 +134,36 @@ export const terraces = [
   row(() => 0, -8, -19, 108, 187),
   row(() => 0, 8, 46, 112, 187),
 ]
+// Sign bays and the mesh share the same spacing and awning overhang.
+export function frontage(row: (typeof terraces)[number], index: number) {
+  const length = row.end - row.start
+  const count = Math.round(length / (index < 3 ? 5.2 : 6.2))
+  return { count, width: length / count, awning: index < 3 ? 0.75 : 1.37 }
+}
+
+function bay(index: number, along: number) {
+  const row = terraces[index]
+  const { width, awning } = frontage(row, index)
+  const z = row.start + (Math.floor((along - row.start) / width) + 0.5) * width
+  const slope = (row.x(row.end) - row.x(row.start)) / (row.end - row.start)
+  const yaw = row.face * Math.PI / 2 + Math.atan(slope)
+  return { x: row.x(z), z, yaw, width, awning }
+}
+
+export const shops = [
+  shop('frenchamerican', 'The French American Bakery', 'cafe', bay(0, 46.3)),
+  shop('fattchoy', 'Fatt Choy Eating House', 'food', bay(2, 136.3)),
+  shop('tokoaljunied', 'Toko Aljunied', 'shop', bay(3, 28.8)),
+  shop('mahaco', 'Mahaco Impex', 'shop', bay(4, 109.5)),
+  shop('royalfabrics', 'Royal Fabrics', 'shop', bay(5, 32.2)),
+  shop('tabbouleh', 'Tabbouleh Lebanese Restaurant', 'food', bay(9, 29.6)),
+  shop('wardah', 'Wardah Books', 'shop', bay(9, 44.9)),
+  shop('konditori', 'Konditori Artisan Bakes', 'cafe', bay(10, 42.5)),
+  shop('positano', 'Positano Risto', 'food', bay(11, 117.5)),
+  shop('alaturka', 'Alaturka', 'food', bay(12, 117.9)),
+]
+export const destinations = [...landmarks, ...shops.map(({ stop }) => stop)]
+
 // The mosque (155990076) faces obliquely onto Muscat Street.
 export const mosque = { name: 'MASJID SULTAN', x: -17, z: -39, yaw: 0.54 }
 export function mosquePoint(x: number, z: number): Pt {

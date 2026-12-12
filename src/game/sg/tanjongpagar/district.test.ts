@@ -34,7 +34,7 @@ describe('Tanjong Pagar', () => {
     expect(occupants.get('172814100')?.place.name).toBe('Buko Nero')
     for (const wrong of ['172814110', '172814101', '172814535']) expect(occupants.get(wrong)).toBeNull()
     expect(marketOccupant?.place.id).toBe('osm:w171975666')
-    expect(marketOccupant?.place.name).toBe('Tanjong Pagar Market And Food Centre')
+    expect(marketOccupant?.place.name).toBe('Tanjong Pagar Plaza Market and Food Centre')
   })
 
   it('builds its shophouse rows from the map', () => {

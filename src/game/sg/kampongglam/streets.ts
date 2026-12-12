@@ -1,7 +1,7 @@
 import type { V3 } from '../../world/kit'
 import { cap, dashes, Geo, pathEdges, ribbon } from '../build'
 import type { Pt } from '../osm'
-import { paths, terraces } from './layout'
+import { frontage, paths, shops, terraces } from './layout'
 import { paint as p } from './palette'
 
 function strip(g: Geo, pts: Pt[], width: number, y: number, offset = 0) {
@@ -96,8 +96,7 @@ export function buildTerrace(row: (typeof terraces)[number], index: number) {
   const { x, start, end, back, face } = row
   const g = new Geo(),
     windows = new Geo()
-  const count = Math.round((end - start) / (index < 3 ? 5.2 : 6.2))
-  const w = (end - start) / count
+  const { count, width: w, awning: depth } = frontage(row, index)
   const normal: V3 = [face, 0, 0]
   for (let i = 0; i < count; i++) {
     const seed = i * 7 + index * 17 + Math.floor(i / 3)
@@ -121,7 +120,8 @@ export function buildTerrace(row: (typeof terraces)[number], index: number) {
     }
     panel(p.limewash, 0, h - 0.31, w, 0.31, 0.12)
     panel(trim, 0, h - 0.4, w, 0.1, 0.08)
-    if (index < 3 && seed % 4 === 1) {
+    const signed = shops.some(({ front }) => front.z === z && front.x === x(z))
+    if (index < 3 && seed % 4 === 1 && !signed) {
       mural(g, point, w, seed)
       continue
     }
@@ -139,7 +139,7 @@ export function buildTerrace(row: (typeof terraces)[number], index: number) {
       panel(trim, u, 5.41, 0.65, 0.09, 0.11)
     }
     // Arab Street textile shops hang lengths of patterned fabric in the doorway.
-    if (index >= 3 && index <= 6 && i % 3 !== 0) {
+    if (index >= 3 && index <= 6 && (signed || i % 3 !== 0)) {
       for (let j = 0; j < 3; j++) {
         const u = -1.74 + j * 0.81
         const shade = p.mural[(seed + j) % p.mural.length]
@@ -151,7 +151,6 @@ export function buildTerrace(row: (typeof terraces)[number], index: number) {
       }
     }
     panel(p.limewash, 0, 3.74, w, 0.24, 0.12)
-    const depth = index < 3 ? 0.75 : 1.37
     for (let j = 0; j < 9; j++) {
       const l = a + (j * w) / 9,
         r = l + w / 9

@@ -17,7 +17,7 @@ import { cap, dashes, Geo, pathEdges, ribbon } from '../build'
 import { LampPools, NightLights, SignBoard, SignGlow } from '../kit'
 import type { Pt } from '../osm'
 import { StreetPalm } from '../tanjongpagar/Street'
-import { benches, CHUNK_COUNT, chunkAt, destinations, eastEdge, landEdge, linkway, linkwayPosts, paths, portal, shore, spawn, trees } from './layout'
+import { benches, CHUNK_COUNT, chunkAt, coveMarkers, eastEdge, landEdge, linkway, linkwayPosts, paths, portal, shopAprons, shopBuildings, shops, shore, spawn, trees } from './layout'
 import { WaterMaterial } from '../../scene/Water'
 import { addGroynes } from './groynes'
 import { ECP } from './palette'
@@ -125,11 +125,24 @@ function CoastDetails({ cell }: { cell: number }) {
             {[-0.68, 0.68].map(leg => <Box key={leg} s={[0.075, 0.8, 0.46]} p={[leg, 0.4, -0.03]} c={C.STEEL} />)}
           </group>
         ))}
-        {chunkAt(-268) === cell && <group position={[-268, 0.06, -51]}>
-          <Box s={[22, 3.6, 10]} p={[0, 1.8, 0]} c={C.GLASS} />
-          <Box s={[23, 0.24, 11]} p={[0, 3.72, 0]} c={C.STEEL} />
-          {[-10, -5, 0, 5, 10].map(x => <Box key={x} s={[0.12, 3.6, 0.13]} p={[x, 1.8, 5.04]} c={C.STEEL} />)}
-        </group>}
+        {shopAprons.filter(({ x }) => chunkAt(x) === cell).map(({ x, z, w, d }) =>
+          <Box key={x} s={[w, 0.04, d]} p={[x, 0.05, z]} c={ECP.footway} />)}
+        {shopBuildings.filter(({ x }) => chunkAt(x) === cell).map(({ x, z, w, d }) => (
+          <group key={x} position={[x, 0.06, z]}>
+            <Box s={[w, 3.6, d]} p={[0, 1.8, 0]} c={C.GLASS} />
+            <Box s={[w + 1.2, 0.24, d + 1.2]} p={[0, 3.72, 0]} c={C.STEEL} />
+          </group>
+        ))}
+        {shops.filter(({ x }) => chunkAt(x) === cell).map(({ key, name, arrivalLookAt, color, yaw }) => (
+          <group key={key} position={[arrivalLookAt.x, 0.06, arrivalLookAt.z]} rotation-y={yaw}>
+            {[-6, -3.6, -1.25, 0, 1.25, 3.6, 6].map(x =>
+              <Box key={x} s={[0.12, 3.6, 0.13]} p={[x, 1.8, 0.04]} c={C.STEEL} />)}
+            <Box s={[2.6, 0.12, 0.13]} p={[0, 2.4, 0.04]} c={C.STEEL} />
+            <Box s={[12.4, 1, 0.15]} p={[0, 3.02, 0.12]} c={color} />
+            <SignBoard spec={{ en: name, bg: color, fg: C.WALL_WHITE, style: 'fascia' }}
+              w={Math.min(10, 1 + name.length * 0.41)} h={0.88} p={[0, 3.02, 0.22]} frame={null} />
+          </group>
+        ))}
         {chunkAt(linkway.x) === cell && <group position={[linkway.x, 0.06, linkway.z]} rotation-y={linkway.yaw}>
           <Box s={[linkway.length, 0.17, linkway.width]} p={[0, 3.22, 0]} c={C.STEEL} />
           <Box s={[linkway.length, 0.03, linkway.width]} p={[0, 0.015, 0]} c={ECP.footway} />
@@ -139,7 +152,7 @@ function CoastDetails({ cell }: { cell: number }) {
             <Box s={[0.19, 3.2, 0.19]} p={[0, 1.6, 0]} c={C.STEEL} />
             <Box s={[0.36, 0.3, 0.36]} p={[0, 0.15, 0]} c={C.WALL_WHITE} />
           </group>)}
-        {destinations.filter(({ key, x }) => key !== 'ecp-siglap' && chunkAt(x) === cell).map(({ key, name, x, z }) => (
+        {coveMarkers.filter(({ x }) => chunkAt(x) === cell).map(({ key, name, x, z }) => (
           <group key={key} position={[x, 0.06, z - 2]}>
             <Box s={[4.04, 0.20, 0.64]} p={[0, 0.10, 0]} c={ECP.cycleway} />
             <SignBoard spec={{ en: name.toUpperCase(), bg: ECP.monument, fg: C.WALL_WHITE, style: 'plate' }}
