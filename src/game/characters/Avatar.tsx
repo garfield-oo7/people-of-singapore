@@ -460,7 +460,6 @@ export function buildCharacter(source: THREE.Object3D, def: CharacterDef, shadow
   })
 
   mergeParts(root)
-  shareSkeleton(root)
   root.traverse((o) => {
     const m = o as THREE.Mesh
     if (!m.isMesh) return
@@ -474,6 +473,8 @@ export function buildCharacter(source: THREE.Object3D, def: CharacterDef, shadow
   if (def.rig === 'modular') scaleBones(root)
 
   const placement = characterPlacement(source, root, def)
+  // Measuring after rebinding can change the depth order of overlapping glass.
+  shareSkeleton(root)
   hideEmptyRigs(root)
   return { root, ...placement, radius: HEIGHT * 0.8 }
 }

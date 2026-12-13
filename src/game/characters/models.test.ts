@@ -26,7 +26,9 @@ describe('shipped avatars', () => {
     const bytes = await readFile(new URL(guest.file.replace('/models/', ''), models))
     const loader = new GLTFLoader().setMeshoptDecoder(MeshoptDecoder)
     const gltf = await loader.parseAsync(Uint8Array.from(bytes).buffer, '')
-    const { root } = buildCharacter(gltf.scene, guest)
+    const { root, scale } = buildCharacter(gltf.scene, guest)
+    // The original guest scale breaks depth ties between the four transparent draws.
+    expect(scale).toBeCloseTo(0.9162620731583623, 12)
     const meshes: SkinnedMesh[] = []
     root.traverseVisible((node) => { if (node instanceof SkinnedMesh) meshes.push(node) })
     const glass = meshes.filter(({ material }) => !Array.isArray(material) && material.transparent)
