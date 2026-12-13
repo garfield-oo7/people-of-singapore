@@ -35,7 +35,7 @@ export function Traffic({ plan }: { plan: DistrictTraffic }) {
   const material = useMemo(() => vehicleMaterial(night), [night])
   const meshes = useRef(new Map<VehicleKind, InstancedMesh>())
   const scratch = useMemo(() => ({
-    pose: new Object3D(), sphere: new Sphere(), frustum: new Frustum(), view: new Matrix4(),
+    pose: new Object3D(), sphere: new Sphere(), frustum: new Frustum(), view: new Matrix4(), people: [] as { x: number; y: number; z: number }[],
   }), [])
   useLayoutEffect(() => {
     for (const mesh of meshes.current.values()) {
@@ -52,7 +52,9 @@ export function Traffic({ plan }: { plan: DistrictTraffic }) {
   useFrame(({ camera }, delta) => {
     if (runs.length) clock.current += Math.min(delta, 0.15)
     if (clock.current >= STEP) {
-      const people = [...bodies.values()]
+      const people = scratch.people
+      people.length = 0
+      for (const body of bodies.values()) people.push(body)
       if (player.pos) people.push(player.pos)
       while (clock.current >= STEP) {
         for (const { route, fleet } of runs) stepTraffic(route, fleet, people)
@@ -89,9 +91,11 @@ export function Traffic({ plan }: { plan: DistrictTraffic }) {
       }
       mesh.count = n
       mesh.visible = n > 0
-      mesh.instanceMatrix.needsUpdate = true
-      lamps.needsUpdate = true
-      if (mesh.instanceColor) mesh.instanceColor.needsUpdate = true
+      if (n > 0) {
+        mesh.instanceMatrix.needsUpdate = true
+        lamps.needsUpdate = true
+        if (mesh.instanceColor) mesh.instanceColor.needsUpdate = true
+      }
     }
   }, -1)
   return (

@@ -30,6 +30,8 @@ export type AvatarState = {
   sit?: number
   /** The seat's height above their feet, m (while sit > 0). */
   seat?: number
+  castShadow?: boolean
+  audible?: boolean
 }
 
 const HEIGHT = 1.75
@@ -150,6 +152,33 @@ function mergeParts(root: THREE.Object3D) {
   }
 }
 
+// Fold each compatible inverse-bind offset into its mesh, keeping glass draws separate.
+function shareSkeleton(root: THREE.Object3D) {
+  let primary: THREE.Skeleton | undefined
+  root.traverseVisible((mesh) => {
+    if (!(mesh instanceof THREE.SkinnedMesh)) return
+    const rig = mesh.skeleton
+    const ref = primary ??= rig
+    if (rig === ref || rig.bones.length !== ref.bones.length) return
+    if (mesh.bindMode !== THREE.AttachedBindMode || !rig.bones.every((bone, i) => bone === ref.bones[i])) return
+    const correction = bindCorrection(ref, rig)
+    if (correction) mesh.bind(ref, correction.multiply(mesh.bindMatrix))
+  })
+}
+
+// Three updates hidden bone matrices, but skips their draw and shadow traversal.
+function hideEmptyRigs(root: THREE.Object3D) {
+  root.traverse((bone) => {
+    if (!(bone instanceof THREE.Bone) || bone.parent instanceof THREE.Bone) return
+    let empty = true
+    bone.traverseVisible(child => {
+      if (child instanceof THREE.Mesh || child instanceof THREE.Light || child instanceof THREE.Line ||
+          child instanceof THREE.Points || child instanceof THREE.Sprite) empty = false
+    })
+    if (empty) bone.visible = false
+  })
+}
+
 /** One matrix must map every donor inverse bind onto the reference skeleton. */
 function bindCorrection(ref: THREE.Skeleton, donor: THREE.Skeleton) {
   const a = ref.boneInverses
@@ -244,12 +273,14 @@ function ground(box: THREE.Box3) {
 type BuiltAvatar = ReturnType<typeof buildCharacter>
 
 function disposeAvatar(root: THREE.Object3D) {
+  const skeletons = new Set<THREE.Skeleton>()
   root.traverse((node) => {
     if (!(node instanceof THREE.Mesh)) return
-    if (node instanceof THREE.SkinnedMesh) node.skeleton.dispose()
+    if (node instanceof THREE.SkinnedMesh) skeletons.add(node.skeleton)
     if (node.name === 'merged-parts') node.geometry.dispose()
     for (const material of Array.isArray(node.material) ? node.material : [node.material]) material.dispose()
   })
+  for (const skeleton of skeletons) skeleton.dispose()
 }
 
 const partSuffix = { head: '_Head', body: '_Body', legs: '_Legs', feet: '_Feet' } as const
@@ -381,6 +412,7 @@ function assembleTailoredCharacter(
   scaleBones(root)
   const bounds = measure(root)
   const placement = ground(bounds)
+  hideEmptyRigs(root)
   const maxX = Math.max(Math.abs(bounds.min.x), Math.abs(bounds.max.x)) * placement.scale
   const maxZ = Math.max(Math.abs(bounds.min.z), Math.abs(bounds.max.z)) * placement.scale
   const radius = Math.max(HEIGHT * 0.8, Math.hypot(maxX, HEIGHT / 2, maxZ) + 0.15)
@@ -424,9 +456,11 @@ export function buildCharacter(source: THREE.Object3D, def: CharacterDef, shadow
       return mat
     }
     m.material = Array.isArray(m.material) ? m.material.map(restyle) : restyle(m.material)
+    if (!Array.isArray(m.material) && !m.material.visible) m.visible = false
   })
 
   mergeParts(root)
+  shareSkeleton(root)
   root.traverse((o) => {
     const m = o as THREE.Mesh
     if (!m.isMesh) return
@@ -439,7 +473,9 @@ export function buildCharacter(source: THREE.Object3D, def: CharacterDef, shadow
 
   if (def.rig === 'modular') scaleBones(root)
 
-  return { root, ...characterPlacement(source, root, def), radius: HEIGHT * 0.8 }
+  const placement = characterPlacement(source, root, def)
+  hideEmptyRigs(root)
+  return { root, ...placement, radius: HEIGHT * 0.8 }
 }
 
 /**
@@ -488,7 +524,7 @@ export function Avatar({ id, look, ...motion }: AvatarMotion & { id: string; loo
 function PresetAvatar({ character, ...motion }: AvatarMotion & { character: string }) {
   const def = getCharacter(character)
   const gltf = useGLTF(modelUrl(def.file))
-  const shadowSimplifier = isTouch ? use(loadShadowSimplifier()) : null
+  const shadowSimplifier = use(loadShadowSimplifier())
   const built = useMemo(() => buildCharacter(gltf.scene, def, shadowSimplifier), [gltf, def, shadowSimplifier])
   return <AnimatedAvatar built={built} animations={gltf.animations} rig={def.rig} {...motion} />
 }
@@ -502,7 +538,7 @@ function TailoredAvatar({ look: appearance, fallbackId, ...motion }: AvatarMotio
   const head = useGLTF(modelUrl(partFile(look.head)))
   const legs = useGLTF(modelUrl(partFile(look.legs)))
   const feet = useGLTF(modelUrl(partFile(look.feet)))
-  const shadowSimplifier = isTouch ? use(loadShadowSimplifier()) : null
+  const shadowSimplifier = use(loadShadowSimplifier())
   const built = useMemo(
     () => buildTailoredCharacter({ body: body.scene, head: head.scene, legs: legs.scene, feet: feet.scene }, look, shadowSimplifier, getCharacter(fallbackId)),
     [body, head, legs, feet, look, shadowSimplifier, fallbackId],
@@ -557,14 +593,23 @@ function AnimatedAvatar({ built, animations, rig, state, onStep }: AvatarMotion 
   }, [actions, clips, state])
 
   const bounded = useRef<object | null>(null)
+  const lastShadow = useRef<boolean | undefined>(undefined)
   useFrame(() => {
     if (bounded.current !== built) {
       bounded.current = built
+      lastShadow.current = undefined
       const g = group.current
       g.updateWorldMatrix(true, true)
       setCullBounds(built.root, new THREE.Vector3().setFromMatrixPosition((g.parent ?? g).matrixWorld), built.radius)
     }
     const st = state.current
+    const cast = st.castShadow
+    if (cast !== undefined && lastShadow.current !== cast) {
+      built.root.traverseVisible(mesh => {
+        if (mesh instanceof THREE.Mesh) mesh.castShadow = cast
+      })
+      lastShadow.current = cast
+    }
     const sit = st.sit ?? 0
     // after the mixer has posed the clip (useAnimations runs first): bend the legs onto the seat
     if (legs) group.current.position.y = built.offset - seatLegs(group.current, legs, sit, st.seat ?? 0)
@@ -593,7 +638,7 @@ function AnimatedAvatar({ built, animations, rig, state, onStep }: AvatarMotion 
     if (run) run.timeScale = THREE.MathUtils.clamp(st.speed / stride.run, 0.8, 1.6)
 
     // --- footfalls ---------------------------------------------------------
-    if (!onStep || st.mode === 'idle' || !group.current) {
+    if (!onStep || st.audible === false || st.mode === 'idle' || !group.current) {
       range.current.lo = Infinity
       range.current.hi = -Infinity
       return
@@ -626,7 +671,7 @@ function AnimatedAvatar({ built, animations, rig, state, onStep }: AvatarMotion 
 }
 
 export function startAvatarPreloads() {
-  if (isTouch) void loadShadowSimplifier()
+  void loadShadowSimplifier()
   const preloadModel = (file: string) => useGLTF.preload(modelUrl(file))
   const preloadCast = (district: ReturnType<typeof useGame.getState>['district']) => {
     for (const file of residentModelFiles(district)) preloadModel(file)

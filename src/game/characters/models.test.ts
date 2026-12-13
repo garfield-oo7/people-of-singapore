@@ -1,6 +1,6 @@
 import { readFile, readdir } from 'node:fs/promises'
 import { assert, describe, expect, it, vi } from 'vitest'
-import { Box3, Group, MeshStandardMaterial, SkinnedMesh, Vector3 } from 'three'
+import { AnimationMixer, Box3, Group, MeshStandardMaterial, SkinnedMesh, Vector3 } from 'three'
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js'
 import { toCreasedNormals } from 'three/examples/jsm/utils/BufferGeometryUtils.js'
 import { MeshoptDecoder } from 'meshoptimizer'
@@ -21,6 +21,38 @@ vi.mock('@shared/net/config', () => import('../../../shared/net/config'))
 const models = new URL('../../../public/models/', import.meta.url)
 
 describe('shipped avatars', () => {
+  it('draws the four guest glass parts independently while sharing one animated skeleton', async () => {
+    const guest = getCharacter('invisible')
+    const bytes = await readFile(new URL(guest.file.replace('/models/', ''), models))
+    const loader = new GLTFLoader().setMeshoptDecoder(MeshoptDecoder)
+    const gltf = await loader.parseAsync(Uint8Array.from(bytes).buffer, '')
+    const { root } = buildCharacter(gltf.scene, guest)
+    const meshes: SkinnedMesh[] = []
+    root.traverseVisible((node) => { if (node instanceof SkinnedMesh) meshes.push(node) })
+    const glass = meshes.filter(({ material }) => !Array.isArray(material) && material.transparent)
+    expect(glass.map(m => m.name).sort()).toEqual(['Casual_Body_2', 'Casual_Head_1', 'Casual_Head_4', 'Casual_Legs_1'])
+    expect(new Set(meshes.map(m => m.skeleton)).size).toBe(1)
+    for (const mesh of glass) {
+      const original = gltf.scene.getObjectByName(mesh.name)
+      assert(original instanceof SkinnedMesh)
+      for (const [i, inverse] of mesh.skeleton.boneInverses.entries()) {
+        const actual = inverse.clone().multiply(mesh.bindMatrix)
+        const expected = original.skeleton.boneInverses[i].clone().multiply(original.bindMatrix)
+        expect(Math.max(...actual.elements.map((v, j) => Math.abs(v - expected.elements[j])))).toBeLessThan(1e-5)
+      }
+    }
+    const mixer = new AnimationMixer(root)
+    const walk = gltf.animations.find(clip => clip.name === CLIPS[guest.rig].walk)
+    assert(walk)
+    mixer.clipAction(walk).play()
+    const foot = root.getObjectByName('FootL')!
+    root.updateMatrixWorld(true)
+    const rest = foot.matrixWorld.clone()
+    mixer.update(walk.duration * 0.25)
+    root.updateMatrixWorld(true)
+    expect(foot.matrixWorld.equals(rest)).toBe(false)
+  })
+
   it('can play the retained clips and keeps precise placement across mounts', async () => {
     const characterFiles = await readdir(new URL('characters/', models))
     expect(ALL_FILES.toSorted()).toEqual([

@@ -3,6 +3,7 @@
 import * as THREE from 'three'
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { useFrame } from '@react-three/fiber'
+import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js'
 import { Box, Cyl, LiteKit } from '../../world/kit'
 import { StaticMerge } from '../../world/StaticMerge'
 import { Portal } from '../../world/Portal'
@@ -187,7 +188,29 @@ function Repeated({ pts, geo, m, y }: { pts: Pt[]; geo: THREE.BufferGeometry; m:
     ref.current.instanceMatrix.needsUpdate = true
     ref.current.computeBoundingSphere()
   }, [pts, y])
-  return <instancedMesh ref={ref} args={[geo, m, pts.length]} castShadow receiveShadow />
+  return <instancedMesh ref={ref} args={[geo, m, pts.length]} castShadow receiveShadow matrixAutoUpdate={false} />
+}
+
+function LampPosts() {
+  const ironGeo = useMemo(() => {
+    const parts = [
+      cyl(0.16, 0.23, 0.64, 10).clone().translate(0, 0.39, 0),
+      cyl(0.067, 0.11, 2.76, 10).clone().translate(0, 2.07, 0),
+      cyl(0.22, 0.11, 0.17, 6).clone().translate(0, 3.51, 0),
+      cyl(0.06, 0.33, 0.25, 6).clone().translate(0, 4.14, 0),
+      cyl(0.013, 0.065, 0.17, 8).clone().translate(0, 4.34, 0),
+    ]
+    const merged = mergeGeometries(parts, false)!
+    for (const part of parts) part.dispose()
+    return merged
+  }, [])
+  useEffect(() => () => ironGeo.dispose(), [ironGeo])
+  return (
+    <>
+      <Repeated pts={lamps} geo={ironGeo} m={mat(R.IRON)} y={0} />
+      <Repeated pts={lamps} geo={cyl(0.28, 0.17, 0.44, 6)} m={roomGlassMat('warm')} y={3.8} />
+    </>
+  )
 }
 
 function LampPools() {
@@ -277,12 +300,7 @@ export function RafflesWorld() {
           </group>
         </LiteKit.Provider>
       </StaticMerge>
-      <Repeated pts={lamps} geo={cyl(0.16, 0.23, 0.64, 10)} m={mat(R.IRON)} y={0.39} />
-      <Repeated pts={lamps} geo={cyl(0.067, 0.11, 2.76, 10)} m={mat(R.IRON)} y={2.07} />
-      <Repeated pts={lamps} geo={cyl(0.22, 0.11, 0.17, 6)} m={mat(R.IRON)} y={3.51} />
-      <Repeated pts={lamps} geo={cyl(0.28, 0.17, 0.44, 6)} m={roomGlassMat('warm')} y={3.8} />
-      <Repeated pts={lamps} geo={cyl(0.06, 0.33, 0.25, 6)} m={mat(R.IRON)} y={4.14} />
-      <Repeated pts={lamps} geo={cyl(0.013, 0.065, 0.17, 8)} m={mat(R.IRON)} y={4.34} />
+      <LampPosts />
       <LampPools />
       <Portal pose={portal} />
     </>

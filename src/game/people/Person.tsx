@@ -162,15 +162,8 @@ export function Person({ p }: { p: Profile }) {
     s.pos.y = THREE.MathUtils.damp(s.pos.y, active.def.ground(s.pos.x, s.pos.z, feet), 20, dt)
     root.current.position.copy(s.pos)
     root.current.rotation.y = s.facing
-    if (isTouch) {
-      const cast = !player.pos || player.pos.distanceToSquared(s.pos) <= SHADOW_DISTANCE_SQ
-      for (const child of root.current.children) {
-        if (child === ring.current || child === marker.current) continue
-        child.traverseVisible((object) => {
-          if (object instanceof THREE.Mesh) object.castShadow = cast
-        })
-      }
-    }
+    if (isTouch) avatar.current.castShadow = !player.pos || player.pos.distanceToSquared(s.pos) <= SHADOW_DISTANCE_SQ
+    avatar.current.audible = camera.position.distanceToSquared(s.pos) < 196
     avatar.current.speed = speed
     avatar.current.mode = mode
     avatar.current.sit = sit?.k ?? 0
@@ -188,9 +181,12 @@ export function Person({ p }: { p: Profile }) {
       const d = camera.position.distanceTo(s.pos)
       marker.current.scale.setScalar(THREE.MathUtils.clamp(d / 14, 0.8, 3))
     }
-    ring.current.visible = ringMat.opacity > 0.01
-    ring.current.scale.setScalar(1 + Math.sin(t * 4) * 0.06)
-    ring.current.rotation.z = t * 0.6
+    const showRing = ringMat.opacity > 0.01
+    ring.current.visible = showRing
+    if (showRing) {
+      ring.current.scale.setScalar(1 + Math.sin(t * 4) * 0.06)
+      ring.current.rotation.z = t * 0.6
+    }
 
     // --- nameplate LOD + cheap occlusion against the city's colliders -----
     const req = plates.get(p.id)
@@ -198,8 +194,9 @@ export function Person({ p }: { p: Profile }) {
     const playing = g.phase === 'play'
     tmp.head.set(s.pos.x, s.pos.y + 1.6, s.pos.z)
     const d = camera.position.distanceTo(tmp.head)
+    const plateEligible = playing && !g.openId && !g.searchOpen && !g.paused && d <= FAR
     s.occT -= dt
-    if (s.occT <= 0) {
+    if (plateEligible && s.occT <= 0) {
       s.occT = 0.2
       // Hidden only when a real wall is in the way: three rays (head, and half a metre
       // either side). A street pole, sign or tree trunk can block one — never all three.
@@ -211,7 +208,7 @@ export function Person({ p }: { p: Profile }) {
         return rayDistance(camera.position, tmp.dir, dk) < dk - 0.6
       })
     }
-    const want: Lod = !playing || g.openId || g.searchOpen || g.paused || s.occluded || d > FAR ? 'off' : d < NEAR ? 'near' : d < MID ? 'mid' : 'far'
+    const want: Lod = !plateEligible || s.occluded ? 'off' : d < NEAR ? 'near' : d < MID ? 'mid' : 'far'
     // they just came into view (≈22m) → the discovery cue, from where they stand
     if ((want === 'near' || want === 'mid') && (s.want === 'off' || s.want === 'far')) revealed(p.id, s.pos.x, s.pos.y, s.pos.z)
     s.want = want
@@ -233,7 +230,7 @@ export function Person({ p }: { p: Profile }) {
           state={avatar}
           onStep={() => {
             const q = st.current.pos
-            if (camera.position.distanceToSquared(q) < 196) footstep(p.character, q.x, q.y, q.z, false, false)
+            footstep(p.character, q.x, q.y, q.z, false, false)
           }}
         />
       </Suspense>

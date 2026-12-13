@@ -44,12 +44,12 @@ function aim(bone: THREE.Object3D, tip: THREE.Object3D, to: THREE.Vector3, k: nu
  * they face); `seat` is the seat's height above those feet. Returns how far to lower `body`.
  */
 export function seatLegs(body: THREE.Object3D, legs: Legs, k: number, seat: number) {
-  const place = body.parent!
-  place.updateWorldMatrix(true, false)
   if (k <= 0.001) {
     for (const l of legs.legs) if (l.foot) l.footRest.copy(l.foot.position)
     return 0
   }
+  const place = body.parent!
+  place.updateWorldMatrix(true, false)
   if (!legs.hip) {
     legs.legs[0].thigh.updateWorldMatrix(true, false)
     legs.hip = place.worldToLocal(legs.legs[0].thigh.getWorldPosition(v.a)).y

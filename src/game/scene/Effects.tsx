@@ -48,7 +48,7 @@ export function Effects() {
     <EffectComposer multisampling={0} enableNormalPass={false}>
       {/* AO grounds the whole look; only the lowest adaptive step drops it */}
       {ao && DesktopAO ? <DesktopAO quality={ao} /> : <></>}
-      {post === 'nobloom' || (dbg && !t.bloom) ? <></> : <Bloom luminanceThreshold={2.6} luminanceSmoothing={0.2} intensity={0.45} mipmapBlur />}
+      {post === 'nobloom' || (dbg && !t.bloom) ? <></> : <Bloom luminanceThreshold={2.6} luminanceSmoothing={0.2} intensity={0.45} mipmapBlur levels={isTouch ? 4 : 5} />}
       <ToneMapping mode={ToneMappingMode.ACES_FILMIC} />
       <primitive object={grade} />
       <Vignette offset={0.32} darkness={0.42} />

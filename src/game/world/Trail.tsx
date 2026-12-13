@@ -50,8 +50,9 @@ export function Trail() {
       }
     }
     ref.current.count = n
-    ref.current.instanceMatrix.needsUpdate = true
+    ref.current.visible = n > 0
+    if (n > 0) ref.current.instanceMatrix.needsUpdate = true
   })
 
-  return <instancedMesh ref={ref} args={[geo, mat, MAX]} frustumCulled={false} renderOrder={3} />
+  return <instancedMesh ref={ref} args={[geo, mat, MAX]} frustumCulled={false} visible={false} renderOrder={3} />
 }

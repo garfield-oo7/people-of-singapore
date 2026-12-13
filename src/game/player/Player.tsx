@@ -53,6 +53,7 @@ export function Player() {
     camRef.current = camera
   }, [camera])
   const phase = useGame((s) => s.phase)
+  const statusOpen = useGame((s) => s.statusOpen)
   const me = useDirectory((s) => s.me)
   const draftLook = useOnboarding(s => s.draft.look)
   const draftCharacter = useOnboarding((s) => s.draft.character)
@@ -61,6 +62,7 @@ export function Player() {
   const gatePath = useAccess((s) => s.path)
   const localLook = useGuestPlayer(s => s.draft?.look ?? s.look)
   const localCharacter = useGuestPlayer(s => s.draft?.character ?? s.character)
+  const hasGuestName = useGuestPlayer(s => !!(s.draft?.name ?? (s.look ? s.name : '')).trim())
   // In the online city, your ghost waits
   // behind the gate (and the email step) and you take shape from "pick your look" onward.
   const shaping = !!me || (gateStage === 'steps' && stepsFor(gatePath)[step] !== 'email')
@@ -561,7 +563,7 @@ export function Player() {
           {local ? <GuestPlate /> : <DraftPlate />}
         </Html>
       )}
-      {phase === 'play' && (
+      {phase === 'play' && (local ? hasGuestName : statusOpen) && (
         <Html position={[0, 2.25, 0]} center zIndexRange={[20, 0]} wrapperClass="np-wrap">
           {local ? <GuestPlate /> : <MyStatusBubble />}
         </Html>
