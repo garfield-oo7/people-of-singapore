@@ -8,11 +8,6 @@ import { useGame } from '../store'
 import { useNet } from '../net/useNet'
 import { isMapOpen, useMap } from '../map/state'
 
-/** Living here vs. waiting for their district to be built. */
-function residents(id: string) {
-  return getPeople().filter((p) => sceneDistrict(p) === id).length
-}
-
 type Game = ReturnType<typeof useGame.getState>
 
 const travelBlocked = (g: Game) =>
@@ -143,6 +138,13 @@ export function PortalPicker() {
   }
 
   if (!open) return null
+
+  const residents = new Map<DistrictId, number>()
+  for (const person of getPeople()) {
+    const id = sceneDistrict(person)
+    residents.set(id, (residents.get(id) ?? 0) + 1)
+  }
+
   return (
     <div className="find" onMouseDown={(e) => e.target === e.currentTarget && close()}>
       <div ref={dialog} className="find-card warp" role="dialog" aria-modal="true" aria-labelledby="warp-title">
@@ -166,7 +168,7 @@ export function PortalPicker() {
               {built.map((d) => {
                 const isHere = d.id === here
                 const idx = choices.findIndex((c) => c.id === d.id)
-                const n = residents(d.id)
+                const n = residents.get(d.id) ?? 0
                 const live = liveCounts?.[d.id]
                 const photo = isRoomDistrict(d.id) ? DISTRICT_PHOTO[d.id] : null
                 return (
@@ -211,7 +213,7 @@ export function PortalPicker() {
                 <span className="find-label">COMING SOON</span>
                 <ul className="warp-later-list">
                   {soon.map((d) => {
-                    const n = residents(d.id)
+                    const n = residents.get(d.id) ?? 0
                     return (
                       <li key={d.id} style={{ ['--accent' as string]: d.accent }} title={n > 0 ? `${n} waiting · visiting ${defaultDistrict().name}` : undefined}>
                         <span className="warp-later-name">{d.title}</span> <span className="warp-zh">{d.zh}</span>

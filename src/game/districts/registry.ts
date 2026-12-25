@@ -55,10 +55,27 @@ export const defaultDistrict = () => districtInfo(DEFAULT_DISTRICT)
 export const START_DISTRICT: DistrictId =
   DISTRICTS.find((d) => d.built && typeof window !== 'undefined' && d.id === new URLSearchParams(window.location.search).get('district'))?.id ?? DEFAULT_DISTRICT
 
-// Keep the existing profile spelling and accept the district's Malay name too.
+// Names and titles share one namespace. The first district wins either spelling.
+const byName = new Map<string, DistrictInfo>()
+let indexed: { district: DistrictInfo; name: string; title: string }[] = []
+
+function rebuildNames() {
+  byName.clear()
+  indexed = DISTRICTS.map(district => {
+    const { name, title } = district
+    for (const key of [name.toLowerCase(), title.toLowerCase()]) {
+      if (!byName.has(key)) byName.set(key, district)
+    }
+    return { district, name, title }
+  })
+}
+
 function byLocation(location: string) {
-  const name = location.trim().toLowerCase()
-  return DISTRICTS.find(d => d.name.toLowerCase() === name || d.title.toLowerCase() === name)
+  // DISTRICTS is mutable. Check order, replacements and in-place edits without folding every alias again.
+  if (indexed.length !== DISTRICTS.length || indexed.some(({ district, name, title }, i) =>
+    district !== DISTRICTS[i] || name !== district.name || title !== district.title
+  )) rebuildNames()
+  return byName.get(location.trim().toLowerCase())
 }
 
 /** Where a person lives in the game. Unknown / legacy locations count as the default district. */
