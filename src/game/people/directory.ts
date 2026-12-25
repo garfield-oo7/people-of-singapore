@@ -63,7 +63,10 @@ function place(rows: ProfileRow[]) {
     const spots = getDistrict(sceneDistrict(r)).spots
     const id = r.spot in spots ? r.spot : Object.keys(spots)[0]
     const key = `${sceneDistrict(r)}|${id}`
-    bySpot.set(key, [...(bySpot.get(key) ?? []), { id: r.id, location: r.location, spot: id }])
+    const list = bySpot.get(key)
+    const person = { id: r.id, location: r.location, spot: id }
+    if (list) list.push(person)
+    else bySpot.set(key, [person])
   }
   const out = new Map<string, [number, number, number]>()
   for (const [key, list] of bySpot) {
