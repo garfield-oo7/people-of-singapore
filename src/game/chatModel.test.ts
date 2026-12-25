@@ -124,6 +124,98 @@ describe('ticks', () => {
 })
 
 describe('reconnect catch-up', () => {
+  it('matches one-at-a-time delivery for a full ordered page without changing the loaded list', () => {
+    const rows = Array.from({ length: 1200 }, (_, i) =>
+      msg(String(i), '07:00', { created_at: new Date(1700000000000 + i).toISOString() }),
+    )
+    const loaded = rows.slice(0, 1000)
+    const page = rows.slice(1000)
+    const expected = page.reduce((list, m) => mergeThread(list, [m]), loaded)
+    const result = catchUp({ c1: loaded }, page, new Map())
+    expect(result.threads.c1).toEqual(expected)
+    expect(result.deliver).toEqual(ids(page))
+    expect(loaded).toEqual(rows.slice(0, 1000))
+    expect(result.threads.c1[1000]).toBe(page[0])
+  })
+
+  it('orders late arrivals stably, keeping existing messages first on ties', () => {
+    const loaded = [msg('b', '07:02'), msg('a', '07:02')]
+    const page = [msg('z', '07:02'), msg('late', '07:01'), msg('y', '07:02')]
+    const result = catchUp({ c1: loaded }, page)
+    expect(ids(result.threads.c1)).toEqual(['late', 'b', 'a', 'z', 'y'])
+    expect(result.deliver).toEqual(['z', 'late', 'y'])
+    expect(ids(page)).toEqual(['z', 'late', 'y'])
+  })
+
+  it('fills loaded empty threads, leaves other lists alone and delivers unloaded repeats in place', () => {
+    const loaded = { c1: [], c2: [], untouched: [msg('old', '07:00', { connection_id: 'untouched' })] }
+    const other = msg('x', '07:01', { connection_id: 'unloaded' })
+    const second = msg('b', '07:01', { connection_id: 'c2' })
+    const page = [msg('a', '07:01'), other, second, msg('c', '07:02'), other, { ...second, id: 'd' }]
+    const result = catchUp(loaded, page)
+    expect(result.threads).not.toBe(loaded)
+    expect(result.threads.untouched).toBe(loaded.untouched)
+    expect(result.threads).not.toHaveProperty('unloaded')
+    expect(ids(result.threads.c1)).toEqual(['a', 'c'])
+    expect(ids(result.threads.c2)).toEqual(['b', 'd'])
+    expect(result.deliver).toEqual(['a', 'x', 'b', 'c', 'x', 'd'])
+  })
+
+  it('keeps the order established before a repeated ID changes its timestamp', () => {
+    const first = msg('a', '07:02')
+    const second = msg('b', '07:01')
+    const revised = msg('a', '07:01')
+    const result = catchUp({ c1: [] }, [first, second, revised])
+    expect(result.threads.c1).toEqual([second, revised])
+    expect(result.deliver).toEqual(['a', 'b', 'a'])
+  })
+
+  it('keeps receipts across repeated IDs in the page and in the loaded thread', () => {
+    const a = msg('a', '07:01', { seen_at: 'seen' })
+    const b = msg('b', '07:02', { delivered_at: 'received' })
+    const page = [b, msg('a', '07:01'), msg('b', '07:02')]
+    const result = catchUp({ c1: [a] }, page)
+    expect(result.threads.c1).toEqual([a, b])
+    expect(result.deliver).toEqual(['b', 'a', 'b'])
+    expect(catchUp(result.threads, [a, b]).threads.c1).toBe(result.threads.c1)
+  })
+
+  it('uses an exact ID before matching a pending echo by sender and body', () => {
+    const pending = msg('tmp', '07:00', { sender_id: ME, body: 'hi', pending: true })
+    const exact = msg('a', '07:02', { sender_id: ME, body: 'hi' })
+    const echo = msg('b', '07:02', { sender_id: ME, body: 'hi' })
+    const loaded = [pending, msg('a', '07:01')]
+    expect(catchUp({ c1: loaded }, [exact, echo]).threads.c1).toEqual([echo, exact])
+  })
+
+  it('matches pending copies on either side, ignoring the same body from another sender', () => {
+    const pending = msg('tmp', '07:00', { sender_id: ME, body: 'hi', pending: true })
+    const other = msg('a', '07:01', { body: 'hi' })
+    const echo = msg('b', '07:02', { sender_id: ME, body: 'hi' })
+    expect(catchUp({ c1: [pending] }, [other, echo]).threads.c1).toEqual([other, echo])
+    expect(catchUp({ c1: [] }, [pending, other, echo]).threads.c1).toEqual([other, echo])
+  })
+
+  it('applies early receipts to existing and incoming messages without spending them', () => {
+    const a = msg('a', '07:00')
+    const b = msg('b', '07:01')
+    const c = msg('c', '07:02')
+    const receipt = { delivered_at: 'received', seen_at: 'seen' }
+    const early = new Map([a, c].map(({ id }) => [id, { id, ...receipt }]))
+    expect(catchUp({ c1: [a] }, [b, c], early).threads.c1).toEqual([{ ...a, ...receipt }, b, { ...c, ...receipt }])
+    expect(early.size).toBe(2)
+  })
+
+  it('inserts a single late message and reuses the list on replay', () => {
+    const a = msg('a', '07:00')
+    const b = msg('b', '07:01')
+    const result = catchUp({ c1: [b] }, [a])
+    expect(result).toEqual({ threads: { c1: [a, b] }, deliver: ['a'] })
+    const replay = catchUp(result.threads, [a])
+    expect(replay.threads).not.toBe(result.threads)
+    expect(replay.threads.c1).toBe(result.threads.c1)
+  })
+
   it('merges missed messages into loaded threads without duplicates and acknowledges all of them', () => {
     const loaded = { c1: [msg('a', '07:00'), msg('b', '07:01')] }
     const inbox = [msg('b', '07:01'), msg('c', '07:02'), msg('x', '07:03', { connection_id: 'c2' })]
