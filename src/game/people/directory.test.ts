@@ -24,7 +24,8 @@ vi.mock('@/lib/palette', () => import('../../lib/palette'))
 vi.mock('@shared/net/config', () => import('../../../shared/net/config'))
 vi.mock('@/lib/supabase', () => ({ supabase: db.client }))
 import '../districts'
-import { refreshDirectory, setDirectorySession, useDirectory } from './directory'
+import { getDistrict, registerDistrict } from '../districts/active'
+import { getPeople, refreshDirectory, setDirectorySession, useDirectory } from './directory'
 import { useMyStatus } from '../status'
 
 const ME = { id: '00000000-0000-4000-8000-0000000000ee', email: 'me@test' }
@@ -83,6 +84,84 @@ async function saveWhileFindReads() {
   await settle()
   return { find, saved }
 }
+
+describe('directory placement', () => {
+  const cornerId = 'raffles-market-corner'
+  const corner = (id: string) => ({ ...row(id, null), spot: cornerId })
+  const pose = ([x, z, face]: number[]) => ({ x, z, face })
+
+  async function publish(rows: ReturnType<typeof row>[]) {
+    const index = db.state.reads.length
+    const read = refreshDirectory()
+    await settle()
+    await answer(index, rows)
+    await read
+    return useDirectory.getState().real
+  }
+
+  it('places the oldest first, keeps ties in input order and cycles overflow without changing rows or slots', async () => {
+    const rows = Array.from({ length: 127 }, (_, i) => corner(String(127 - i)))
+    rows.push({ ...corner('oldest'), created_at: '2026-10-01T00:00:00Z' })
+    const slots = getDistrict('raffles').spots[cornerId].slots
+    const before = structuredClone({ rows, slots })
+    const people = await publish(rows)
+    expect({ rows, slots }).toEqual(before)
+    expect(people.map(p => p.id)).toEqual(rows.map(r => r.id))
+    expect(people.at(-1)?.spot).toEqual(pose(slots[0]))
+    expect(people[0].spot).toEqual(pose(slots[1]))
+    people.slice(1, -1).forEach((person, i) => {
+      const [x, z, face] = slots[i % 2]
+      expect(person.spot).toEqual({ x: x + 1.3 * Math.cos(i * 2.4), z: z + 1.3 * Math.sin(i * 2.4), face })
+    })
+  })
+
+  it('keeps the sample station slot when the eighth member hides the cast', async () => {
+    const rows = Array.from({ length: 8 }, (_, i) => ({ ...row(String(i), null), spot: 'raffles-station' }))
+    const slots = getDistrict('raffles').spots['raffles-station'].slots
+    const seven = await publish(rows.slice(0, 7))
+    expect(getPeople().some(p => p.sample)).toBe(true)
+    expect(seven[0].spot).toEqual(pose(slots[1]))
+    const eight = await publish(rows)
+    expect(getPeople()).toEqual(eight)
+    expect(eight.slice(0, 7)).toEqual(seven)
+  })
+
+  it('counts duplicate IDs in both groups and uses the last group placement for both rows', async () => {
+    const lobby = { ...corner('repeat'), spot: 'raffles-market-lobbies' }
+    const people = await publish([corner('first'), lobby, corner('repeat'), corner('last')])
+    const spots = getDistrict('raffles').spots
+    const [x, z, face] = spots[cornerId].slots[0]
+    const repeated = pose(spots[lobby.spot].slots[0])
+    expect(people.map(p => p.spot)).toEqual([{ x, z, face }, repeated, repeated, { x: x + 1.3, z, face }])
+  })
+
+  it('resolves unknown spots in the current district even when the first key also exists elsewhere', async () => {
+    const sentosa = getDistrict('sentosa')
+    registerDistrict({
+      ...sentosa,
+      spots: { [cornerId]: { label: 'Beach', blurb: '', slots: [[20, 30, 1], [21, 31, 2]] }, ...sentosa.spots },
+    })
+    try {
+      const visitor = { ...corner('visitor'), location: 'Sentosa' }
+      const people = await publish([corner('local'), { ...visitor, id: 'lost', spot: 'unknown' }, visitor])
+      expect(people.map(p => p.spot)).toEqual([
+        pose(getDistrict('raffles').spots[cornerId].slots[0]), { x: 20, z: 30, face: 1 }, { x: 21, z: 31, face: 2 },
+      ])
+    } finally {
+      registerDistrict(sentosa)
+    }
+  })
+
+  it('reserves a slot for the pending owner and publishes only approved peers', async () => {
+    const owner = { ...corner(ME.id), status: 'pending', created_at: '2026-10-01T00:00:00Z' }
+    const peer = corner('peer')
+    const people = await publish([owner, { ...corner('other'), status: 'pending' }, peer])
+    expect(useDirectory.getState().me).toEqual(owner)
+    expect(people.map(p => p.id)).toEqual([peer.id])
+    expect(people[0].spot).toEqual(pose(getDistrict('raffles').spots[peer.spot].slots[1]))
+    expect(await publish([{ ...owner, status: 'approved' }, peer])).toEqual(people)
+  })
+})
 
 describe('a directory read that lands late', () => {
   it('does not bring back the old goal after a save', async () => {
