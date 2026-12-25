@@ -134,7 +134,26 @@ export function catchUp(
   early?: ReadonlyMap<string, Receipt>,
 ): { threads: Record<string, Msg[]>; deliver: string[] } {
   const next = { ...threads }
-  for (const m of inbox) if (next[m.connection_id]) next[m.connection_id] = mergeThread(next[m.connection_id], [m], early)
+  const groups = new Map<string, Msg[]>()
+  for (const m of inbox) {
+    const id = m.connection_id
+    if (!next[id]) continue
+    const group = groups.get(id)
+    if (group) group.push(m)
+    else groups.set(id, [m])
+  }
+
+  for (const [id, group] of groups) {
+    // Only plain inserts can skip the intermediate sorts without changing echo or receipt matching.
+    if (group.length > 1 && !early?.size) {
+      const combined = next[id].concat(group)
+      if (!combined.some((m) => m.pending) && new Set(combined.map((m) => m.id)).size === combined.length) {
+        next[id] = combined.sort(byTime)
+        continue
+      }
+    }
+    for (const m of group) next[id] = mergeThread(next[id], [m], early)
+  }
   return { threads: next, deliver: inbox.map((m) => m.id) }
 }
 
