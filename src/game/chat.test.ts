@@ -124,11 +124,12 @@ beforeEach(async () => {
 })
 
 afterEach(() => {
-  chat.stopChat()
+  try {
+    chat.stopChat()
+  } finally {
+    vi.useRealTimers()
+  }
 })
-
-/** Lets queued acknowledgements (250 ms) and their requests finish. */
-const settle = (ms = 400) => new Promise((r) => setTimeout(r, ms))
 
 describe('chat after the account changes', () => {
   it('drops a thread response and broadcasts that belong to the previous account', async () => {
@@ -216,6 +217,7 @@ describe('sending', () => {
 
 describe('acknowledging a large backlog', () => {
   it('sends no request over 200 ids, acknowledges each inbox page before reading the next, and drains it', async () => {
+    vi.useFakeTimers()
     // 450 waiting in the inbox, plus an open chat whose latest page holds 60 undelivered messages outside it
     const inbox = Array.from({ length: 450 }, (_, i) => msg(`in-${i}`, i, { connection_id: 'c9' }))
     const page = Array.from({ length: 60 }, (_, i) => msg(`open-${i}`, 1000 + i))
@@ -223,7 +225,7 @@ describe('acknowledging a large backlog', () => {
     env.threadId = 'c1'
     chat.useChat.setState({ threads: { c1: [] } })
     await chat.catchUpChat()
-    await settle()
+    await vi.advanceTimersByTimeAsync(400)
     const acks = s.of('ack_messages').map((c) => (c.args.p_ids as string[]).length)
     expect(Math.max(...acks)).toBeLessThanOrEqual(200)
     for (const m of [...inbox, ...page]) expect(s.acked.has(m.id)).toBe(true)
@@ -233,21 +235,26 @@ describe('acknowledging a large backlog', () => {
   })
 
   it('retries a failed request on its own, later, and keeps the ones that went through', async () => {
+    vi.useFakeTimers()
     const ids = Array.from({ length: 250 }, (_, i) => `m-${i}`)
     // the second request (the last 50) fails once
     const s = server({ page: ids.map((id, i) => msg(id, i)), failAck: (_ids, n) => n === 1 })
     env.threadId = 'c1'
     chat.useChat.setState({ threads: { c1: [] } })
     await chat.catchUpChat()
-    await settle()
+    await vi.advanceTimersByTimeAsync(250)
     const first = s.of('ack_messages').map((c) => c.args.p_ids as string[])
     expect(first.map((x) => x.length)).toEqual([200, 50])
     expect(ids.slice(0, 200).every((id) => s.acked.has(id))).toBe(true)
     expect(ids.slice(200).some((id) => s.acked.has(id))).toBe(false)
-    await vi.waitFor(() => expect(ids.every((id) => s.acked.has(id))).toBe(true), { timeout: 5000, interval: 100 })
+
+    await vi.advanceTimersByTimeAsync(1_999)
+    expect(s.of('ack_messages')).toHaveLength(2)
+    await vi.advanceTimersByTimeAsync(1)
+    expect(ids.every((id) => s.acked.has(id))).toBe(true)
     const retry = s.of('ack_messages').slice(2).map((c) => c.args.p_ids as string[])
     expect(retry).toEqual([ids.slice(200)])
-  }, 15_000)
+  })
 
   it('stops reading the inbox when its acknowledgements fail instead of looping', async () => {
     const inbox = Array.from({ length: 300 }, (_, i) => msg(`in-${i}`, i, { connection_id: 'c9' }))
@@ -260,6 +267,7 @@ describe('acknowledging a large backlog', () => {
 
 describe('reconnecting', () => {
   it('refreshes the ticks of older loaded messages whose receipts were missed, in batches of 200', async () => {
+    vi.useFakeTimers()
     const mine = Array.from({ length: 250 }, (_, i) => msg(`old-${i}`, i, { sender_id: ME, delivered_at: '2026-11-20T00:00:00Z' }))
     const seen = new Map(mine.map((m) => [m.id, { id: m.id, delivered_at: '2026-11-20T00:00:00Z', seen_at: '2026-11-24T09:00:00Z' }]))
     const s = server({ receipts: seen })
@@ -271,7 +279,7 @@ describe('reconnecting', () => {
     expect(s.of('message_receipts').every((c) => c.args.p_conn === 'c1')).toBe(true)
     // nothing left to refresh: the next reconnect asks for nothing
     s.status('SUBSCRIBED')
-    await settle()
+    await vi.advanceTimersByTimeAsync(400)
     expect(s.of('message_receipts')).toHaveLength(2)
   })
 })
